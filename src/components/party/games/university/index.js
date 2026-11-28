@@ -6,7 +6,7 @@ import MathPad, {PoolPicker} from '../../core/MathPad';
 import SettingHelp from '../../core/SettingHelp';
 import {checkAnswer, makeQuestion} from '../../core/mathQuestions';
 import {Avatar, Countdown} from '@site/src/components/BetsAndWagers/ui';
-import {MAX_NIGHT_CASTS, MAX_SPELLS, REROLL_COST, ROLES, ROOMS, SPELL_COST, SPELL_COST_FLAT, SPELL_DRAW, SPELLS} from './data';
+import {crimeScene, MAX_NIGHT_CASTS, MAX_SPELLS, REROLL_COST, ROLES, ROOMS, SPELL_COST, SPELL_COST_FLAT, SPELL_DRAW, SPELLS} from './data';
 import {
   activeRooms,
   accuseTargets,
@@ -46,6 +46,7 @@ import {
 } from './rules';
 import shell from '../../core/party.module.css';
 import styles from './university.module.css';
+import HowToFilm from './HowToFilm';
 
 const SIDE_TINT = {good: '#4aa8ff', evil: '#8e0e1f'};
 
@@ -177,6 +178,8 @@ const tu = makeT({
     dawn: 'Dawn',
     slainTonight: 'Slain tonight:',
     peaceful: 'Nobody was slain.',
+    briefResult: 'Result — slain:',
+    briefPresent: 'In this room',
     dead: 'You are out. Keep doing math to raise Knowledge (and Grade). Graduate as Jr when you can afford it. You may still talk, and vote once more.',
     revive: 'Graduate as Jr ({n} Knowledge · {left}/{max} left)',
     reviveInf: 'Graduate as Jr ({n} Knowledge)',
@@ -404,6 +407,8 @@ const tu = makeT({
     dawn: '天亮了',
     slainTonight: '昨夜被击倒：',
     peaceful: '昨夜无人被击倒。',
+    briefResult: '结果——被击倒：',
+    briefPresent: '当时在这间房',
     dead: '你已出局。继续做数学攒知识（成绩也会涨）。够知识就能毕业变成 Jr。你仍然可以发言，还能再投一票。',
     revive: '毕业变成 Jr（{n} 知识 · 剩 {left}/{max}）',
     reviveInf: '毕业变成 Jr（{n} 知识）',
@@ -871,6 +876,113 @@ function HostElimLayer({queue, g, state: s, lang, onDone}) {
   );
 }
 
+/** Rooms where someone was night-slain (idle removals stay on the banner only). */
+function morningCases(s) {
+  const afk = new Set(s.idleKicks || []);
+  const slain = (s.deaths || []).filter((id) => !afk.has(id));
+  const byRoom = new Map();
+  for (const id of slain) {
+    const room = s.room && s.room[id];
+    if (!room || !ROOMS[room]) continue;
+    if (!byRoom.has(room)) byRoom.set(room, []);
+    byRoom.get(room).push(id);
+  }
+  return activeRooms(s)
+    .filter((room) => byRoom.has(room))
+    .map((room) => ({
+      room,
+      victims: byRoom.get(room),
+      present: (s.seats || []).filter((id) => s.room[id] === room),
+      scene: crimeScene(room, s.night),
+    }));
+}
+
+function MorningBriefing({g, state: s, lang}) {
+  const cases = morningCases(s);
+  if (!cases.length) return null;
+  const name = (id) => (g.players[id] ? g.players[id].name : '?');
+  return (
+    <div className={styles.briefings}>
+      {cases.map((c) => {
+        const room = ROOMS[c.room];
+        return (
+          <article key={c.room} className={styles.briefCard}>
+            {c.scene && (
+              <div className={styles.briefArt}>
+                <Sprite
+                  path={c.scene.art}
+                  emoji={room.emoji}
+                  label={L(c.scene, lang)}
+                  tint="#fbf3df"
+                  shape="card"
+                  size="100%"
+                  className={styles.briefSprite}
+                />
+              </div>
+            )}
+            <b className={styles.briefRoom}>{L(room, lang)}</b>
+            {c.scene && <p className={styles.briefScene}>{L(c.scene, lang)}</p>}
+            <p className={styles.briefResult}>
+              {tu(lang, 'briefResult')} {c.victims.map(name).join(', ')}
+            </p>
+            <div className={styles.briefPeopleLabel}>{tu(lang, 'briefPresent')}</div>
+            <div className={styles.briefPeople}>
+              {c.present
+                .slice()
+                .sort((a, b) => ((g.players[a] && g.players[a].seat) || 0) - ((g.players[b] && g.players[b].seat) || 0))
+                .map((id) => {
+                  const p = g.players[id];
+                  const slain = c.victims.includes(id);
+                  return (
+                    <span key={id} className={styles.briefPerson} data-slain={slain || undefined}>
+                      <Avatar avatar={p && p.avatar} color={p && p.color} size="md" />
+                      <small>{p ? p.seat : '?'}</small>
+                      <span>{name(id)}</span>
+                    </span>
+                  );
+                })}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function DefenseScenes({g, state: s, lang}) {
+  const cases = morningCases(s);
+  if (!cases.length) return null;
+  const name = (id) => (g.players[id] ? g.players[id].name : '?');
+  return (
+    <div className={styles.defenseScenes}>
+      {cases.map((c) => {
+        const room = ROOMS[c.room];
+        return (
+          <article key={c.room} className={styles.defenseScene}>
+            {c.scene && (
+              <div className={styles.defenseSceneArt}>
+                <Sprite
+                  path={c.scene.art}
+                  emoji={room.emoji}
+                  label={L(room, lang)}
+                  tint="#fbf3df"
+                  shape="card"
+                  size="100%"
+                  className={styles.defenseSceneSprite}
+                />
+              </div>
+            )}
+            <div className={styles.defenseSceneCopy}>
+              <b>{L(room, lang)}</b>
+              <span>{c.victims.map(name).join(', ')}</span>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
 function UniversityHostView({g, state: s, lang, hostAct}) {
   const name = (id) => (g.players[id] ? g.players[id].name : '?');
   const slots = defenseSlots(alive(s).length);
@@ -1020,6 +1132,9 @@ function UniversityHostView({g, state: s, lang, hostAct}) {
           </b>
         )}
       </div>
+      {s.phase === 'dawn' && morningCases(s).length > 0 ? (
+        <MorningBriefing g={g} state={s} lang={lang} />
+      ) : (
       <div className={styles.campus}>
         <div className={styles.campusArt} data-night={s.phase === 'night' || undefined} aria-hidden="true">
           <Sprite
@@ -1032,6 +1147,7 @@ function UniversityHostView({g, state: s, lang, hostAct}) {
             className={styles.campusSprite}
           />
         </div>
+        <div className={styles.mapCol}>
         <div className={styles.map}>
           {activeRooms(s)
             .filter((r) => ROOMS[r])
@@ -1064,7 +1180,10 @@ function UniversityHostView({g, state: s, lang, hostAct}) {
               );
             })}
         </div>
+        {s.phase === 'defense' && <DefenseScenes g={g} state={s} lang={lang} />}
+        </div>
       </div>
+      )}
       {s.phase !== 'night' && s.phase !== 'roles' && (
         <div className={styles.gradeBoard}>
           <div className={styles.gradeHead}>
@@ -1180,6 +1299,22 @@ function UniversityHostView({g, state: s, lang, hostAct}) {
 
 // ------------------------------------------------------------------ module
 
+function richText(text) {
+  const parts = String(text).split(/\[(\w+)\|([^\]]+)\]/);
+  const out = [];
+  for (let i = 0; i < parts.length; i += 3) {
+    if (parts[i]) out.push(parts[i]);
+    if (parts[i + 1]) {
+      out.push(
+        <span key={i} className={styles.kw} data-kw={parts[i + 1]}>
+          {parts[i + 2]}
+        </span>,
+      );
+    }
+  }
+  return <>{out}</>;
+}
+
 const university = {
   id: 'university',
   logo: 'university.webp',
@@ -1188,22 +1323,26 @@ const university = {
     en: 'Conquer the darkness through math. Complete assignments, unlock secret abilities, and survive the night.',
     zh: '通过数学解开黑暗的谜题。完成作业，解锁秘密能力，度过夜晚。',
   },
-  howTo: {
-    en: [
-      'Tap your name tile to see your role. Demons see the Demon King (the King does not see Demons). Good must expel the Demon Kings.',
-      'Night: everyone does math homework. Correct answers earn Knowledge and Grade; wrong answers lose 0.5 Grade only. Use skills and role actions in secret.',
-      'Day: move, learn skills, talk. Then mark a suspect; the top accused defend and the class picks one to expel.',
-      'About 1 defense seat per 4 living players (3 for a table of 12). A tie on the final ballot expels nobody.',
-      'Dead players keep earning Knowledge. Spend the set cost to graduate as Jr (new face, Knowledge resets, Grade stays).',
-    ],
-    zh: [
-      '点名字条查看你的角色。魔会看到魔王（魔王看不到魔）。善良阵营要开除魔王。',
-      '夜晚：所有人做数学作业。答对获得知识和成绩，答错只扣 0.5 成绩。秘密使用技能和角色行动。',
-      '白天：移动、学习技能、讨论；然后标出怀疑对象，最高票者辩护，全班再选出一人开除。',
-      '大约每 4 名存活玩家 1 个辩护席位（12 人时 3 席）。最终投票平票则无人被开除。',
-      '出局后仍可攒知识；花够设定费用就毕业变成 Jr（换头像、知识归零、成绩保留）。',
-    ],
+  howTo(lang) {
+    const zh = lang === 'zh';
+    const lines = zh
+      ? [
+          '开除所有[evil|魔王]，[good|善良]就赢。[evil|邪恶]占到存活玩家的一半也赢。',
+          '[night|夜晚]做数学。答对 +1 [know|知识]和 +1 [grade|成绩]。答错只扣 0.5 [grade|成绩]。',
+          '[day|白天]换[room|房间]、学技能，再标出怀疑对象。全班[day|开除]一人。平票则无人出局。',
+          '[evil|魔]看得到[evil|魔王]。魔王看不到魔。[good|教授]只知道同[room|房]是善还是恶。',
+          '出局后仍可攒[know|知识]。花掉就[jr|毕业]成 Jr：换头像，知识归零，[grade|成绩]留下。',
+        ]
+      : [
+          'Expel every [evil|Demon King] and [good|Good] wins. [evil|Evil] wins at half the living players.',
+          '[night|Night] is math. Right: +1 [know|Knowledge] and +1 [grade|Grade]. Wrong: −0.5 [grade|Grade] only.',
+          '[day|Day]: change [room|rooms], learn a skill, mark a suspect. The class [day|expels] one. A tie expels nobody.',
+          '[evil|Demons] see the [evil|Demon King]. The King does not see them. A [good|Professor] learns good or evil in the [room|room].',
+          'The dead keep earning [know|Knowledge]. Spend it to graduate [jr|Jr]: new face, Knowledge resets, [grade|Grade] stays.',
+        ];
+    return lines.map(richText);
   },
+  howFilm: HowToFilm,
   rulebook(lang) {
     return RULEBOOK[lang] || RULEBOOK.en;
   },

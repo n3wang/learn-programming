@@ -23,6 +23,45 @@ export const ROOMS = {
   chapel: {art: 'room-6.webp', emoji: '🔔', en: 'Chapel', zh: '礼拜堂'},
 };
 
+/**
+ * Dawn crime scenes. Each image belongs to one room; a room may have several.
+ * Night n shows `scenes[n % length]` so the same morning does not swap art.
+ * Untagged files: crime_scene_1 is the path outside the Great Hall;
+ * crime_scene_2 is a second Common Room (armchair).
+ */
+export const CRIME_SCENES = {
+  hall: [
+    {art: 'crime_scene_7_hall.webp', en: 'Dawn opens the Great Hall. Someone who slept here was slain.', zh: '天亮了，大礼堂敞开着。睡在这里的人里有一个被击倒了。'},
+    {art: 'crime_scene_8_hall.webp', en: 'The Great Hall is still set from the night. Someone in this room was slain.', zh: '大礼堂还保持着夜里的样子。这间房里有人被击倒了。'},
+    {art: 'crime_scene_1.webp', en: 'A hat lies on the path outside the Great Hall. Someone from this room did not come back.', zh: '大礼堂外的小路上掉着一顶帽子。这间房里有人没有回来。'},
+  ],
+  library: [
+    {art: 'crime_scene_5_library.webp', en: 'The Library did not stay a reading room. Someone among the shelves was slain.', zh: '图书馆不再只是看书的地方。书架之间有人被击倒了。'},
+  ],
+  common: [
+    {art: 'crime_scene_3_common_room.webp', en: 'The Common Room is quiet. Someone who sat here was slain.', zh: '公共休息室很安静。坐在这里的人里有一个被击倒了。'},
+    {art: 'crime_scene_2.webp', en: 'The Common Room door stands open. Someone was found slain in the chair.', zh: '公共休息室的门开着。椅子上发现有人被击倒了。'},
+  ],
+  dorm: [
+    {art: 'crime_scene_4_dormitory.webp', en: 'The Dormitory did not all wake. Someone who slept in this room was slain.', zh: '宿舍没有全部醒来。睡在这间房的人里有一个被击倒了。'},
+  ],
+  lecture: [
+    {art: 'crime_scene_6_theater.webp', en: 'The Lecture Theatre is dark. Someone in this room was slain.', zh: '阶梯教室一片昏暗。这间房里有人被击倒了。'},
+    {art: 'crime_scene_10_theatre.webp', en: 'The lecture bench is still laid out. One person in the theatre was slain.', zh: '讲台还摆着。阶梯教室里有一个人被击倒了。'},
+  ],
+  chapel: [
+    {art: 'crime_scene_9_chapel.webp', en: 'The Chapel is silent at dawn. Someone who slept here was slain.', zh: '天亮时礼拜堂一片寂静。睡在这里的人里有一个被击倒了。'},
+  ],
+};
+
+/** Stable crime scene for a room on a given night. */
+export function crimeScene(roomId, night) {
+  const list = CRIME_SCENES[roomId];
+  if (!list || !list.length) return null;
+  const n = Math.abs(Number(night) || 0);
+  return list[n % list.length];
+}
+
 /** Active room ids for a table of `n` players (min 2, max 5). */
 export function roomsFor(n) {
   const k = Math.min(5, Math.max(2, Math.floor(n / 3)));
