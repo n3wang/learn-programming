@@ -983,6 +983,48 @@ function DefenseScenes({g, state: s, lang}) {
   );
 }
 
+/** Vote reveal: chimneys go out 4→0, then the captured frame, before the result. */
+const CHIMNEY_FRAMES = [
+  'university-light-chimey-4.webp',
+  'university-light-chimey-3.webp',
+  'university-light-chimey-2.webp',
+  'university-light-chimey-1.webp',
+  'university-light-chimey-0.webp',
+  'university-light-chimey-captured.webp',
+];
+const CHIMNEY_MS = 800;
+
+function useVoteChimney(activeKey) {
+  const [step, setStep] = useState(-1);
+  useEffect(() => {
+    if (!activeKey) {
+      setStep(-1);
+      return undefined;
+    }
+    const reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      setStep(-1);
+      return undefined;
+    }
+    setStep(0);
+    let i = 0;
+    const id = setInterval(() => {
+      i += 1;
+      setStep(i);
+      if (i >= CHIMNEY_FRAMES.length) clearInterval(id);
+    }, CHIMNEY_MS);
+    return () => clearInterval(id);
+  }, [activeKey]);
+  return step;
+}
+
+function campusArtPath(phase, chimneyStep) {
+  if (phase === 'voteReveal' && chimneyStep >= 0 && chimneyStep < CHIMNEY_FRAMES.length) return CHIMNEY_FRAMES[chimneyStep];
+  if (phase === 'voteReveal' && chimneyStep >= CHIMNEY_FRAMES.length) return 'university-light-chimey-captured.webp';
+  if (phase === 'night') return 'university-alive-dark-animation.webp';
+  return 'university-alive-light-animation.webp';
+}
+
 function UniversityHostView({g, state: s, lang, hostAct}) {
   const name = (id) => (g.players[id] ? g.players[id].name : '?');
   const slots = defenseSlots(alive(s).length);
@@ -994,6 +1036,9 @@ function UniversityHostView({g, state: s, lang, hostAct}) {
   const playedRef = useRef(new Set());
   const seenHwPops = useRef(new Set());
   const flyingId = elimQueue[0] ? elimQueue[0].id : null;
+  const chimneyKey = s.phase === 'voteReveal' ? `${s.day}:${s.voteRunoff || 0}` : '';
+  const chimneyStep = useVoteChimney(chimneyKey);
+  const chimneyPlaying = chimneyStep >= 0 && chimneyStep < CHIMNEY_FRAMES.length;
 
   useEffect(() => {
     let key = null;
@@ -1120,9 +1165,9 @@ function UniversityHostView({g, state: s, lang, hostAct}) {
             <b>{tu(lang, 'day', {n: s.day})}</b>
             <span className={styles.voteLine}>{tu(lang, 'revealing')}</span>
             {defendSlots}
-            {s.block && <span>{tu(lang, 'onBlock', {name: name(s.block.id), n: s.block.yes})}</span>}
-            {!s.block && s.voteReveal && s.voteReveal.tied && <span>{tu(lang, 'tieReveal')}</span>}
-            {!s.block && !(s.voteReveal && s.voteReveal.tied) && <span>{tu(lang, 'noExpel')}</span>}
+            {!chimneyPlaying && s.block && <span>{tu(lang, 'onBlock', {name: name(s.block.id), n: s.block.yes})}</span>}
+            {!chimneyPlaying && !s.block && s.voteReveal && s.voteReveal.tied && <span>{tu(lang, 'tieReveal')}</span>}
+            {!chimneyPlaying && !s.block && !(s.voteReveal && s.voteReveal.tied) && <span>{tu(lang, 'noExpel')}</span>}
           </>
         )}
         {s.phase === 'execution' && <b>{s.expelled ? tu(lang, 'expelled', {name: name(s.expelled)}) : tu(lang, 'noExpel')}</b>}
@@ -1138,10 +1183,10 @@ function UniversityHostView({g, state: s, lang, hostAct}) {
       <div className={styles.campus}>
         <div className={styles.campusArt} data-night={s.phase === 'night' || undefined} aria-hidden="true">
           <Sprite
-            path={s.phase === 'night' ? 'university-night.webp' : 'university-light.webp'}
+            path={campusArtPath(s.phase, chimneyStep)}
             emoji="🏫"
             label=""
-            tint={s.phase === 'night' ? '#1d2350' : '#fbf3df'}
+            tint="#fbf3df"
             shape="card"
             size="100%"
             className={styles.campusSprite}
