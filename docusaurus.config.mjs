@@ -274,6 +274,14 @@ export default async function createConfig() {
                 label: '数学 八年级下册',
               },
               {
+                to: '/classes/math-5/intro',
+                label: '数学 九年级上册',
+              },
+              {
+                to: '/classes/math-6/intro',
+                label: '数学 九年级下册',
+              },
+              {
                 to: '/classes/programming/intro',
                 label: '编程',
               },

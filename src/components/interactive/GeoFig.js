@@ -12,6 +12,8 @@ import React from 'react';
  *   arcs={[{ at: 'B', from: 'A', to: 'C', label: '72°' }]}
  *   grid                                                       // optional coordinate grid with axes
  *   legend={[{ label: 'y = 2x', color: '#e0245e' }]}           // colour key under the figure
+ *   circles={[{ c: 'O', r: 3 }]}                               // centre = point name or [x, y]
+ *   curves={[{ f: (x) => x * x - 2, from: -3, to: 3, color: '#e0245e' }]} // function graphs
  * />
  * Point names like `Ap` display as A′; `P_1` as P₁. Segments may be 'AB', 'Ap Bp' or ['Ap', 'Bp'].
  * Labels go outward from the centroid unless given as `labelPos: { A: 'n' | 's' | 'e' | 'w' | … }`.
@@ -33,10 +35,13 @@ export default function GeoFig({
   width = 320,
   caption,
   legend,
+  circles = [],
+  curves = [],
 }) {
   const names = Object.keys(points);
-  const xs = names.map((n) => points[n][0]);
-  const ys = names.map((n) => points[n][1]);
+  const cxy = (c) => (Array.isArray(c) ? c : points[c]);
+  const xs = [...names.map((n) => points[n][0]), ...circles.flatMap((c) => [cxy(c.c)[0] - c.r, cxy(c.c)[0] + c.r])];
+  const ys = [...names.map((n) => points[n][1]), ...circles.flatMap((c) => [cxy(c.c)[1] - c.r, cxy(c.c)[1] + c.r])];
   let [x0, x1, y0, y1] = range || [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const padU = Math.max(x1 - x0, y1 - y0) * 0.12 + 0.6;
   if (!range) {
@@ -50,8 +55,24 @@ export default function GeoFig({
   const X = (x) => (x - x0) * sc;
   const Y = (y) => (y1 - y) * sc;
   const P = (n) => [X(points[n][0]), Y(points[n][1])];
-  const cx = xs.reduce((s, v) => s + v, 0) / xs.length;
-  const cy = ys.reduce((s, v) => s + v, 0) / ys.length;
+  const cx = names.reduce((s, n) => s + points[n][0], 0) / (names.length || 1);
+  const cy = names.reduce((s, n) => s + points[n][1], 0) / (names.length || 1);
+  const curvePaths = (cv) => {
+    const a = cv.from ?? x0;
+    const b = cv.to ?? x1;
+    const n = cv.samples || 240;
+    const lim = (y1 - y0) * 1.5;
+    const runs = [];
+    let cur = [];
+    for (let i = 0; i <= n; i++) {
+      const x = a + ((b - a) * i) / n;
+      const y = cv.f(x);
+      if (Number.isFinite(y) && y > y0 - lim && y < y1 + lim) cur.push(`${X(x).toFixed(2)},${Y(y).toFixed(2)}`);
+      else if (cur.length) runs.push(cur), (cur = []);
+    }
+    if (cur.length) runs.push(cur);
+    return runs.filter((r) => r.length > 1).map((r) => `M${r.join(' L')}`);
+  };
   const ink = 'var(--ifm-font-color-base)';
   const stroke = 'var(--ifm-color-emphasis-800)';
 
@@ -90,6 +111,26 @@ export default function GeoFig({
               ))}
           </g>
         ) : null}
+        {circles.map((c, i) => {
+          const [ccx, ccy] = cxy(c.c);
+          return (
+            <circle
+              key={`c${i}`}
+              cx={X(ccx)}
+              cy={Y(ccy)}
+              r={c.r * sc}
+              fill={c.fill || 'none'}
+              stroke={c.color || stroke}
+              strokeWidth={c.width || 1.6}
+              strokeDasharray={c.dash ? '5 4' : undefined}
+            />
+          );
+        })}
+        {curves.map((cv, i) =>
+          curvePaths(cv).map((d, j) => (
+            <path key={`cv${i}-${j}`} d={d} fill="none" stroke={cv.color || '#e0245e'} strokeWidth={cv.width || 2} strokeDasharray={cv.dash ? '6 4' : undefined} />
+          )),
+        )}
         {polygons.map((pg, i) => (
           <polygon
             key={`pg${i}`}

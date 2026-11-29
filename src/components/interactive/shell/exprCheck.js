@@ -3,7 +3,7 @@
  * (整式、分式、二次根式). No eval: tokens → AST → numeric evaluation.
  *
  * Accepts what students type: x^2+5x+6, x²-4, (x+2)(x-3), 2a^3b^2, 3√2, √(12),
- * sqrt(3), 1/(x+1), a·b, 3×2, −x. Variables are single letters; juxtaposition
+ * sqrt(3), 1/(x+1), a·b, 3×2, −x, 6π (or 6pi). Variables are single letters; juxtaposition
  * means multiplication.
  *
  * exprEqual(student, expected, { vars, positive, form }) compares by evaluating
@@ -29,6 +29,7 @@ function normalize(raw) {
     .replace(/\*\*/g, '^')
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (s) => `^${[...s].map((c) => SUP[c]).join('')}`)
     .replace(/sqrt/gi, '√')
+    .replace(/pi/gi, 'π')
     .replace(/\s+/g, '');
 }
 
@@ -44,6 +45,9 @@ function tokenize(s) {
       if (Number.isNaN(n)) throw new Error('bad number');
       out.push({ t: 'num', v: n });
       i = j;
+    } else if (c === 'π') {
+      out.push({ t: 'num', v: Math.PI });
+      i++;
     } else if (/[a-zA-Z]/.test(c)) {
       out.push({ t: 'var', v: c });
       i++;

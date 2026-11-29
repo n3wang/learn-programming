@@ -762,7 +762,7 @@ function AnswerPanel({ fields, isLast, onReveal, onFinish, onError }) {
                   : anyBad
                     ? `有 ${Object.values(marks).filter((m) => m === 'bad' || m === 'form').length} 个不对，改一改再检查（第 ${attempts} 次）。`
                     : hasExpr
-                      ? '式子里乘号可省略，x² 写成 x^2，√ 可写 sqrt；按回车也能检查。'
+                      ? '式子里乘号可省略，x² 写成 x^2，√ 可写 sqrt，π 可写 pi；按回车也能检查。'
                       : '分数可以写成 5/2，按回车也能检查。'}
           </Typography>
           {/* Always available, but looking costs the question and the streak. */}
