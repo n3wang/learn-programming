@@ -80,7 +80,9 @@ function ConceptPane({
   minWords,
   keywords = [],
   done,
+  peeked,
   onSolved,
+  onPeeked,
   onCheckLater,
   hasNextUnsolved,
   t,
@@ -88,6 +90,7 @@ function ConceptPane({
   const [draft, setDraft] = useState('');
   const [revealed, setRevealed] = useState(done);
   const [checked, setChecked] = useState(done);
+  const [peeking, setPeeking] = useState(Boolean(peeked));
   const [feedback, setFeedback] = useState('');
 
   const kwList = useMemo(
@@ -101,6 +104,7 @@ function ConceptPane({
   useEffect(() => {
     setRevealed(done);
     setChecked(done || !hasRequirements);
+    setPeeking(Boolean(peeked));
     setFeedback('');
     try {
       const raw = window.localStorage.getItem(draftKey(setId, index));
@@ -108,7 +112,7 @@ function ConceptPane({
     } catch {
       setDraft('');
     }
-  }, [index, done, setId, hasRequirements]);
+  }, [index, done, peeked, setId, hasRequirements]);
 
   function saveDraft(next) {
     setDraft(next);
@@ -143,6 +147,27 @@ function ConceptPane({
     return true;
   }
 
+  function showAnswer() {
+    setPeeking(true);
+    setChecked(true);
+    setRevealed(true);
+    setFeedback('');
+    onPeeked(index);
+  }
+
+  function submitHotkey() {
+    if (done) return;
+    if (hasRequirements && !checked) {
+      validate();
+      return;
+    }
+    if (checked && !revealed) {
+      setRevealed(true);
+      return;
+    }
+    if (checked && revealed) onSolved(index);
+  }
+
   const words = wordCount(draft);
 
   return (
@@ -164,15 +189,16 @@ function ConceptPane({
           {needWords > 0 ? t.minWordsHint(needWords) : ''}
           {kwList.length
             ? t.mustInclude(kwList.map((k) => `“${k}”`).join(', '))
-            : t.typeThenCheck}
+            : t.typeThenCheck}{' '}
+          {t.submitHint}
         </p>
       ) : (
         <p className={styles.hint}>
-          {t.typeThenCompare}
+          {t.typeThenCompare} {t.submitHint}
         </p>
       )}
       <textarea
-        className={styles.textarea}
+        className={[styles.textarea, peeking ? styles.textareaBad : ''].join(' ')}
         value={draft}
         disabled={done}
         rows={6}
@@ -182,6 +208,12 @@ function ConceptPane({
           saveDraft(e.target.value);
           if (feedback) setFeedback('');
           if (hasRequirements && checked && !done) setChecked(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            submitHotkey();
+          }
         }}
       />
       <div className={styles.draftMeta}>
@@ -207,11 +239,14 @@ function ConceptPane({
               {t.showModel}
             </button>
           ) : null}
-          {checked && revealed ? (
+          {checked && revealed && !peeking ? (
             <button type="button" className={styles.primary} onClick={() => onSolved(index)}>
               {t.markReviewed}
             </button>
           ) : null}
+          <button type="button" className={styles.secondary} onClick={showAnswer}>
+            {t.showAnswer}
+          </button>
           {hasNextUnsolved ? (
             <button type="button" className={styles.secondary} onClick={onCheckLater}>
               {t.checkLater}
@@ -221,7 +256,7 @@ function ConceptPane({
       ) : (
         <div className={styles.row}>
           <p className={styles.hint} style={{margin: 0, flex: 1}}>
-            {t.markedReviewed}
+            {peeked ? t.peekedReviewed : t.markedReviewed}
           </p>
           {hasNextUnsolved ? (
             <button type="button" className={styles.secondary} onClick={onCheckLater}>
@@ -236,7 +271,12 @@ function ConceptPane({
         </p>
       ) : null}
       {revealed ? (
-        <p className={styles.whyOk}>
+        <p className={peeking ? styles.why : styles.whyOk}>
+          {peeking ? (
+            <>
+              <strong>{t.answerShown}</strong>{' '}
+            </>
+          ) : null}
           <MathText text={answer} />
         </p>
       ) : null}
@@ -257,7 +297,9 @@ function ProblemPane({
   minWords,
   keywords,
   done,
+  peeked,
   onSolved,
+  onPeeked,
   onCheckLater,
   hasNextUnsolved,
   t,
@@ -285,7 +327,9 @@ function ProblemPane({
         minWords={minWords}
         keywords={keywords}
         done={done}
+        peeked={peeked}
         onSolved={onSolved}
+        onPeeked={onPeeked}
         onCheckLater={onCheckLater}
         hasNextUnsolved={hasNextUnsolved}
         t={t}
@@ -352,7 +396,11 @@ function ProblemPane({
             if (status !== 'revealed') setStatus('idle');
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && status !== 'right' && status !== 'revealed') check();
+            if (status === 'right' || status === 'revealed') return;
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !e.shiftKey)) {
+              e.preventDefault();
+              check();
+            }
           }}
         />
         {status !== 'right' && status !== 'revealed' ? (
@@ -425,6 +473,7 @@ export default function ProblemSet({id, lang = 'en', children}) {
 
   const [active, setActive] = useState(0);
   const [done, setDone] = useState({});
+  const [peeked, setPeeked] = useState({});
 
   useEffect(() => {
     try {
@@ -433,6 +482,7 @@ export default function ProblemSet({id, lang = 'en', children}) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         setDone(parsed.done || {});
+        setPeeked(parsed.peeked || {});
         if (typeof parsed.active === 'number') setActive(parsed.active);
       }
     } catch {
@@ -440,13 +490,14 @@ export default function ProblemSet({id, lang = 'en', children}) {
     }
   }, [id]);
 
-  function persist(nextDone, nextActive = active) {
+  function persist(nextDone, nextActive = active, nextPeeked = peeked) {
     setDone(nextDone);
+    setPeeked(nextPeeked);
     setActive(nextActive);
     try {
       window.localStorage.setItem(
         storageKey(id),
-        JSON.stringify({done: nextDone, active: nextActive}),
+        JSON.stringify({done: nextDone, peeked: nextPeeked, active: nextActive}),
       );
     } catch {
       /* ignore */
@@ -455,8 +506,15 @@ export default function ProblemSet({id, lang = 'en', children}) {
 
   function onSolved(index) {
     const nextDone = {...done, [index]: true};
+    const nextPeeked = {...peeked};
+    delete nextPeeked[index];
     const next = nextUnsolvedIndex(index, nextDone, items.length);
-    persist(nextDone, next == null ? index : next);
+    persist(nextDone, next == null ? index : next, nextPeeked);
+  }
+
+  function onPeeked(index) {
+    // Stay on this card so the definition can be read; tile goes red.
+    persist({...done, [index]: true}, index, {...peeked, [index]: true});
   }
 
   function onCheckLater() {
@@ -487,7 +545,8 @@ export default function ProblemSet({id, lang = 'en', children}) {
                 className={[
                   styles.tile,
                   i === active ? styles.tileActive : '',
-                  done[i] ? styles.tileDone : '',
+                  done[i] && peeked[i] ? styles.tilePeeked : '',
+                  done[i] && !peeked[i] ? styles.tileDone : '',
                 ].join(' ')}
                 onClick={() => persist(done, i)}
               >
@@ -516,7 +575,9 @@ export default function ProblemSet({id, lang = 'en', children}) {
             minWords={item.minWords}
             keywords={item.keywords}
             done={Boolean(done[i])}
+            peeked={Boolean(peeked[i])}
             onSolved={onSolved}
+            onPeeked={onPeeked}
             onCheckLater={onCheckLater}
             hasNextUnsolved={nextUnsolvedIndex(i, done, items.length) != null}
             t={t}

@@ -153,7 +153,11 @@ export default function ClozePane({
                 spellCheck={false}
                 onChange={(e) => update(i, e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !locked) check();
+                  if (locked) return;
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !e.shiftKey)) {
+                    e.preventDefault();
+                    check();
+                  }
                 }}
               />
               {status === 'revealed' && !isRight(i, values[i]) ? (
