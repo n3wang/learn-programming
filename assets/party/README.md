@@ -38,7 +38,7 @@ with File › Export Sprite Sheet as one horizontal strip to
 `static/games/assets500x500.png`, then list frames in `art.csv`
 (`frame_start,name,frame_end,…`): every row with a frame number becomes
 `static/img/party/<name>.webp`, trimmed and fitted to 320 px. A row with
-`frame_end` becomes a side-by-side animation strip of those frames.
+`frame_end` becomes a looping animated WebP of those frames.
 Run `npm run party-sprites -- --sheet aseprite` after each export.
 
 ## The 64 px isometric set (`npm run party-iso`)
