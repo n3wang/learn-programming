@@ -24,20 +24,28 @@ export function lineText(line, lang = 'en') {
 export const POOLS = ['basic', 'chain', 'fractions', 'linear', 'systems', 'degrees', 'inequalities'];
 
 export const POOL_LABEL = {
-  basic: {en: 'Whole numbers (+ − ×)', zh: '整数（+ − ×）'},
-  chain: {en: 'Whole numbers 2 (order of operations, negatives)', zh: '整数进阶（运算顺序、负数）'},
-  fractions: {en: 'Fractions (× and simplify)', zh: '分数（乘法与约分）'},
-  linear: {en: 'Solve for x', zh: '解方程求 x'},
-  systems: {en: 'Systems of equations', zh: '二元一次方程组'},
-  degrees: {en: 'Degrees (angles)', zh: '角度（度数）'},
-  inequalities: {en: 'Inequalities', zh: '不等式'},
+  basic: {en: 'Whole numbers (+ − ×)', zh: '整数（+ − ×）', es: 'Enteros (+ − ×)'},
+  chain: {
+    en: 'Whole numbers 2 (order of operations, negatives)',
+    zh: '整数进阶（运算顺序、负数）',
+    es: 'Enteros 2 (orden de operaciones, negativos)',
+  },
+  fractions: {en: 'Fractions (× and simplify)', zh: '分数（乘法与约分）', es: 'Fracciones (× y simplificar)'},
+  linear: {en: 'Solve for x', zh: '解方程求 x', es: 'Resolver x'},
+  systems: {en: 'Systems of equations', zh: '二元一次方程组', es: 'Sistemas de ecuaciones'},
+  degrees: {en: 'Degrees (angles)', zh: '角度（度数）', es: 'Grados (ángulos)'},
+  inequalities: {en: 'Inequalities', zh: '不等式', es: 'Inecuaciones'},
 };
 
 export const HINTS = {
-  simplest: {en: 'Answer in simplest form.', zh: '答案写成最简形式。'},
-  simplify: {en: 'Simplify the fraction.', zh: '把分数约到最简。'},
-  ineq: {en: 'Type >3, ≤−2, 1<x≤4, or ∅. 3>x>1 is the same as 1<x<3.', zh: '输入 >3、≤−2、1<x≤4，或 ∅。3>x>1 与 1<x<3 相同。'},
-};
+  simplest: {en: 'Answer in simplest form.', zh: '答案写成最简形式。', es: 'Responde en forma simplificada.'},
+  simplify: {en: 'Simplify the fraction.', zh: '把分数约到最简。', es: 'Simplifica la fracción.'},
+  ineq: {
+    en: 'Type >3, ≤−2, 1<x≤4, or ∅. 3>x>1 is the same as 1<x<3.',
+    zh: '输入 >3、≤−2、1<x≤4，或 ∅。3>x>1 与 1<x<3 相同。',
+    es: 'Escribe >3, ≤−2, 1<x≤4, o ∅. 3>x>1 es lo mismo que 1<x<3.',
+  },
+}
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
 

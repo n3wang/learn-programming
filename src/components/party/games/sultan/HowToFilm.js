@@ -1,11 +1,14 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import Sprite from '../../core/Sprite';
 import {L} from '../../core/strings';
-import {CHARS, DISTRICT} from './data';
+import {CHARS, DISTRICT, EVENT_ART, EVENTS, FRAMES} from './data';
 import {CityPlot} from './IsoCity';
 import styles from './sultan.module.css';
 
 const TYPE_ORDER = ['noble', 'religious', 'trade', 'military', 'unique'];
+const TIER_ORDER = ['brown', 'green', 'blue', 'gold'];
+const TIER_PAY = {brown: 4, green: 8, blue: 12, gold: 16};
+const PICKS = ['thief', 'king', 'merchant', 'builder'];
 
 function pickCity(goal) {
   const byType = Object.fromEntries(TYPE_ORDER.map((t) => [t, []]));
@@ -28,9 +31,11 @@ function pickCity(goal) {
   return chosen.slice(0, goal);
 }
 
-function planFor(goal, kind, madness) {
+function planFor(goal, kind, madness, commands) {
   const steps = [];
-  if (!madness) {
+  if (madness) {
+    for (let n = 0; n < 3; n += 1) steps.push({scene: 'madness', n});
+  } else {
     for (let n = 0; n <= goal; n += 1) steps.push({scene: 'city', n});
     steps.push({scene: 'city', n: goal});
   }
@@ -47,13 +52,38 @@ function planFor(goal, kind, madness) {
   }
   for (let n = 0; n < 3; n += 1) steps.push({scene: 'turn', n});
   for (let n = 0; n < 3; n += 1) steps.push({scene: 'dup', n});
-  if (!madness) {
+  if (commands) {
+    for (let n = 0; n < 4; n += 1) steps.push({scene: 'cmdDeal', n});
+    for (let n = 0; n < 3; n += 1) steps.push({scene: 'cmdAlly', n});
+    for (let n = 0; n < 4; n += 1) steps.push({scene: 'cmdDue', n});
+  }
+  if (madness) {
+    for (let n = 0; n < 3; n += 1) steps.push({scene: 'mvp', n});
+  } else {
     for (let n = 0; n < 4; n += 1) steps.push({scene: 'score', n});
   }
   return steps;
 }
 
-const PICKS = ['thief', 'king', 'merchant', 'builder'];
+function FilmEvent({kind, frame, size = 40, due = null, failed = false, className}) {
+  return (
+    <span className={`${styles.charWrap}${className ? ` ${className}` : ''}`}>
+      <Sprite
+        path={`sultan/${EVENT_ART[kind]}-${frame}.webp`}
+        emoji="📜"
+        label={EVENTS[kind]?.en || ''}
+        tint={FRAMES[frame].tint}
+        shape="tall"
+        size={`${size}px`}
+      />
+      {due != null && (
+        <span className={styles.commandDueBadge} data-urgent={due <= 1 || undefined} data-failed={failed || undefined}>
+          {failed ? 0 : due}
+        </span>
+      )}
+    </span>
+  );
+}
 
 const cap = (lang, en, zh, es) => L({en, zh, es}, lang);
 
@@ -172,12 +202,16 @@ function caption(scene, lang, goal, madness = false) {
 function howToStepFor(scene, settings = {}) {
   const madness = settings.mode === 'madness' || settings.mode === 'says';
   const commands = madness || settings.events === 'on';
-  if (scene === 'city') return 1;
+  if (scene === 'madness' || scene === 'city') return 1;
   if (scene === 'pick' || scene === 'math' || scene === 'secret' || scene === 'pay' || scene === 'citizen' || scene === 'gold') {
     return 2;
   }
   if (scene === 'turn') return 3;
   if (scene === 'dup') return 4;
+  if (scene === 'cmdDeal') return 5;
+  if (scene === 'cmdAlly') return 6;
+  if (scene === 'cmdDue') return 7;
+  if (scene === 'mvp') return 8;
   if (scene === 'score') return commands ? 8 : 5;
   return 1;
 }
@@ -185,10 +219,11 @@ function howToStepFor(scene, settings = {}) {
 /** Looping how-to, drawn with the game's own buildings, characters and tokens. */
 export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
   const madness = settings.mode === 'madness' || settings.mode === 'says';
+  const commands = madness || settings.events === 'on';
   const auction = settings.select === 'auction';
   const kind = auction ? (settings.math === 'off' ? 'gold' : 'math') : 'pick';
   const goal = [6, 7, 8, 9, 16].includes(settings.goal) ? settings.goal : 7;
-  const plan = useMemo(() => planFor(goal, kind, madness), [goal, kind, madness]);
+  const plan = useMemo(() => planFor(goal, kind, madness, commands), [goal, kind, madness, commands]);
   const [tick, setTick] = useState(0);
   const [built, setBuilt] = useState(() => pickCity(goal));
   const [still, setStill] = useState(false);
@@ -210,9 +245,11 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
   }, [tick, plan, goal]);
 
   const step = still
-    ? kind === 'math'
-      ? {scene: 'math', n: 2}
-      : {scene: 'city', n: goal}
+    ? madness
+      ? {scene: 'cmdDeal', n: 2}
+      : kind === 'math'
+        ? {scene: 'math', n: 2}
+        : {scene: 'city', n: goal}
     : plan[tick % plan.length];
   const howToStep = howToStepFor(step.scene, settings);
 
@@ -238,7 +275,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
             <Sprite path="sultan/token-crown.webp" emoji="👑" shape="icon" size="28px" className={step.n >= 1 ? styles.filmOn : styles.filmOff} />
             {PICKS.map((key, i) => (
               <span key={key} className={step.n >= 2 && i === 0 ? styles.filmOn : styles.filmOff}>
-                <Sprite path={CHARS[key].art} emoji={CHARS[key].zh} shape="tall" size="40px" label={step.n >= 2 && i === 0 ? CHARS[key].en : ''} />
+                <Sprite path={CHARS[key].art} emoji={CHARS[key].zh} shape="tall" size="40px" label={step.n >= 2 && i === 0 ? L(CHARS[key], lang) : ''} />
               </span>
             ))}
           </div>
@@ -359,6 +396,154 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
             ) : (
               <span className={styles.filmSlot} />
             )}
+          </div>
+        ) : null}
+        {step.scene === 'madness' ? (
+          <div className={styles.filmRow}>
+            {[
+              ['conquest', 'brown'],
+              ['pyrrhic', 'green'],
+              ['marriage', 'blue'],
+              ['extravagance', 'gold'],
+            ].map(([kind, frame], i) => (
+              <span
+                key={kind}
+                className={
+                  step.n >= 2 && i === 3
+                    ? styles.filmReject
+                    : step.n >= 1 && i < 3
+                      ? styles.filmOn
+                      : step.n >= 2
+                        ? styles.filmDim
+                        : undefined
+                }>
+                <FilmEvent kind={kind} frame={frame} size={44} failed={step.n >= 2 && i === 3} due={step.n >= 2 && i === 3 ? 0 : null} />
+              </span>
+            ))}
+            {step.n >= 2 ? (
+              <span className={styles.filmOutcomeBad}>{cap(lang, 'all lose', '全员失败', 'todos pierden')}</span>
+            ) : null}
+          </div>
+        ) : null}
+        {step.scene === 'cmdDeal' ? (
+          <div className={styles.filmCol}>
+            <div className={styles.filmRow}>
+              {TIER_ORDER.map((frame, i) => {
+                const tone =
+                  step.n >= 3 && i === 1
+                    ? styles.filmReject
+                    : step.n >= 1 && i === 3
+                      ? styles.filmOn
+                      : step.n >= 1 && i < 3
+                        ? styles.filmDim
+                        : '';
+                return (
+                  <span key={frame} className={`${styles.filmCol}${tone ? ` ${tone}` : ''}`}>
+                    <FilmEvent kind="conquest" frame={frame} size={40} />
+                    {step.n >= 2 ? (
+                      <span className={styles.filmTierPay}>
+                        {TIER_PAY[frame]}
+                        <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="14px" />
+                      </span>
+                    ) : (
+                      <span className={styles.filmTierPay} style={{color: FRAMES[frame].tint}}>
+                        {L(FRAMES[frame], lang)}
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+            {step.n >= 1 ? (
+              <div className={styles.filmRow}>
+                <span className={styles.filmOn}>
+                  <Sprite path={CHARS.king.art} emoji={CHARS.king.zh} shape="tall" size="36px" tint={FRAMES.gold.tint} />
+                </span>
+                <span className={styles.filmArrow}>→</span>
+                <span className={styles.filmOn}>
+                  <FilmEvent kind="conquest" frame="gold" size={36} />
+                </span>
+                <span className={styles.filmDim}>
+                  <Sprite path={CHARS.banditA.art} emoji={CHARS.banditA.zh} shape="tall" size="32px" tint={FRAMES.brown.tint} />
+                </span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {step.scene === 'cmdAlly' ? (
+          <div className={styles.filmRow}>
+            <span className={`${styles.filmCol}${step.n >= 1 ? ` ${styles.filmOn}` : ''}`}>
+              <Sprite path={CHARS.fighter.art} emoji={CHARS.fighter.zh} shape="tall" size="40px" tint={FRAMES.blue.tint} />
+              {step.n >= 1 ? <FilmEvent kind="pyrrhic" frame="blue" size={32} /> : null}
+            </span>
+            <span className={styles.filmArrow}>{step.n >= 2 ? '✓' : '⚔'}</span>
+            <span className={`${styles.filmCol}${step.n >= 1 ? ` ${styles.filmOn}` : ''}`}>
+              <Sprite path={CHARS.general.art} emoji={CHARS.general.zh} shape="tall" size="40px" tint={FRAMES.blue.tint} />
+              {step.n >= 1 ? <FilmEvent kind="pyrrhic" frame="brown" size={32} /> : null}
+            </span>
+            {step.n >= 2 ? (
+              <span className={styles.filmPurse}>
+                <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="20px" />
+                <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="20px" />
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        {step.scene === 'cmdDue' ? (
+          <div className={styles.filmRow}>
+            {step.n < 2 ? (
+              <FilmEvent kind="marriage" frame="green" size={52} due={step.n === 0 ? 4 : 1} failed={false} className={step.n === 1 ? styles.filmOn : undefined} />
+            ) : null}
+            {step.n === 2 ? (
+              <>
+                <span className={styles.filmDim}>
+                  <FilmEvent kind="marriage" frame="green" size={44} due={1} />
+                </span>
+                <span className={styles.filmArrow}>→</span>
+                <span className={styles.filmOn}>
+                  <FilmEvent kind="extravagance" frame="blue" size={44} due={4} />
+                </span>
+              </>
+            ) : null}
+            {step.n >= 3 ? (
+              madness ? (
+                <>
+                  <span className={styles.filmDim}>
+                    <FilmEvent kind="conquest" frame="brown" size={36} failed />
+                  </span>
+                  <span className={styles.filmDim}>
+                    <FilmEvent kind="pyrrhic" frame="green" size={36} failed />
+                  </span>
+                  <span className={styles.filmOutcomeGood}>{cap(lang, 'pool empty · win', '池空 · 胜', 'mazo vacío · victoria')}</span>
+                </>
+              ) : (
+                <>
+                  <span className={styles.filmReject}>
+                    <FilmEvent kind="marriage" frame="green" size={52} due={0} failed />
+                  </span>
+                  <span className={styles.filmOutcomeBad}>{cap(lang, 'executed', '处决', 'ejecutado')}</span>
+                </>
+              )
+            ) : null}
+          </div>
+        ) : null}
+        {step.scene === 'mvp' ? (
+          <div className={styles.filmRow}>
+            <span className={step.n >= 1 ? styles.filmOn : styles.filmDim}>
+              <Sprite path={CHARS.king.art} emoji={CHARS.king.zh} shape="tall" size="48px" tint={FRAMES.gold.tint} />
+              <span className={styles.filmBid}>
+                {step.n >= 1 ? <Sprite path="sultan/token-crown.webp" emoji="👑" shape="icon" size="20px" /> : null}
+                {step.n >= 2 ? '24' : step.n >= 1 ? '…' : ''}
+              </span>
+            </span>
+            <span className={styles.filmDim}>
+              <Sprite path={CHARS.merchant.art} emoji={CHARS.merchant.zh} shape="tall" size="40px" />
+              <span className={styles.filmBid}>{step.n >= 2 ? '18' : ''}</span>
+            </span>
+            <span className={styles.filmDim}>
+              <Sprite path={CHARS.builder.art} emoji={CHARS.builder.zh} shape="tall" size="40px" />
+              <span className={styles.filmBid}>{step.n >= 2 ? '15' : ''}</span>
+            </span>
           </div>
         ) : null}
         {step.scene === 'score' ? (

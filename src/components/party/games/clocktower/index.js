@@ -39,6 +39,7 @@ import {
 } from './rules';
 import shell from '../../core/party.module.css';
 import styles from './clocktower.module.css';
+import {CLOCKTOWER_TG_ES} from './tgEs';
 
 const TEAM_TINT = {townsfolk: '#4aa8ff', outsider: '#7fd1ff', minion: '#e74c3c', demon: '#8e0e1f'};
 const TEAM_ORDER = ['townsfolk', 'outsider', 'minion', 'demon'];
@@ -380,36 +381,97 @@ const tg = makeT({
     waiting: '等待中……',
     ghostTag: '幽灵票',
   },
+  es: CLOCKTOWER_TG_ES,
 });
 
 const VOICE = {
-  welcome: {en: 'Welcome to Ravenswood Bluff. After dark… beware the Demon.', zh: '欢迎来到鸦木布拉夫小镇。天黑以后……小心恶魔。'},
-  dusk: {en: 'Night falls. Everyone, look at your phone. If it wakes you, act now.', zh: '夜幕降临。所有人看手机。如果手机唤醒你，现在行动。'},
-  died: {en: '{seat} died.', zh: '{seat}死了。'},
-  peaceful: {en: 'Last night… all was quiet.', zh: '昨夜……平安无事。'},
-  day: {en: 'Dawn. Talk now. When the bell rings again, the day ends.', zh: '天亮了。讨论吧，钟声再响时，白天结束。'},
-  nominate: {en: '{seat} is nominated. Speak in your defense.', zh: '{seat}被提名了。请为自己辩护。'},
-  vote: {en: 'Raise your hands… now.', zh: '举起你的手……现在。'},
-  executed: {en: '{seat} is executed.', zh: '{seat}被处决了。'},
-  survived: {en: '{seat} is executed… but does not die.', zh: '{seat}被处决了……但没有死。'},
-  no_execution: {en: 'Today, no one is executed.', zh: '今天，没有人被处决。'},
-  slayer_miss: {en: 'Nothing happens.', zh: '什么也没有发生。'},
-  demon_dies: {en: 'A scream… then silence.', zh: '一声尖叫……然后是寂静。'},
-  banshee: {en: 'A wail echoes through the town. {seat} was the Banshee.', zh: '一声哀嚎响彻小镇。{seat}是报丧女妖。'},
-  mastermind: {en: 'The Demon is dead… but the Mastermind gives evil one more day.', zh: '恶魔死了……但主谋让邪恶多活一天。'},
-  win_good: {en: 'The Demons are destroyed, and the bell rings again.', zh: '恶魔被消灭了，钟声重新响起。'},
-  win_evil: {en: 'The clock tower… never strikes again.', zh: '钟楼……再也不报时了。'},
-  vizier: {en: 'Know this: {seat} is the Vizier.', zh: '大家注意：{seat}是维齐尔。'},
-  vizier_execute: {en: 'The Vizier commands it: execute!', zh: '维齐尔下令：处决！'},
-  fear: {en: 'The Fearmonger has chosen someone new.', zh: '恐惧之灵选择了新的目标。'},
-  goblin: {en: '{seat} claims to be the Goblin!', zh: '{seat}声称自己是哥布林！'},
-  boom: {en: 'BOOM! Only three remain. Point… now.', zh: '轰！只剩三人。指认……现在。'},
-  psychopath: {en: 'The Psychopath strikes: {seat} dies.', zh: '精神病患者出手：{seat}死了。'},
-  roshambo_win: {en: 'Rock, paper, scissors… {seat} wins and lives!', zh: '石头、剪刀、布……{seat}赢了，活了下来！'},
-  roshambo_lose: {en: 'Rock, paper, scissors… {seat} loses.', zh: '石头、剪刀、布……{seat}输了。'},
-  wish: {en: 'Somewhere, a wish came true…', zh: '某处，一个愿望成真了……'},
-  leviathan: {en: 'Beware: the Leviathan is in play. Execute carefully.', zh: '注意：利维坦在场。处决要谨慎。'},
-  riot: {en: 'Day three. Riot! Every nominee dies… and nominates the next.', zh: '第三天。暴乱！每个被提名者都会死……并提名下一个。'},
+  welcome: {
+    en: 'Welcome to Ravenswood Bluff. After dark… beware the Demon.',
+    zh: '欢迎来到鸦木布拉夫小镇。天黑以后……小心恶魔。',
+    es: 'Bienvenidos a Ravenswood Bluff. Cuando caiga la noche… cuidado con el demonio.',
+  },
+  dusk: {
+    en: 'Night falls. Everyone, look at your phone. If it wakes you, act now.',
+    zh: '夜幕降临。所有人看手机。如果手机唤醒你，现在行动。',
+    es: 'Cae la noche. Todos, mirad el móvil. Si os despierta, actuad ahora.',
+  },
+  died: {en: '{seat} died.', zh: '{seat}死了。', es: '{seat} ha muerto.'},
+  peaceful: {en: 'Last night… all was quiet.', zh: '昨夜……平安无事。', es: 'Anoche… todo estuvo en calma.'},
+  day: {
+    en: 'Dawn. Talk now. When the bell rings again, the day ends.',
+    zh: '天亮了。讨论吧，钟声再响时，白天结束。',
+    es: 'Amanece. Hablad ahora. Cuando vuelva a sonar la campana, termina el día.',
+  },
+  nominate: {
+    en: '{seat} is nominated. Speak in your defense.',
+    zh: '{seat}被提名了。请为自己辩护。',
+    es: '{seat} ha sido nominado. Defiéndete.',
+  },
+  vote: {en: 'Raise your hands… now.', zh: '举起你的手……现在。', es: 'Levantad la mano… ahora.'},
+  executed: {en: '{seat} is executed.', zh: '{seat}被处决了。', es: '{seat} ha sido ejecutado.'},
+  survived: {
+    en: '{seat} is executed… but does not die.',
+    zh: '{seat}被处决了……但没有死。',
+    es: '{seat} es ejecutado… pero no muere.',
+  },
+  no_execution: {en: 'Today, no one is executed.', zh: '今天，没有人被处决。', es: 'Hoy no se ejecuta a nadie.'},
+  slayer_miss: {en: 'Nothing happens.', zh: '什么也没有发生。', es: 'No pasa nada.'},
+  demon_dies: {en: 'A scream… then silence.', zh: '一声尖叫……然后是寂静。', es: 'Un grito… y silencio.'},
+  banshee: {
+    en: 'A wail echoes through the town. {seat} was the Banshee.',
+    zh: '一声哀嚎响彻小镇。{seat}是报丧女妖。',
+    es: 'Un lamento recorre el pueblo. {seat} era la Banshee.',
+  },
+  mastermind: {
+    en: 'The Demon is dead… but the Mastermind gives evil one more day.',
+    zh: '恶魔死了……但主谋让邪恶多活一天。',
+    es: 'El demonio ha muerto… pero el Cerebro da al mal un día más.',
+  },
+  win_good: {
+    en: 'The Demons are destroyed, and the bell rings again.',
+    zh: '恶魔被消灭了，钟声重新响起。',
+    es: 'Los demonios han caído y la campana vuelve a sonar.',
+  },
+  win_evil: {
+    en: 'The clock tower… never strikes again.',
+    zh: '钟楼……再也不报时了。',
+    es: 'La torre del reloj… ya no marcará las horas.',
+  },
+  vizier: {en: 'Know this: {seat} is the Vizier.', zh: '大家注意：{seat}是维齐尔。', es: 'Que conste: {seat} es el Visir.'},
+  vizier_execute: {en: 'The Vizier commands it: execute!', zh: '维齐尔下令：处决！', es: 'El Visir lo ordena: ¡ejecutad!'},
+  fear: {
+    en: 'The Fearmonger has chosen someone new.',
+    zh: '恐惧之灵选择了新的目标。',
+    es: 'El Atemorizador ha elegido a alguien nuevo.',
+  },
+  goblin: {en: '{seat} claims to be the Goblin!', zh: '{seat}声称自己是哥布林！', es: '¡{seat} dice ser el Duende!'},
+  boom: {en: 'BOOM! Only three remain. Point… now.', zh: '轰！只剩三人。指认……现在。', es: '¡BOOM! Solo quedan tres. Señalad… ahora.'},
+  psychopath: {
+    en: 'The Psychopath strikes: {seat} dies.',
+    zh: '精神病患者出手：{seat}死了。',
+    es: 'El Psicópata ataca: {seat} muere.',
+  },
+  roshambo_win: {
+    en: 'Rock, paper, scissors… {seat} wins and lives!',
+    zh: '石头、剪刀、布……{seat}赢了，活了下来！',
+    es: 'Piedra, papel o tijera… ¡{seat} gana y vive!',
+  },
+  roshambo_lose: {
+    en: 'Rock, paper, scissors… {seat} loses.',
+    zh: '石头、剪刀、布……{seat}输了。',
+    es: 'Piedra, papel o tijera… {seat} pierde.',
+  },
+  wish: {en: 'Somewhere, a wish came true…', zh: '某处，一个愿望成真了……', es: 'En algún sitio, un deseo se cumplió…'},
+  leviathan: {
+    en: 'Beware: the Leviathan is in play. Execute carefully.',
+    zh: '注意：利维坦在场。处决要谨慎。',
+    es: 'Cuidado: el Leviatán está en juego. Ejecutad con prudencia.',
+  },
+  riot: {
+    en: 'Day three. Riot! Every nominee dies… and nominates the next.',
+    zh: '第三天。暴乱！每个被提名者都会死……并提名下一个。',
+    es: 'Día tres. ¡Motín! Cada nominado muere… y nomina al siguiente.',
+  },
 };
 
 function Token({role, lang, size = 64}) {
@@ -532,6 +594,60 @@ const RULEBOOK = {
     {title: '常用词', items: ['提名：提议今天处决某名玩家。', '处决：大家处死票数最多的被提名者。', '声称：说出你是哪个角色（不一定是真的）。', '被当作：一个角色在别人能力里的样子（陌客可能显示为邪恶，间谍可能显示为善良）。']},
     {title: '第一次玩的建议', items: ['把你的角色卡读两遍，不清楚就问老师。', '记下你每晚得到的信息。', '不要对每个人都投赞成：处决善良玩家会帮到邪恶。']},
   ],
+  es: [
+    {title: 'El objetivo', items: [
+      'Gana el bien cuando todos los demonios están muertos (normalmente por ejecución).',
+      'Gana el mal cuando solo quedan 2 jugadores vivos. En partidas grandes con más de un demonio, el mal también gana cuando los malvados son al menos la mitad de los vivos.',
+      'Nadie sabe quién es quién: escuchad, preguntad y comparad historias.',
+    ]},
+    {title: 'Los equipos', items: [
+      'Vecinos (bien): habilidades que ayudan. La mayoría son Vecinos.',
+      'Forasteros (bien): sus habilidades pueden perjudicar a su propio equipo.',
+      'Esbirros (mal): conocen a los demonios y los ayudan, sobre todo mintiendo.',
+      'Demonios (mal): matan de noche. Un demonio hasta 22 jugadores; luego uno más cada 15 jugadores (máx. 4).',
+      'Los malvados se conocen; los buenos solo se conocen a sí mismos.',
+    ]},
+    {title: 'Una noche', items: [
+      'Todos miráis el móvil a la vez. Si tu personaje actúa esta noche, el móvil te despierta: elige jugador (o personaje) y confirma. Todos eligen a la vez, nadie espera.',
+      'Cuando están todas las elecciones, la pantalla resuelve en orden fijo: primero borracho y veneno, luego protección, luego muertes. No importa quién pulsó antes.',
+      'Si mueres esta noche y tu personaje tiene último deseo (Cuervero, Hijo de la luna, Patoso), el móvil te lo pide.',
+      'Luego quien tenga información la lee en el móvil. Las muertes se anuncian al amanecer.',
+    ]},
+    {title: 'Un día', items: [
+      'Hablad cara a cara. Decid vuestro personaje o disfrazad, como queráis.',
+      'Cualquier vivo puede nominar una vez al día; cada jugador solo puede ser nominado una vez al día.',
+      'Todos votan en el móvil. Quien más votos tenga (al menos la mitad de los vivos) es ejecutado al final del día. Un empate no ejecuta a nadie.',
+    ]},
+    {title: 'Morir', items: [
+      'Los muertos siguen hablando y pueden ocultar su personaje si quieren.',
+      'Cada muerto tiene un voto fantasma el resto de la partida. Guárdalo para una ejecución importante.',
+      'Los muertos no pueden nominar ni usar habilidades (salvo últimos deseos y la Banshee).',
+    ]},
+    {title: 'Borracho y envenenado', items: [
+      'Borracho o envenenado: la habilidad no funciona, pero no se les dice.',
+      'Su información puede estar mal. Si dos historias chocan, uno puede estar borracho o envenenado.',
+    ]},
+    {title: 'Disfrazarse', items: [
+      'Los malvados fingen personajes buenos. Cada demonio ve 3 personajes que no están en juego: disfraces seguros.',
+      'Los buenos también pueden ocultar su personaje para estar a salvo, pero el pueblo necesita información para ganar.',
+    ]},
+    {title: 'Partidas grandes (16–64 jugadores)', items: [
+      'Cada jugador tiene personaje. Con «todos», son distintos hasta agotar la lista.',
+      'Cerca de una cuarta parte son malvados. Varios demonios matan cada noche; compartid información rápido.',
+      'Los días duran un poco más; nominad primero a quien más sospecheis.',
+    ]},
+    {title: 'Palabras que oiréis', items: [
+      'Nominar: proponer a un jugador para ejecución hoy.',
+      'Ejecutar: el pueblo mata al nominado con más votos.',
+      'Reclamar: decir qué personaje eres (verdad o no).',
+      'Registrar como: cómo te ven otras habilidades (el Recluso puede parecer malvado, el Espía bueno).',
+    ]},
+    {title: 'Consejos para la primera vez', items: [
+      'Lee tu carta dos veces y pregunta al profe si algo no está claro.',
+      'Anota lo que aprendes cada noche.',
+      'No votéis sí a todos: ejecutar a un bueno ayuda al mal.',
+    ]},
+  ],
 };
 
 // ------------------------------------------------------------------ module
@@ -561,6 +677,14 @@ const clocktower = {
       '票数最多（至少达到存活人数一半）的玩家在白天结束时被处决，平票则无人被处决。',
       '死亡玩家仍可发言，还有最后一票。所有恶魔死亡则善良获胜；只剩 2 人（或多恶魔时邪恶达到存活人数一半）时邪恶获胜。',
       '中毒或醉酒时你的信息可能是错的：仔细对比大家的说法！',
+    ],
+    es: [
+      'Mantén el móvil para ver tu personaje. El bien (Vecinos, Forasteros) debe encontrar y ejecutar a todos los demonios; el mal (Esbirros, demonios) se conoce entre sí.',
+      'Noche: todos miran el móvil. Los que despiertan eligen a la vez; luego todos leen su información.',
+      'Día: hablad cara a cara. Cada uno puede nominar una vez al día; todos votan en el móvil.',
+      'Quien más votos tenga (al menos la mitad de los vivos) es ejecutado al final del día. Empate: nadie muere.',
+      'Los muertos siguen hablando y tienen un último voto. Gana el bien si todos los demonios mueren; gana el mal si solo quedan 2 (o, con varios demonios, si el mal llega a la mitad de los vivos).',
+      'Envenenado o borracho, tu información puede fallar: ¡comparad historias con cuidado!',
     ],
   },
   rulebook(lang) {

@@ -47,6 +47,7 @@ import {
 import shell from '../../core/party.module.css';
 import styles from './university.module.css';
 import HowToFilm from './HowToFilm';
+import {UNIVERSITY_TG_ES} from './tgEs';
 
 const SIDE_TINT = {good: '#4aa8ff', evil: '#8e0e1f'};
 
@@ -513,23 +514,64 @@ const tu = makeT({
     hostNight: '夜晚：所有人做作业。技能和行动都在秘密进行。',
     lock: '已上锁',
   },
+  es: UNIVERSITY_TG_ES,
 });
 
 const VOICE = {
-  welcome: {en: 'Welcome to Clocktower University. Study hard… and trust no one.', zh: '欢迎来到钟楼大学。好好学习……谁也别信。'},
-  dusk: {en: 'Night falls. Everyone, open your homework.', zh: '夜幕降临。所有人，打开你的作业。'},
-  slain: {en: '{seat} was slain in the night.', zh: '{seat}在夜里被击倒了。'},
-  peaceful: {en: 'Morning comes. Nobody was slain.', zh: '天亮了。昨夜无人被击倒。'},
-  cultTransfer: {en: 'A quiet Demon passed their role to another student.', zh: '一名不活跃的魔把身份传给了另一名学生。'},
-  idleKick: {en: '{seat} is removed for skipping homework.', zh: '{seat}因不做功课被移出。'},
-  day: {en: 'Skills are open. Talk, move, then mark your suspects.', zh: '可以学习技能了。讨论、移动，然后标出你怀疑的人。'},
-  suspect: {en: 'Suspicion vote. Mark who you distrust.', zh: '怀疑投票。标出你不信任的人。'},
-  defense: {en: 'The accused may speak.', zh: '被指控者可以发言。'},
-  vote: {en: 'Final vote. Who should leave?', zh: '最终投票。谁该离开？'},
-  expelled: {en: '{seat} is expelled from the university.', zh: '{seat}被开除出大学。'},
-  no_expel: {en: 'Today, no one is expelled.', zh: '今天没有人被开除。'},
-  win_good: {en: 'The Demons are gone. Classes can continue.', zh: '魔消失了，课程可以继续了。'},
-  win_evil: {en: 'The Demons rule the campus now.', zh: '魔现在统治了校园。'},
+  welcome: {
+    en: 'Welcome to Clocktower University. Study hard… and trust no one.',
+    zh: '欢迎来到钟楼大学。好好学习……谁也别信。',
+    es: 'Bienvenidos a la Universidad del Reloj. Estudiad mucho… y no confiéis en nadie.',
+  },
+  dusk: {
+    en: 'Night falls. Everyone, open your homework.',
+    zh: '夜幕降临。所有人，打开你的作业。',
+    es: 'Caen las sombras. Abrid los deberes, todos.',
+  },
+  slain: {en: '{seat} was slain in the night.', zh: '{seat}在夜里被击倒了。', es: '{seat} fue abatido en la noche.'},
+  peaceful: {
+    en: 'Morning comes. Nobody was slain.',
+    zh: '天亮了。昨夜无人被击倒。',
+    es: 'Llega la mañana. Nadie fue abatido.',
+  },
+  cultTransfer: {
+    en: 'A quiet Demon passed their role to another student.',
+    zh: '一名不活跃的魔把身份传给了另一名学生。',
+    es: 'Un Demonio inactivo pasó su rol a otro estudiante.',
+  },
+  idleKick: {
+    en: '{seat} is removed for skipping homework.',
+    zh: '{seat}因不做功课被移出。',
+    es: '{seat} es eliminado por no hacer deberes.',
+  },
+  day: {
+    en: 'Skills are open. Talk, move, then mark your suspects.',
+    zh: '可以学习技能了。讨论、移动，然后标出你怀疑的人。',
+    es: 'Habilidades abiertas. Hablad, moveos y marcád a vuestros sospechosos.',
+  },
+  suspect: {
+    en: 'Suspicion vote. Mark who you distrust.',
+    zh: '怀疑投票。标出你不信任的人。',
+    es: 'Voto de sospecha. Marca a quien no confías.',
+  },
+  defense: {en: 'The accused may speak.', zh: '被指控者可以发言。', es: 'Los acusados pueden hablar.'},
+  vote: {en: 'Final vote. Who should leave?', zh: '最终投票。谁该离开？', es: 'Voto final. ¿Quién debe irse?'},
+  expelled: {
+    en: '{seat} is expelled from the university.',
+    zh: '{seat}被开除出大学。',
+    es: '{seat} es expulsado de la universidad.',
+  },
+  no_expel: {en: 'Today, no one is expelled.', zh: '今天没有人被开除。', es: 'Hoy no se expulsa a nadie.'},
+  win_good: {
+    en: 'The Demons are gone. Classes can continue.',
+    zh: '魔消失了，课程可以继续了。',
+    es: 'Los Demonios se han ido. Las clases pueden continuar.',
+  },
+  win_evil: {
+    en: 'The Demons rule the campus now.',
+    zh: '魔现在统治了校园。',
+    es: 'Los Demonios dominan el campus.',
+  },
 };
 
 const roomName = (r, lang) => (ROOMS[r] ? L(ROOMS[r], lang) : '?');
@@ -767,6 +809,56 @@ const RULEBOOK = {
     {title: '房间与锁', items: ['校园大约每 3 人开 1 间房，最多 5 间。白天不公开谁睡在哪。', '夜里手机只显示你自己的房间和同房的人。“你房间里”的技能按这套隐藏布局结算。', '魔知道魔王是谁；魔王不知道谁是魔。', '每名玩家每局有一把钥匙，可锁住自己当晚的房间。']},
     {title: '技能', items: [`花知识学习技能（房主可选固定 3/6/8 或递增 3→6→9，默认 ${SPELL_COST}）：按 B/A/S 权重抽出 ${SPELL_DRAW} 个并留下 1 个；花 ${REROLL_COST} 知识可换一批或刷新整手。最多持有 ${MAX_SPELLS} 个（被动最多 1 个）。魔王只能抽骤燃与夜召。主动技均为 1 次；每晚最多排 2 个夜技。`, '夜晚技能可以在白天设定，也可以在夜里使用；设定后不能更改。', '交换生获得双倍知识，但在教授和技能眼中是邪恶的。']},
     {title: '出局与 Jr', items: ['出局后仍可练数学：答对继续加成绩和知识。', '花掉房主设定的知识即可毕业：换新头像、名字多一个 Jr、知识归零、成绩保留。', '每次毕业再叠一个 Jr（Edward → Edward Jr → Edward Jr Jr）。房主可限制每人毕业次数。']},
+  ],
+  es: [
+    {
+      title: 'El objetivo',
+      items: [
+        'El bando bueno (Estudiantes, de intercambio y Profesores) gana cuando cada Rey Demonio es expulsado o abatido. Si no hay Rey Demonio en la partida, deben caer todos los Demonios.',
+        'El mal gana cuando Demonios y Reyes Demonio son al menos la mitad de los jugadores que quedan en el juego.',
+      ],
+    },
+    {
+      title: 'Una noche',
+      items: [
+        'Todos hacen deberes: acierto da 1 de Conocimiento y 1 de Nota; fallo solo resta 0,5 de Nota (el Conocimiento no cambia). El anfitrión puede expulsar a quien esté totalmente inactivo (sin deberes ni acción nocturna) varias noches seguidas (por defecto 2; la noche 1 no cuenta).',
+        'Usad habilidades y acciones de rol en el móvil. Todos tienen esas pantallas, así que nadie sabe quién actúa.',
+        'Los Profesores saben si un jugador es bueno o malvado. Demonios y Reyes Demonio matan igual: abatimiento de compañero de habitación en mesas grandes, voto de muerte en mesas pequeñas (el Rey también ve los votos de los Demonios).',
+      ],
+    },
+    {
+      title: 'Un día',
+      items: [
+        `Hablad, mudad de habitación, aprended una habilidad (saca ${SPELL_DRAW}, quédate con 1; barajad la oferta o renovad toda la mano por ${REROLL_COST} de Conocimiento), usad habilidades de día.`,
+        'Luego cada uno marca un sospechoso (quien tenga Nota 0 no puede ser acusado). Los más acusados se defienden (aprox. 1 cada 4 jugadores — 3 en una mesa de 12; menos si no hay suficientes nombrados).',
+        'Tras la defensa, cada uno elige un acusado para expulsar, o a nadie. Gana quien tenga más votos; en empate no se expulsa a nadie.',
+      ],
+    },
+    {
+      title: 'Habitaciones y llaves',
+      items: [
+        'El campus abre aproximadamente 1 habitación por cada 3 jugadores, máx. 5. De día no se revela quién duerme dónde.',
+        'De noche el móvil solo muestra tu habitación y quién está contigo. Las habilidades «en tu habitación» usan ese reparto secreto.',
+        'Los Demonios conocen al Rey Demonio; el Rey no conoce a los Demonios.',
+        'Cada jugador tiene una llave por partida para cerrar su habitación una noche.',
+      ],
+    },
+    {
+      title: 'Habilidades',
+      items: [
+        `Paga Conocimiento (el anfitrión elige fijo 3/6/8 o progresivo 3→6→9; por defecto ${SPELL_COST}) para sacar ${SPELL_DRAW} habilidades (peso B/A/S) y quedarte con una — baraja la oferta o renueva la mano por ${REROLL_COST} de Conocimiento. Máx. ${MAX_SPELLS} en mano (una pasiva). Los Reyes Demonio solo sacan Ignición súbita y Llamada nocturna. Las activas son de 1 uso; como máx. 2 habilidades nocturnas por noche.`,
+        'Las habilidades nocturnas se pueden preparar de día o usar de noche; una vez fijadas, no se cambian.',
+        'Los estudiantes de intercambio ganan el doble de Conocimiento pero parecen malvados ante Profesores y habilidades.',
+      ],
+    },
+    {
+      title: 'Muerte y Jr',
+      items: [
+        'Los jugadores caídos siguen practicando mates: los aciertos aún suben Nota y Conocimiento.',
+        'Gasta el Conocimiento que marque el anfitrión para graduarte: vuelves con cara nueva, el nombre gana otro «Jr», el Conocimiento vuelve a 0 y la Nota se queda.',
+        'Cada graduación añade otro Jr (Edward → Edward Jr → Edward Jr Jr). El anfitrión puede limitar cuántas veces ocurre.',
+      ],
+    },
   ],
 };
 
@@ -1381,22 +1473,34 @@ const university = {
     es: 'Vence la oscuridad con mates. Haz deberes, desbloquea habilidades secretas y sobrevive a la noche.',
   },
   howTo(lang) {
-    const zh = lang === 'zh';
-    const lines = zh
-      ? [
-          '开除所有[evil|魔王]，[good|善良]就赢。[evil|邪恶]占到存活玩家的一半也赢。',
-          '[night|夜晚]做数学。答对 +1 [know|知识]和 +1 [grade|成绩]。答错只扣 0.5 [grade|成绩]。',
-          '[day|白天]换[room|房间]、学技能，再标出怀疑对象。全班[day|开除]一人。平票则无人出局。',
-          '[evil|魔]看得到[evil|魔王]。魔王看不到魔。[good|教授]只知道同[room|房]是善还是恶。',
-          '出局后仍可攒[know|知识]。花掉就[jr|毕业]成 Jr：换头像，知识归零，[grade|成绩]留下。',
-        ]
-      : [
-          'Expel every [evil|Demon King] and [good|Good] wins. [evil|Evil] wins at half the living players.',
-          '[night|Night] is math. Right: +1 [know|Knowledge] and +1 [grade|Grade]. Wrong: −0.5 [grade|Grade] only.',
-          '[day|Day]: change [room|rooms], learn a skill, mark a suspect. The class [day|expels] one. A tie expels nobody.',
-          '[evil|Demons] see the [evil|Demon King]. The King does not see them. A [good|Professor] learns good or evil in the [room|room].',
-          'The dead keep earning [know|Knowledge]. Spend it to graduate [jr|Jr]: new face, Knowledge resets, [grade|Grade] stays.',
-        ];
+    const pick = (en, zh, es) => L({en, zh, es}, lang);
+    const lines = [
+      pick(
+        'Expel every [evil|Demon King] and [good|Good] wins. [evil|Evil] wins at half the living players.',
+        '开除所有[evil|魔王]，[good|善良]就赢。[evil|邪恶]占到存活玩家的一半也赢。',
+        'Expulsa a cada [evil|Rey Demonio] y [good|el bien] gana. [evil|El mal] gana al llegar a la mitad de los vivos.',
+      ),
+      pick(
+        '[night|Night] is math. Right: +1 [know|Knowledge] and +1 [grade|Grade]. Wrong: −0.5 [grade|Grade] only.',
+        '[night|夜晚]做数学。答对 +1 [know|知识]和 +1 [grade|成绩]。答错只扣 0.5 [grade|成绩]。',
+        'De [night|noche] hay mates. Bien: +1 [know|Conocimiento] y +1 [grade|Nota]. Mal: solo −0,5 [grade|Nota].',
+      ),
+      pick(
+        '[day|Day]: change [room|rooms], learn a skill, mark a suspect. The class [day|expels] one. A tie expels nobody.',
+        '[day|白天]换[room|房间]、学技能，再标出怀疑对象。全班[day|开除]一人。平票则无人出局。',
+        '[day|Día]: cambia de [room|habitación], aprende una habilidad, marca un sospechoso. La clase [day|expulsa] a uno. Empate, nadie cae.',
+      ),
+      pick(
+        '[evil|Demons] see the [evil|Demon King]. The King does not see them. A [good|Professor] learns good or evil in the [room|room].',
+        '[evil|魔]看得到[evil|魔王]。魔王看不到魔。[good|教授]只知道同[room|房]是善还是恶。',
+        'Los [evil|Demonios] ven al [evil|Rey Demonio]. El Rey no los ve. Un [good|Profesor] sabe si hay bien o mal en la [room|habitación].',
+      ),
+      pick(
+        'The dead keep earning [know|Knowledge]. Spend it to graduate [jr|Jr]: new face, Knowledge resets, [grade|Grade] stays.',
+        '出局后仍可攒[know|知识]。花掉就[jr|毕业]成 Jr：换头像，知识归零，[grade|成绩]留下。',
+        'Los caídos siguen ganando [know|Conocimiento]. Gástalo para graduarte [jr|Jr]: cara nueva, Conocimiento a cero, la [grade|Nota] se queda.',
+      ),
+    ];
     return lines.map(richText);
   },
   howFilm: HowToFilm,
@@ -1404,8 +1508,27 @@ const university = {
     return RULEBOOK[lang] || RULEBOOK.en;
   },
   reference(lang) {
-    const roles = Object.entries(ROLES).map(([k, r]) => ({group: L({en: 'Roles', zh: '角色'}, lang), emoji: <RoleToken role={k} lang={lang} size={26} />, tint: SIDE_TINT[r.side], title: L(r, lang), tag: L({en: r.side === 'good' ? 'Good' : 'Evil', zh: r.side === 'good' ? '善良' : '邪恶'}, lang), text: r.ab, more: r.tip, key: k}));
-    const skills = Object.entries(SPELLS).map(([k, sp]) => ({group: L({en: 'Starter skills', zh: '初始技能'}, lang), emoji: <SpellIcon k={k} lang={lang} size={30} />, tint: '#ffe566', title: `${L(sp, lang)} · ${tu(lang, 'cost', {n: '3/6/8'})}`, tag: sp.type, text: sp.ab}));
+    const roles = Object.entries(ROLES).map(([k, r]) => ({
+      group: L({en: 'Roles', zh: '角色', es: 'Roles'}, lang),
+      emoji: <RoleToken role={k} lang={lang} size={26} />,
+      tint: SIDE_TINT[r.side],
+      title: L(r, lang),
+      tag: L(
+        {en: r.side === 'good' ? 'Good' : 'Evil', zh: r.side === 'good' ? '善良' : '邪恶', es: r.side === 'good' ? 'Bueno' : 'Malvado'},
+        lang,
+      ),
+      text: r.ab,
+      more: r.tip,
+      key: k,
+    }));
+    const skills = Object.entries(SPELLS).map(([k, sp]) => ({
+      group: L({en: 'Starter skills', zh: '初始技能', es: 'Habilidades iniciales'}, lang),
+      emoji: <SpellIcon k={k} lang={lang} size={30} />,
+      tint: '#ffe566',
+      title: `${L(sp, lang)} · ${tu(lang, 'cost', {n: '3/6/8'})}`,
+      tag: sp.type,
+      text: sp.ab,
+    }));
     return [...roles, ...skills];
   },
   inspiredBy: 'Blood on the Clocktower (The Pandemonium Institute)',

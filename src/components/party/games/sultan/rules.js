@@ -2296,43 +2296,83 @@ export function scoreBreakdown(s, id) {
   const city = s.city[id].map((u) => cardOf(s, u));
   const buildings = s.city[id].map((u) => {
     const d = cardOf(s, u);
-    return {uid: u, key: d.key, pts: valueOf(s, u), en: d.en, zh: d.zh};
+    return {uid: u, key: d.key, pts: valueOf(s, u), en: d.en, zh: d.zh, es: d.es};
   });
   const districts = buildings.reduce((n, b) => n + b.pts, 0);
-  const lines = [{id: 'districts', pts: districts, en: 'Districts', zh: '区域'}];
+  const lines = [{id: 'districts', pts: districts, en: 'Districts', zh: '区域', es: 'Distritos'}];
   const effects = [];
   const types = new Set(city.map((c) => c.type));
   const missing = ['noble', 'religious', 'trade', 'military', 'unique'].filter((t) => !types.has(t)).length;
   const haunted = city.some((c) => c.key === 'haunted-quarter') && city.length > 1;
   if (missing === 0 || (haunted && missing <= 1)) {
-    lines.push({id: 'types', pts: 3, en: 'All five types', zh: '五种类型齐全'});
-    if (haunted && missing === 1) effects.push({en: 'Haunted Quarter filled a missing type.', zh: '鬼街补齐了缺失的类型。'});
+    lines.push({id: 'types', pts: 3, en: 'All five types', zh: '五种类型齐全', es: 'Los cinco tipos'});
+    if (haunted && missing === 1) {
+      effects.push({
+        en: 'Haunted Quarter filled a missing type.',
+        zh: '鬼街补齐了缺失的类型。',
+        es: 'El Barrio Encantado cubrió un tipo que faltaba.',
+      });
+    }
   }
   if (s.firstDone === id) {
-    lines.push({id: 'first', pts: 4, en: 'First to finish', zh: '最先完成'});
-    effects.push({en: 'First city to reach the goal.', zh: '最先达到目标城区数。'});
+    lines.push({id: 'first', pts: 4, en: 'First to finish', zh: '最先完成', es: 'Primero en terminar'});
+    effects.push({
+      en: 'First city to reach the goal.',
+      zh: '最先达到目标城区数。',
+      es: 'Primera ciudad en llegar a la meta.',
+    });
   } else if (city.length >= s.st.goal) {
-    lines.push({id: 'finish', pts: 2, en: 'Finished city', zh: '完成城区'});
+    lines.push({id: 'finish', pts: 2, en: 'Finished city', zh: '完成城区', es: 'Ciudad terminada'});
   }
   if (has(s, id, 'dragon-gate')) {
-    lines.push({id: 'dragon-gate', pts: 2, en: 'Dragon Gate', zh: '龙门'});
-    effects.push({en: 'Dragon Gate: +2.', zh: '龙门：+2。'});
+    lines.push({id: 'dragon-gate', pts: 2, en: 'Dragon Gate', zh: '龙门', es: 'Puerta del Dragón'});
+    effects.push({en: 'Dragon Gate: +2.', zh: '龙门：+2。', es: 'Puerta del Dragón: +2.'});
   }
   if (has(s, id, 'map-room')) {
     const n = s.hand[id].length;
-    lines.push({id: 'map-room', pts: n, en: `Map Room (${n} in hand)`, zh: `地图室（手牌 ${n}）`});
-    effects.push({en: `Map Room scored ${n} from cards in hand.`, zh: `地图室按手牌计 ${n} 分。`});
+    lines.push({
+      id: 'map-room',
+      pts: n,
+      en: `Map Room (${n} in hand)`,
+      zh: `地图室（手牌 ${n}）`,
+      es: `Sala de mapas (${n} en mano)`,
+    });
+    effects.push({
+      en: `Map Room scored ${n} from cards in hand.`,
+      zh: `地图室按手牌计 ${n} 分。`,
+      es: `La sala de mapas sumó ${n} por cartas en mano.`,
+    });
   }
   if (has(s, id, 'imperial-treasury')) {
     const n = s.gold[id];
-    lines.push({id: 'imperial-treasury', pts: n, en: `Imperial Treasury (${n} gold)`, zh: `帝国金库（${n} 金币）`});
-    effects.push({en: `Imperial Treasury scored leftover gold (${n}).`, zh: `帝国金库按剩余金币计 ${n} 分。`});
+    lines.push({
+      id: 'imperial-treasury',
+      pts: n,
+      en: `Imperial Treasury (${n} gold)`,
+      zh: `帝国金库（${n} 金币）`,
+      es: `Tesoro imperial (${n} monedas)`,
+    });
+    effects.push({
+      en: `Imperial Treasury scored leftover gold (${n}).`,
+      zh: `帝国金库按剩余金币计 ${n} 分。`,
+      es: `El tesoro imperial sumó el oro sobrante (${n}).`,
+    });
   }
   if (has(s, id, 'statue') && s.crown === id) {
-    lines.push({id: 'statue', pts: 5, en: 'Statue (crown)', zh: '雕像（持有王冠）'});
-    effects.push({en: 'Statue: +5 while holding the crown.', zh: '雕像：持有王冠时 +5。'});
+    lines.push({id: 'statue', pts: 5, en: 'Statue (crown)', zh: '雕像（持有王冠）', es: 'Estatua (corona)'});
+    effects.push({
+      en: 'Statue: +5 while holding the crown.',
+      zh: '雕像：持有王冠时 +5。',
+      es: 'Estatua: +5 si tienes la corona.',
+    });
   }
-  if (isOut(s, id)) effects.push({en: 'Executed: command timed out.', zh: '已处决：敕令超时。'});
+  if (isOut(s, id)) {
+    effects.push({
+      en: 'Executed: command timed out.',
+      zh: '已处决：敕令超时。',
+      es: 'Ejecutado: el mandato se agotó.',
+    });
+  }
   const couples = (s.hold[id] || []).flatMap((k) => {
     const ps = partnersOf(s, k);
     return ps.length ? [`${charOf(k).en}♥${ps.map((p) => charOf(p).en).join('&')}`] : [];
@@ -2341,8 +2381,24 @@ export function scoreBreakdown(s, id) {
     const ps = partnersOf(s, k);
     return ps.length ? [`${charOf(k).zh}♥${ps.map((p) => charOf(p).zh).join('、')}`] : [];
   });
-  if (couples.length) effects.push({en: `Couple: ${couples.join(', ')}.`, zh: `一对：${couplesZh.join('；')}。`});
-  if (s.crown === id) effects.push({en: 'Held the crown at the end.', zh: '终局持有王冠。'});
+  const couplesEs = (s.hold[id] || []).flatMap((k) => {
+    const ps = partnersOf(s, k);
+    return ps.length ? [`${charOf(k).es || charOf(k).en}♥${ps.map((p) => charOf(p).es || charOf(p).en).join('&')}`] : [];
+  });
+  if (couples.length) {
+    effects.push({
+      en: `Couple: ${couples.join(', ')}.`,
+      zh: `一对：${couplesZh.join('；')}。`,
+      es: `Pareja: ${couplesEs.join(', ')}.`,
+    });
+  }
+  if (s.crown === id) {
+    effects.push({
+      en: 'Held the crown at the end.',
+      zh: '终局持有王冠。',
+      es: 'Tenía la corona al final.',
+    });
+  }
   const total = lines.reduce((n, row) => n + row.pts, 0);
   return {total, lines, effects, buildings};
 }
