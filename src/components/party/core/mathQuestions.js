@@ -17,7 +17,7 @@
 export function lineText(line, lang = 'en') {
   if (line == null) return '';
   if (typeof line === 'string') return line;
-  if (typeof line === 'object') return lang === 'zh' ? line.zh || line.en || '' : line.en || line.zh || '';
+  if (typeof line === 'object') return line[lang] || line.en || line.zh || '';
   return String(line);
 }
 

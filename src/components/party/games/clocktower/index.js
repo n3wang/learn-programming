@@ -539,10 +539,11 @@ const RULEBOOK = {
 const clocktower = {
   id: 'clocktower',
   logo: 'clocktower/logo-tb.webp',
-  title: {en: 'Blood on the Clocktower', zh: '血染钟楼'},
+  title: {en: 'Blood on the Clocktower', zh: '血染钟楼', es: 'Sangre en el Reloj'},
   blurb: {
     en: 'Demons hide among the townsfolk. The screen is the Storyteller; nights on your phone (everyone at once), days arguing in person. 5–64 players, 106 characters.',
     zh: '恶魔藏在镇民之中。大屏幕当说书人；夜晚大家同时看手机，白天当面辩论。5–64 人，106 个角色。',
+    es: 'Los demonios se esconden entre los vecinos. La pantalla es el Narrador; de noche el móvil (todos a la vez), de día debatís en persona. 5–64 jugadores, 106 personajes.',
   },
   howTo: {
     en: [

@@ -405,7 +405,7 @@ export default function PlayerShell({mod}) {
       data-night={Boolean(mod.night && env && env.phase !== 'lobby' && env.data && mod.night(env.data))}
       data-urgent={Boolean(urgent && env && env.phase !== 'lobby')}
       data-waiting={Boolean(seat && env && env.phase !== 'lobby' && !urgent)}
-      lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+      lang={lang === 'zh' ? 'zh-Hans' : lang === 'es' ? 'es' : 'en'}>
       <Head>
         <title>{L(mod.title, lang)}</title>
       </Head>

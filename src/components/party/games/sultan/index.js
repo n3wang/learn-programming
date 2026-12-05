@@ -9,6 +9,7 @@ import {lineText} from '../../core/mathQuestions';
 import {CHARS, DISTRICT, EVENTS, EVENT_ART, FRAMES, MADNESS_ABILITY, TYPES, basePool, charOf, isoDistrict} from './data';
 import {ArenaFloor, CityPlot, IsoGrid} from './IsoCity';
 import HowToFilm from './HowToFilm';
+import {SULTAN_TG_ES} from './tgEs';
 import Dice3D from './Dice3D';
 import {
   acting,
@@ -649,54 +650,55 @@ const tg = makeT({
     wrong: '没猜中',
     legacy: '这局游戏来自旧版本。请结束并开始新游戏。',
   },
+  es: SULTAN_TG_ES,
 });
 
 const VOICE = {
-  welcome: {en: 'Welcome to the City of the Sultan, land of gold and dunes.', zh: '欢迎来到苏丹之城，黄金与沙丘之地。'},
-  round_start: {en: 'The palace drums sound. A new round begins.', zh: '宫殿的鼓声响起，新的一轮开始了。'},
-  draft: {en: 'Choose your characters, in secret.', zh: '请秘密挑选你的角色。'},
-  call_0: {en: 'The citizens wake.', zh: '平民醒来。'},
-  call_1: {en: 'Number one… the bandits!', zh: '一号……匪！'},
-  call_2: {en: 'Number two… the fighter!', zh: '二号……斗士！'},
-  call_3: {en: 'Number three… the thief!', zh: '三号……盗贼！'},
-  call_4: {en: 'Number four… the king!', zh: '四号……国王！'},
-  call_5: {en: 'Number five… the mage!', zh: '五号……法师！'},
-  call_6: {en: 'Number six… the princess!', zh: '六号……公主！'},
-  call_7: {en: 'Number seven… the official!', zh: '七号……官员！'},
-  call_8: {en: 'Number eight… the merchant!', zh: '八号……商人！'},
-  call_9: {en: 'Number nine… the priest!', zh: '九号……教士！'},
-  call_10: {en: 'Number ten… the general!', zh: '十号……将军！'},
-  call_11: {en: 'Number eleven… the scholar!', zh: '十一号……学者！'},
-  call_12: {en: 'Number twelve… the builder, and the twins!', zh: '十二号……建筑师，还有双子！'},
-  call_13: {en: 'Number thirteen… the lucky one!', zh: '十三号……幸运儿！'},
-  silenced: {en: '…Silence. No one may answer.', zh: '……寂静。无人能应召。'},
-  robbed: {en: 'The purse is empty! The thief strikes.', zh: '钱袋空了！盗贼得手了。'},
-  build_noble: {en: 'A noble house rises.', zh: '一座贵族宅邸落成。'},
-  build_religious: {en: 'A house of worship rises.', zh: '一座圣殿落成。'},
-  build_trade: {en: 'A market rises.', zh: '一座集市落成。'},
-  build_military: {en: 'A fortress rises.', zh: '一座堡垒落成。'},
-  build_unique: {en: 'A wonder rises!', zh: '一座奇观落成！'},
-  destroyed: {en: 'The general’s army tears a district down.', zh: '将军的军队推倒了一个区域。'},
-  crown_moves: {en: 'The crown changes hands.', zh: '王冠易主。'},
-  last_round: {en: 'The first city is complete! This is the final round.', zh: '第一座城已经建成！这是最后一轮。'},
-  winner: {en: 'The legend of the Sultan’s city belongs to {letter}.', zh: '苏丹之城的传奇，属于{letter}。'},
-  says_win: {en: "Sultan's Madness ends: every command is broken, and the city stands!", zh: '苏丹狂令结束：所有敕令都已打破，城市屹立不倒！'},
-  says_lose: {en: "Sultan's Madness: a command was left undone, and the city falls.", zh: '苏丹狂令：有敕令没有完成，城市陷落了。'},
-  pyrrhic_open: {en: 'Is there a challenger? Speak now.', zh: '有人要发起挑战吗？现在说。'},
-  pyrrhic: {en: 'A duel! Place your bets.', zh: '决斗！下注吧。'},
-  duel_end: {en: 'The duel is over. One was executed.', zh: '决斗结束。有人被处决了。'},
-  shield: {en: 'The priest raises a shield!', zh: '教士举起了护盾！'},
-  married: {en: 'They are a couple now.', zh: '他们在一起了。'},
-  conquered: {en: 'The gates fall. A district changes hands.', zh: '城门失守，一个区域易主。'},
-  extravagance: {en: 'Coins rain on the city!', zh: '金币如雨洒满全城！'},
-  twins_again: {en: 'The twins go again!', zh: '双子再来一次！'},
+  welcome: {en: 'Welcome to the City of the Sultan, land of gold and dunes.', zh: '欢迎来到苏丹之城，黄金与沙丘之地。', es: 'Bienvenidos a la Ciudad del Sultán, tierra de oro y dunas.'},
+  round_start: {en: 'The palace drums sound. A new round begins.', zh: '宫殿的鼓声响起，新的一轮开始了。', es: 'Suenan los tambores del palacio. Empieza una nueva ronda.'},
+  draft: {en: 'Choose your characters, in secret.', zh: '请秘密挑选你的角色。', es: 'Elige tus personajes en secreto.'},
+  call_0: {en: 'The citizens wake.', zh: '平民醒来。', es: 'Despiertan los ciudadanos.'},
+  call_1: {en: 'Number one… the bandits!', zh: '一号……匪！', es: '¡Número uno… los bandidos!'},
+  call_2: {en: 'Number two… the fighter!', zh: '二号……斗士！', es: '¡Número dos… la luchadora!'},
+  call_3: {en: 'Number three… the thief!', zh: '三号……盗贼！', es: '¡Número tres… el ladrón!'},
+  call_4: {en: 'Number four… the king!', zh: '四号……国王！', es: '¡Número cuatro… el rey!'},
+  call_5: {en: 'Number five… the mage!', zh: '五号……法师！', es: '¡Número cinco… la maga!'},
+  call_6: {en: 'Number six… the princess!', zh: '六号……公主！', es: '¡Número seis… la princesa!'},
+  call_7: {en: 'Number seven… the official!', zh: '七号……官员！', es: '¡Número siete… el oficial!'},
+  call_8: {en: 'Number eight… the merchant!', zh: '八号……商人！', es: '¡Número ocho… la comerciante!'},
+  call_9: {en: 'Number nine… the priest!', zh: '九号……教士！', es: '¡Número nueve… el sacerdote!'},
+  call_10: {en: 'Number ten… the general!', zh: '十号……将军！', es: '¡Número diez… el general!'},
+  call_11: {en: 'Number eleven… the scholar!', zh: '十一号……学者！', es: '¡Número once… la erudita!'},
+  call_12: {en: 'Number twelve… the builder, and the twins!', zh: '十二号……建筑师，还有双子！', es: '¡Número doce… la constructora y los gemelos!'},
+  call_13: {en: 'Number thirteen… the lucky one!', zh: '十三号……幸运儿！', es: '¡Número trece… el suertudo!'},
+  silenced: {en: '…Silence. No one may answer.', zh: '……寂静。无人能应召。', es: '…Silencio. Nadie puede responder.'},
+  robbed: {en: 'The purse is empty! The thief strikes.', zh: '钱袋空了！盗贼得手了。', es: '¡La bolsa está vacía! El ladrón actúa.'},
+  build_noble: {en: 'A noble house rises.', zh: '一座贵族宅邸落成。', es: 'Se alza una casa noble.'},
+  build_religious: {en: 'A house of worship rises.', zh: '一座圣殿落成。', es: 'Se alza un templo.'},
+  build_trade: {en: 'A market rises.', zh: '一座集市落成。', es: 'Se alza un mercado.'},
+  build_military: {en: 'A fortress rises.', zh: '一座堡垒落成。', es: 'Se alza una fortaleza.'},
+  build_unique: {en: 'A wonder rises!', zh: '一座奇观落成！', es: '¡Se alza una maravilla!'},
+  destroyed: {en: 'The general’s army tears a district down.', zh: '将军的军队推倒了一个区域。', es: 'El ejército del general derriba un distrito.'},
+  crown_moves: {en: 'The crown changes hands.', zh: '王冠易主。', es: 'La corona cambia de manos.'},
+  last_round: {en: 'The first city is complete! This is the final round.', zh: '第一座城已经建成！这是最后一轮。', es: '¡La primera ciudad está completa! Esta es la ronda final.'},
+  winner: {en: 'The legend of the Sultan’s city belongs to {letter}.', zh: '苏丹之城的传奇，属于{letter}。', es: 'La leyenda de la ciudad del Sultán es de {letter}.'},
+  says_win: {en: "Sultan's Madness ends: every command is broken, and the city stands!", zh: '苏丹狂令结束：所有敕令都已打破，城市屹立不倒！', es: 'Termina la Locura del Sultán: todos los mandatos rotos, ¡y la ciudad resiste!'},
+  says_lose: {en: "Sultan's Madness: a command was left undone, and the city falls.", zh: '苏丹狂令：有敕令没有完成，城市陷落了。', es: 'Locura del Sultán: un mandato quedó sin cumplir, y la ciudad cae.'},
+  pyrrhic_open: {en: 'Is there a challenger? Speak now.', zh: '有人要发起挑战吗？现在说。', es: '¿Hay algún retador? Hablad ahora.'},
+  pyrrhic: {en: 'A duel! Place your bets.', zh: '决斗！下注吧。', es: '¡Un duelo! Haced vuestras apuestas.'},
+  duel_end: {en: 'The duel is over. One was executed.', zh: '决斗结束。有人被处决了。', es: 'El duelo ha terminado. Alguien fue ejecutado.'},
+  shield: {en: 'The priest raises a shield!', zh: '教士举起了护盾！', es: '¡El sacerdote alza un escudo!'},
+  married: {en: 'They are a couple now.', zh: '他们在一起了。', es: 'Ahora son pareja.'},
+  conquered: {en: 'The gates fall. A district changes hands.', zh: '城门失守，一个区域易主。', es: 'Caen las puertas. Un distrito cambia de dueño.'},
+  extravagance: {en: 'Coins rain on the city!', zh: '金币如雨洒满全城！', es: '¡Monedas llueven sobre la ciudad!'},
+  twins_again: {en: 'The twins go again!', zh: '双子再来一次！', es: '¡Los gemelos van otra vez!'},
 };
 
 // ------------------------------------------------------------------ art
 
 const charName = (k, lang) => {
   const c = charOf(k);
-  return c ? `${c.n == null ? '–' : c.n} · ${lang === 'zh' ? c.zh : c.en}` : '?';
+  return c ? `${c.n == null ? '–' : c.n} · ${L(c, lang)}` : '?';
 };
 
 /** Sort key so agents always show as 1, 2, 3… (null / weaver last). */
@@ -707,7 +709,8 @@ const charNum = (k) => {
 const byCharNum = (a, b) => charNum(a) - charNum(b) || String(a).localeCompare(String(b));
 
 /** "ATK 4 · CHA 5" (Combat, Charisma). */
-const statLine = (c, lang) => (lang === 'zh' ? `战 ${c.combat} · 魅 ${c.charisma}` : `ATK ${c.combat} · CHA ${c.charisma}`);
+const statLine = (c, lang) =>
+  lang === 'zh' ? `战 ${c.combat} · 魅 ${c.charisma}` : lang === 'es' ? `ATQ ${c.combat} · CAR ${c.charisma}` : `ATK ${c.combat} · CHA ${c.charisma}`;
 
 function CharCard({k, lang, size = 64, stats = false}) {
   const c = charOf(k);
@@ -808,44 +811,44 @@ function madnessNote(key, lang) {
 
 /** Command ability prose with numbers filled in for this card’s tier. */
 function commandAbility(key, frame, lang) {
-  const zh = lang === 'zh';
+  const pick = (en, zh, es) => (lang === 'es' ? es : lang === 'zh' ? zh : en);
   const reward = REWARD[frame] != null ? REWARD[frame] : REWARD.brown;
   const refuse = refuseCostForFrame(frame || 'brown');
   const deadline = tg(lang, 'commandDeadlineRule', {n: COMMAND_ROUNDS});
   let body = '';
   if (key === 'pyrrhic') {
-    body = zh
-      ? `答题/拍卖或回合开始前：挑战一名玩家。对方可花 ${refuse} 金币拒绝，金币归你。若接受：下注 1–5 金币，各选冠军，双方掷骰 + 战斗力。输方角色被处决。成功 +${reward} 金币。被挑战方若也持有惨烈，且决斗场上有足够品阶的角色，其敕令一并打破。`
-      : `During math/auction or before the turns: challenge a player. They may refuse for ${refuse} coins; that gold goes to you. If they accept: bet 1–5 coins, pick champions, both roll die + Combat. The loser’s character is executed. Success: +${reward} coins. A challenged player who also holds Pyrrhic breaks theirs too if a character in the duel meets their tier.`;
+    body = pick(
+      `During math/auction or before the turns: challenge a player. They may refuse for ${refuse} coins; that gold goes to you. If they accept: bet 1–5 coins, pick champions, both roll die + Combat. The loser’s character is executed. Success: +${reward} coins. A challenged player who also holds Pyrrhic breaks theirs too if a character in the duel meets their tier.`,
+      `答题/拍卖或回合开始前：挑战一名玩家。对方可花 ${refuse} 金币拒绝，金币归你。若接受：下注 1–5 金币，各选冠军，双方掷骰 + 战斗力。输方角色被处决。成功 +${reward} 金币。被挑战方若也持有惨烈，且决斗场上有足够品阶的角色，其敕令一并打破。`,
+      `Durante mates/subasta o antes de los turnos: desafía a un jugador. Puede negarse por ${refuse} monedas; el oro es tuyo. Si acepta: apuesta 1–5 monedas, elegid campeones, ambos tiran dado + Combate. El perdedor ejecuta su personaje. Éxito: +${reward} monedas. Si el retado también tiene Pírrica y en el duelo hay rango suficiente, rompe la suya.`,
+    );
   } else if (key === 'marriage') {
     const dateRefuse = dateRefuseCostForFrame(frame || 'brown');
-    body = zh
-      ? `你的回合：两个已揭示角色（至少一个是你的）各掷骰 + 魅力。你更高则他们在一起，之后必须一起被选；竞拍时一对算同一标的。对方可拒绝约会，你付其 ${dateRefuse} 金币（约会仍进行）。成功 +${reward} 金币。`
-      : `Your turn: two revealed characters (one yours) each roll die + Charisma. If yours is higher, they are a couple and are always picked together — couples count as one lot when bidding. They may refuse the invite: you pay them ${dateRefuse} coins (the date still happens). Success: +${reward} coins.`;
+    body = pick(
+      `Your turn: two revealed characters (one yours) each roll die + Charisma. If yours is higher, they are a couple and are always picked together — couples count as one lot when bidding. They may refuse the invite: you pay them ${dateRefuse} coins (the date still happens). Success: +${reward} coins.`,
+      `你的回合：两个已揭示角色（至少一个是你的）各掷骰 + 魅力。你更高则他们在一起，之后必须一起被选；竞拍时一对算同一标的。对方可拒绝约会，你付其 ${dateRefuse} 金币（约会仍进行）。成功 +${reward} 金币。`,
+      `Tu turno: dos personajes revelados (uno tuyo) tiran dado + Carisma. Si el tuyo gana, son pareja y siempre se eligen juntos — en subasta cuentan como un lote. Pueden rechazar la cita: les pagas ${dateRefuse} monedas (la cita sigue). Éxito: +${reward} monedas.`,
+    );
   } else if (key === 'conquest') {
     const band =
       frame === 'gold'
-        ? zh
-          ? '价值 5+'
-          : 'value 5+'
+        ? pick('value 5+', '价值 5+', 'valor 5+')
         : frame === 'blue'
-          ? zh
-            ? '价值 4+'
-            : 'value 4+'
+          ? pick('value 4+', '价值 4+', 'valor 4+')
           : frame === 'green'
-            ? zh
-              ? '价值 3+'
-              : 'value 3+'
-            : zh
-              ? '价值 1–2'
-              : 'value 1–2';
-    body = zh
-      ? `你的回合：进攻一个${band}的区域（回合结束时结算）。可请盟友（对方自订报酬，付得起则自动加盟）；防守方也可同样请人协防。双方掷骰：骰子 + 战斗力（+ 盟友）对比 骰子 + 战斗力（+ 协防）+ 区域价值 + 防守方每个军事区 +1。成功 +${reward} 金币。`
-      : `Your turn: attack a district of ${band} (resolved at round end). You may ask an ally (they set their fee; join is automatic if you can pay); the defender may hire help the same way. Both sides roll: die + Combat (+ ally) vs die + Combat (+ hire) + the district’s value + 1 per Military district in the defender’s city. Success: +${reward} coins.`;
+            ? pick('value 3+', '价值 3+', 'valor 3+')
+            : pick('value 1–2', '价值 1–2', 'valor 1–2');
+    body = pick(
+      `Your turn: attack a district of ${band} (resolved at round end). You may ask an ally (they set their fee; join is automatic if you can pay); the defender may hire help the same way. Both sides roll: die + Combat (+ ally) vs die + Combat (+ hire) + the district’s value + 1 per Military district in the defender’s city. Success: +${reward} coins.`,
+      `你的回合：进攻一个${band}的区域（回合结束时结算）。可请盟友（对方自订报酬，付得起则自动加盟）；防守方也可同样请人协防。双方掷骰：骰子 + 战斗力（+ 盟友）对比 骰子 + 战斗力（+ 协防）+ 区域价值 + 防守方每个军事区 +1。成功 +${reward} 金币。`,
+      `Tu turno: ataca un distrito de ${band} (se resuelve al fin de ronda). Puedes pedir aliado (él pone precio; se une si puedes pagar); el defensor puede contratar ayuda igual. Ambos tiran: dado + Combate (+ aliado) contra dado + Combate (+ ayuda) + valor del distrito + 1 por distrito militar en la ciudad defensora. Éxito: +${reward} monedas.`,
+    );
   } else if (key === 'extravagance') {
-    body = zh
-      ? `你的回合：从银行拿等同于你角色魅力总和的金币，分给其他玩家。成功 +${reward} 金币。`
-      : `Your turn: take coins equal to your characters’ Charisma from the bank and hand them to other players. Success: +${reward} coins.`;
+    body = pick(
+      `Your turn: take coins equal to your characters’ Charisma from the bank and hand them to other players. Success: +${reward} coins.`,
+      `你的回合：从银行拿等同于你角色魅力总和的金币，分给其他玩家。成功 +${reward} 金币。`,
+      `Tu turno: toma del banco monedas iguales al Carisma total de tus personajes y repártelas a otros. Éxito: +${reward} monedas.`,
+    );
   } else {
     const ev = EVENTS[key];
     body = ev ? L(ev.ab, lang) : '';
@@ -1150,52 +1153,126 @@ const LEGACY_VIEW = {kind: 'wait', task: 'legacy', mine: [], hand: [], city: [],
 const sultan = {
   id: 'sultan',
   logo: 'sultan/char-04-king.webp',
-  title: {en: 'City of the Sultan', zh: '苏丹之城'},
+  title: {en: 'City of the Sultan', zh: '苏丹之城', es: 'Ciudad del Sultán'},
   blurb: {
     en: 'Bloodshed, dates, and conquest — just tools of the trade.',
     zh: '血腥、约会与征服，它们只是交易的工具。',
+    es: 'Sangre, citas y conquistas… solo herramientas del oficio.',
   },
   /** Short, colour-coded steps for the mode being played (from the room's settings). */
   howTo(lang, st = {}) {
     const zh = lang === 'zh';
+    const es = lang === 'es';
+    const pick = (en, zht, est) => (es ? est : zh ? zht : en);
     const madness = st.mode === 'madness' || st.mode === 'says';
     const commands = madness || st.events === 'on';
     const goal = [6, 7, 8, 9, 16].includes(st.goal) ? String(st.goal) : '7';
     const steps = [];
-    if (madness) steps.push(zh ? '合作「[command|苏丹狂令]」：一起打破所有[command|敕令]。任何一张超时 → [bad|全员失败]。' : "Co-op [command|Sultan's Madness]: break every [command|command] together. Miss one → [bad|everyone loses].");
-    else steps.push(zh ? `目标：最好的[district|城市]。有人建满 [district|${goal} 个区域]，该轮结束后游戏结束。` : `Goal: the best [district|city]. When one reaches [district|${goal} districts], that round ends the game.`);
-    if (st.select === 'auction' && st.math !== 'off') {
-      steps.push(zh ? '每轮答题赚 [coin|出价金币]，再暗拍[char|角色]。最高得，平局 [crown|王冠]优先。只有赢家付钱；没用完的进宝库。没拍到 → 剩余角色或[char|平民]。' : 'Each round: math earns [coin|bid coins], then secret bids on [char|characters]. Highest wins; [crown|crown] breaks ties. Only winners pay; unspent coins go to your treasure. No win → leftover or [char|Citizen].');
-    } else if (st.select === 'auction') {
-      steps.push(zh ? '每轮用最多 [coin|3 金币]暗拍[char|角色]。最高得，平局 [crown|王冠]优先。没拍到 → 剩余角色或[char|平民]。' : 'Each round: bid up to [coin|3 coins] on [char|characters]. Highest wins; [crown|crown] breaks ties. No win → leftover or [char|Citizen].');
+    if (madness) {
+      steps.push(
+        pick(
+          "Co-op [command|Sultan's Madness]: break every [command|command] together. Miss one → [bad|everyone loses].",
+          '合作「[command|苏丹狂令]」：一起打破所有[command|敕令]。任何一张超时 → [bad|全员失败]。',
+          'Coop [command|Locura del Sultán]: romped todos los [command|mandatos] juntos. Si falláis uno → [bad|todos perdéis].',
+        ),
+      );
     } else {
-      steps.push(zh ? '每轮秘密挑选 [char|1 个角色]。[crown|王冠]先选。' : 'Each round, secretly pick [char|1 character]. [crown|Crown] picks first.');
+      steps.push(
+        pick(
+          `Goal: the best [district|city]. When one reaches [district|${goal} districts], that round ends the game.`,
+          `目标：最好的[district|城市]。有人建满 [district|${goal} 个区域]，该轮结束后游戏结束。`,
+          `Meta: la mejor [district|ciudad]. Cuando alguien llega a [district|${goal} distritos], esa ronda termina la partida.`,
+        ),
+      );
     }
-    steps.push(zh ? '按号码 [char|0 → 13] 传召角色。你的回合：拿 [coin|2 金币]或抽 2 留 1 → 用能力 → [district|建造]。' : '[char|Characters] are called [char|0 → 13]. Your turn: take [coin|2 coins] or draw 2 keep 1 → use the ability → [district|build].');
-    if (st.goal === 16) {
-      steps.push(zh ? '城市规模 16：允许建造重复的[district|区域]（同名可多张）。' : 'City size 16: duplicate [district|districts] are allowed (same name more than once).');
+    if (st.select === 'auction' && st.math !== 'off') {
+      steps.push(
+        pick(
+          'Each round: math earns [coin|bid coins], then secret bids on [char|characters]. Highest wins; [crown|crown] breaks ties. Only winners pay; unspent coins go to your treasure. No win → leftover or [char|Citizen].',
+          '每轮答题赚 [coin|出价金币]，再暗拍[char|角色]。最高得，平局 [crown|王冠]优先。只有赢家付钱；没用完的进宝库。没拍到 → 剩余角色或[char|平民]。',
+          'Cada ronda: mates dan [coin|monedas de puja], luego pujas secretas por [char|personajes]. Gana la mayor; la [crown|corona] desempata. Solo pagan los ganadores; lo que sobre va al tesoro. Sin victoria → sobrante o [char|Ciudadano].',
+        ),
+      );
+    } else if (st.select === 'auction') {
+      steps.push(
+        pick(
+          'Each round: bid up to [coin|3 coins] on [char|characters]. Highest wins; [crown|crown] breaks ties. No win → leftover or [char|Citizen].',
+          '每轮用最多 [coin|3 金币]暗拍[char|角色]。最高得，平局 [crown|王冠]优先。没拍到 → 剩余角色或[char|平民]。',
+          'Cada ronda: puja hasta [coin|3 monedas] por [char|personajes]. Gana la mayor; la [crown|corona] desempata. Sin victoria → sobrante o [char|Ciudadano].',
+        ),
+      );
     } else {
-      steps.push(zh ? '同一城市不能有两个相同的[district|区域]。' : 'No two identical [district|districts] in one city.');
+      steps.push(
+        pick(
+          'Each round, secretly pick [char|1 character]. [crown|Crown] picks first.',
+          '每轮秘密挑选 [char|1 个角色]。[crown|王冠]先选。',
+          'Cada ronda, elige en secreto [char|1 personaje]. La [crown|corona] elige primero.',
+        ),
+      );
+    }
+    steps.push(
+      pick(
+        '[char|Characters] are called [char|0 → 13]. Your turn: take [coin|2 coins] or draw 2 keep 1 → use the ability → [district|build].',
+        '按号码 [char|0 → 13] 传召角色。你的回合：拿 [coin|2 金币]或抽 2 留 1 → 用能力 → [district|建造]。',
+        'Llaman a los [char|personajes] del [char|0 al 13]. Tu turno: [coin|2 monedas] o roba 2 y quédate con 1 → habilidad → [district|construir].',
+      ),
+    );
+    if (st.goal === 16) {
+      steps.push(
+        pick(
+          'City size 16: duplicate [district|districts] are allowed (same name more than once).',
+          '城市规模 16：允许建造重复的[district|区域]（同名可多张）。',
+          'Ciudad de 16: se permiten [district|distritos] repetidos (mismo nombre más de una vez).',
+        ),
+      );
+    } else {
+      steps.push(
+        pick(
+          'No two identical [district|districts] in one city.',
+          '同一城市不能有两个相同的[district|区域]。',
+          'No puede haber dos [district|distritos] iguales en una ciudad.',
+        ),
+      );
     }
     if (commands) {
-      steps.push(zh ? '苏丹每 [command|4 轮]发一次秘密[command|敕令]：用同阶或更高的[char|角色]发起，石 < 铜 < 银 < 金。成功 → [coin|4 / 8 / 12 / 16 金币]。已打破的敕令永不回池。' : 'Every [command|4 rounds] the Sultan deals a secret [command|command]: start it with a [char|character] of its tier or higher, Stone < Bronze < Silver < Gold. Success → [coin|4 / 8 / 12 / 16 coins]. Broken commands never return to the pool.');
       steps.push(
-        zh
-          ? '被拉进别人的[command|决斗]或[command|约会]时：若场上任一[char|角色]达到你的色阶，你的同种敕令也算完成。'
-          : 'Pulled into someone else’s [command|duel] or [command|date]: if any [char|character] in play meets your colour tier, your matching command succeeds too.',
+        pick(
+          'Every [command|4 rounds] the Sultan deals a secret [command|command]: start it with a [char|character] of its tier or higher, Stone < Bronze < Silver < Gold. Success → [coin|4 / 8 / 12 / 16 coins]. Broken commands never return to the pool.',
+          '苏丹每 [command|4 轮]发一次秘密[command|敕令]：用同阶或更高的[char|角色]发起，石 < 铜 < 银 < 金。成功 → [coin|4 / 8 / 12 / 16 金币]。已打破的敕令永不回池。',
+          'Cada [command|4 rondas] el Sultán reparte un [command|mandato] secreto: inícialo con un [char|personaje] de ese rango o superior, Piedra < Bronce < Plata < Oro. Éxito → [coin|4 / 8 / 12 / 16 monedas]. Los mandatos rotos no vuelven al mazo.',
+        ),
+      );
+      steps.push(
+        pick(
+          'Pulled into someone else’s [command|duel] or [command|date]: if any [char|character] in play meets your colour tier, your matching command succeeds too.',
+          '被拉进别人的[command|决斗]或[command|约会]时：若场上任一[char|角色]达到你的色阶，你的同种敕令也算完成。',
+          'Si te arrastran a un [command|duelo] o [command|cita]: si algún [char|personaje] en juego alcanza tu rango de color, tu mandato del mismo tipo también se cumple.',
+        ),
       );
       steps.push(
         madness
-          ? zh
-            ? '每张须在 [command|4 轮]内完成；每局可[command|换牌]一次。敕令池清空 → [good|胜利]。'
-            : '[command|4 rounds] to finish each card; one [command|redraw] per game. Empty the pool → [good|you win].'
-          : zh
-            ? '须在 [command|4 轮]内完成；每局可[command|换牌]一次。超时 → [bad|你被处决]。'
-            : '[command|4 rounds] to finish it; one [command|redraw] per game. Miss it → [bad|you are executed].',
+          ? pick(
+              '[command|4 rounds] to finish each card; one [command|redraw] per game. Empty the pool → [good|you win].',
+              '每张须在 [command|4 轮]内完成；每局可[command|换牌]一次。敕令池清空 → [good|胜利]。',
+              '[command|4 rondas] para cada carta; un [command|cambio de carta] por partida. Vacía el mazo → [good|ganáis].',
+            )
+          : pick(
+              '[command|4 rounds] to finish it; one [command|redraw] per game. Miss it → [bad|you are executed].',
+              '须在 [command|4 轮]内完成；每局可[command|换牌]一次。超时 → [bad|你被处决]。',
+              '[command|4 rondas] para cumplirlo; un [command|cambio de carta] por partida. Si fallas → [bad|te ejecutan].',
+            ),
       );
     }
-    if (madness) steps.push(zh ? '得分最高者为 [crown|最佳玩家]。' : 'Top scorer is [crown|MVP].');
-    else steps.push(zh ? '得分：[district|区域价值]，五种类型齐全 +3，最先完成 +4，其他完成者 +2，加独特区域奖励。' : 'Score: [district|district values], +3 for all 5 types, +4 first to finish, +2 other finishers, plus Unique bonuses.');
+    if (madness) steps.push(pick('Top scorer is [crown|MVP].', '得分最高者为 [crown|最佳玩家]。', 'Quien más puntúe es el [crown|MVP].'));
+    else {
+      steps.push(
+        pick(
+          'Score: [district|district values], +3 for all 5 types, +4 first to finish, +2 other finishers, plus Unique bonuses.',
+          '得分：[district|区域价值]，五种类型齐全 +3，最先完成 +4，其他完成者 +2，加独特区域奖励。',
+          'Puntos: [district|valor de distritos], +3 por los 5 tipos, +4 al primero en terminar, +2 a otros que terminen, más bonos Únicos.',
+        ),
+      );
+    }
     return steps.map(richText);
   },
   howFilm: HowToFilm,
@@ -1204,7 +1281,7 @@ const sultan = {
   /** Phone help grid reuses in-game card inspect when a reference row has `detail`. */
   CardDetail: CardInspect,
   reference(lang, st = {}, view = null) {
-    const group = (en, zh) => (lang === 'zh' ? zh : en);
+    const group = (en, zh, es) => L({en, zh, es}, lang);
     const madness =
       st.mode === 'madness' ||
       st.mode === 'says' ||
@@ -1215,7 +1292,7 @@ const sultan = {
       .sort(byCharNum)
       .map((k) => ({
         key: k,
-        group: group('Characters', '角色'),
+        group: group('Characters', '角色', 'Personajes'),
         emoji: <CharCard k={k} lang={lang} size={29} />,
         portrait: true,
         title: charName(k, lang),
@@ -1223,18 +1300,20 @@ const sultan = {
         text: {
           en: charAbility(k, 'en', madness),
           zh: charAbility(k, 'zh', madness),
+          es: charAbility(k, 'es', madness),
         },
         detail: {kind: 'char', key: k, madness: true},
       }));
     const events = Object.keys(EVENTS).map((k) => ({
       key: `event-${k}`,
-      group: group('Stat events', '属性事件'),
+      group: group('Stat events', '属性事件', 'Eventos de estadísticas'),
       emoji: <EventCard ev={{kind: k, frame: 'gold'}} lang={lang} size={29} />,
       portrait: true,
       title: L(EVENTS[k], lang),
       text: {
         en: commandAbility(k, 'gold', 'en'),
         zh: commandAbility(k, 'gold', 'zh'),
+        es: commandAbility(k, 'gold', 'es'),
       },
       detail: {kind: 'event', key: k, frame: 'gold', reward: REWARD.gold},
     }));
@@ -1242,7 +1321,7 @@ const sultan = {
       .filter((d) => d.note)
       .map((d) => ({
         key: `district-${d.key}`,
-        group: group('Unique districts', '独特区域'),
+        group: group('Unique districts', '独特区域', 'Distritos únicos'),
         emoji: <DistrictCard k={d.key} lang={lang} size={29} />,
         portrait: true,
         title: `${L(d, lang)} · ${d.cost}`,
@@ -2599,7 +2678,7 @@ function WaitTurnPreview({mine, lang, madness = false}) {
           <div key={c.key} className={styles.waitChar}>
             <CharCard k={c.key} lang={lang} size={52} />
             <div>
-              <p className={styles.waitTitle}>{tg(lang, 'waitWhenCalled', {n: c.ch.n, name: lang === 'zh' ? c.ch.zh : c.ch.en})}</p>
+              <p className={styles.waitTitle}>{tg(lang, 'waitWhenCalled', {n: c.ch.n, name: L(c.ch, lang)})}</p>
               <ul className={styles.waitList}>
                 <li>{tg(lang, 'waitIncome')}</li>
                 <li>
@@ -3415,7 +3494,7 @@ function ScoreReveal({card, lang, compact = false, title = null, onBuilding = nu
         <ul className={styles.scoreRevealLog}>
           {shownBonuses.map((row, i) => (
             <li key={`${row.id || i}`} data-fresh={latest && latest.type === 'bonus' && latest.id === row.id ? '1' : undefined}>
-              <span>{lang === 'zh' ? row.zh : row.en}</span>
+              <span>{L(row, lang)}</span>
               <b>+{row.pts}</b>
             </li>
           ))}
@@ -3431,7 +3510,7 @@ function ScoreReveal({card, lang, compact = false, title = null, onBuilding = nu
           <b>{tg(lang, 'scoreEffects')}</b>
           <ul className={styles.scoreEffects}>
             {card.effects.map((fx, n) => (
-              <li key={n}>{lang === 'zh' ? fx.zh : fx.en}</li>
+              <li key={n}>{L(fx, lang)}</li>
             ))}
           </ul>
         </div>
@@ -4414,9 +4493,14 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
   const hasTwins = view.mine.some((x) => x.key === 'twins');
   const liveAbility =
     tv.card === 'lucky' && hasTwins && !view.madness
-      ? lang === 'zh'
-        ? '付 1 金币：掷两次骰，获得结果之和减 1。限时内点掷可 +1。'
-        : 'Pay 1 coin: roll twice and sum, then −1. Tap early for +1.'
+      ? L(
+          {
+            en: 'Pay 1 coin: roll twice and sum, then −1. Tap early for +1.',
+            zh: '付 1 金币：掷两次骰，获得结果之和减 1。限时内点掷可 +1。',
+            es: 'Paga 1 moneda: tira dos veces y suma, luego −1. Toca pronto por +1.',
+          },
+          lang,
+        )
       : charAbility(tv.card, lang, Boolean(view.madness));
   const [guessTarget, setGuessTarget] = useState(null);
   const [redraw, setRedraw] = useState([]);
@@ -4434,7 +4518,7 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
         <CharCard k={tv.card} lang={lang} size={56} stats={view.statsOn} />
       </button>
       <div>
-        <p className={shell.bigText}>{tg(lang, 'yourTurn', {name: lang === 'zh' ? c.zh : c.en})}</p>
+        <p className={shell.bigText}>{tg(lang, 'yourTurn', {name: L(c, lang)})}</p>
         <p className={shell.muted}>{liveAbility}</p>
         {['official', 'merchant'].includes(tv.card) && tv.neighbours && tv.neighbours.length > 0 && (
           <p className={shell.muted}>{tg(lang, 'neighbors', {x: tv.neighbours.map((p) => p.name).join(', ')})}</p>

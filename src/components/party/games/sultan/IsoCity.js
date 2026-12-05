@@ -142,7 +142,7 @@ export function CityPlot({city, goal, color = '#2a1630', scale = 1, lang = 'en',
   let builtAt = 0;
   const cells = Array.from({length: cellCount}, (_, i) => {
     if (blocked.has(i)) {
-      return {key: `park-${i}`, tile: ROAD_TILE, title: lang === 'zh' ? '绿地' : 'Park'};
+      return {key: `park-${i}`, tile: ROAD_TILE, title: lang === 'zh' ? '绿地' : lang === 'es' ? 'Parque' : 'Park'};
     }
     const c = city && city[builtAt];
     builtAt += 1;

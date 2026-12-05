@@ -312,10 +312,11 @@ function maybeAdvance(s, ctx) {
 const fibpics = {
   id: 'fibpics',
   logo: 'clocktower/role-dreamer.webp',
-  title: {en: 'Fib Pics', zh: '画中有诈'},
+  title: {en: 'Fib Pics', zh: '画中有诈', es: 'Dibujos tramposos'},
   blurb: {
     en: 'Draw a secret prompt, invent fake titles for the others’ drawings, and spot the real one.',
     zh: '画出秘密题目，给别人的画编假标题，再找出真标题。',
+    es: 'Dibuja un tema secreto, inventa títulos falsos para los dibujos ajenos y encuentra el verdadero.',
   },
   howTo: {
     en: [

@@ -60,7 +60,7 @@ function Cover({game}) {
 export default function GameMenu() {
   const [lang, setLang] = useLang();
   return (
-    <div className={`${styles.shell} ${styles.menu}`} lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+    <div className={`${styles.shell} ${styles.menu}`} lang={lang === 'zh' ? 'zh-Hans' : lang === 'es' ? 'es' : 'en'}>
       <header className={styles.hostHeader}>
         <h1 style={{margin: 0}}>{st(lang, 'menuTitle')}</h1>
         <span className={styles.headerRight}>

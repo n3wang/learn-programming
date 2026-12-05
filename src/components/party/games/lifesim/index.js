@@ -12,10 +12,11 @@ const lifesim = {
   logo: 'lifesim/logo.webp',
   /** Host desk shows this instead of the blurb. */
   banner: '/img/party/lifesim/cover.webp',
-  title: {en: 'Democracy Inc.', zh: '民主大业'},
+  title: {en: 'Democracy Inc.', zh: '民主大业', es: 'Democracia S. A.'},
   blurb: {
     en: 'From a school teacher to a corrupt politician. We all share the same city, sometimes the same dream.',
     zh: '从一名学校老师变成腐败的政治家。我们都在同座城市里挣扎。',
+    es: 'De profe de instituto a político corrupto. Compartimos la misma ciudad, a veces el mismo sueño.',
   },
   players: {min: 2, max: 64},
   minutes: 40,

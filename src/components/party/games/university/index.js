@@ -1374,10 +1374,11 @@ function richText(text) {
 const university = {
   id: 'university',
   logo: 'university.webp',
-  title: {en: 'Clocktower University', zh: '钟楼大学'},
+  title: {en: 'Clocktower University', zh: '钟楼大学', es: 'Universidad del Reloj'},
   blurb: {
     en: 'Conquer the darkness through math. Complete assignments, unlock secret abilities, and survive the night.',
     zh: '通过数学解开黑暗的谜题。完成作业，解锁秘密能力，度过夜晚。',
+    es: 'Vence la oscuridad con mates. Haz deberes, desbloquea habilidades secretas y sobrevive a la noche.',
   },
   howTo(lang) {
     const zh = lang === 'zh';

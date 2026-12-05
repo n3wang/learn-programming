@@ -256,10 +256,11 @@ function botMove(s, g, id, ctx) {
 const powergrab = {
   id: 'powergrab',
   logo: 'powergrab/role-quartermaster.webp',
-  title: {en: 'Power Grab', zh: '夺权'},
+  title: {en: 'Power Grab', zh: '夺权', es: 'Golpe de poder'},
   blurb: {
     en: 'Station ORBIT-9 needs a commander. Bluff about your secret roles, challenge liars, and be the last one standing.',
     zh: '空间站 ORBIT-9 需要新指挥官。隐藏身份、虚张声势、揭穿谎言，活到最后。',
+    es: 'La estación ORBIT-9 necesita comandante. Blufea con tus roles secretos, desafía a los mentirosos y sé el último en pie.',
   },
   howTo: {
     en: [

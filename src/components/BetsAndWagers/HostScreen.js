@@ -40,7 +40,7 @@ import {
 } from './logic';
 import {AnimatedBank, AtLeastNumber, Avatar, Coin, CoinPile, ConnectionBadge, Countdown, QuestionImage, RevealNote, boardDensity, readJson, writeJson} from './ui';
 import {noteFor, noteFromResult} from '@site/src/data/party/notes';
-import {LangSwitch, t, useLang} from './strings';
+import {LangSwitch, htmlLang, t, useLang} from './strings';
 import {generateUnblockedName, isBlockedName, isGeneratedName, rememberBlockedName} from './names';
 import {playSfx, playSfxBurst, usePartySfx} from '@site/src/components/party/core/sfx';
 import GamePicker from '@site/src/components/party/core/GamePicker';
@@ -813,7 +813,7 @@ export default function HostScreen() {
     <div
       className={`${styles.host} ${g.phase === 'end' ? styles.hostEnd : ''}`}
       ref={hostRef}
-      lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+      lang={htmlLang(lang)}>
       {replacedRef.current && (
         <div className={styles.replaced} role="alertdialog" aria-labelledby="bw-replaced-title">
           <h2 id="bw-replaced-title">{t(lang, 'replacedTitle')}</h2>

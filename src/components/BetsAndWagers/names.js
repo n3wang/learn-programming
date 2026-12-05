@@ -24,6 +24,21 @@ export const NAME_WORDS = {
       'zebra', 'bagel', 'carrot', 'daisy', 'fern', 'gecko', 'lotus', 'moose', 'nova', 'tulip',
     ],
   },
+  es: {
+    adjectives: [
+      'alegre', 'bravo', 'calmo', 'claro', 'listo', 'dulce', 'feliz', 'genial', 'joven', 'lindo',
+      'magico', 'noble', 'rapido', 'sabio', 'suave', 'tierno', 'unico', 'veloz', 'vivo', 'agil',
+      'bueno', 'fresco', 'leal', 'puro', 'valiente', 'amable', 'curioso', 'limpio', 'activo', 'risueno',
+      'solar', 'timido', 'fuerte', 'ligero', 'lucido', 'sereno', 'audaz', 'animado', 'dorado', 'placido',
+    ],
+    nouns: [
+      'manzana', 'mango', 'panda', 'nutria', 'koala', 'cometa', 'cohete', 'pixel', 'arce', 'nube',
+      'rio', 'tigre', 'halcon', 'delfin', 'pinguino', 'cactus', 'piedra', 'muffin', 'robot', 'planeta',
+      'bellota', 'castor', 'conejo', 'galleta', 'kiwi', 'limon', 'melon', 'fideo', 'orbita', 'loro',
+      'quokka', 'gorrion', 'brote', 'tortuga', 'morsa', 'cebra', 'bagel', 'zanahoria', 'gecko', 'loto',
+      'alce', 'nova', 'tulipan', 'waffle', 'pretzel', 'melocoton', 'pera', 'nuez', 'tejon', 'margarita',
+    ],
+  },
   zh: {
     adjectives: [
       '开心', '勇敢', '聪明', '快乐', '安静', '温柔', '活泼', '可爱', '机灵', '阳光',
@@ -62,8 +77,14 @@ export function generateName(lang = 'en', taken = [], rng = Math.random) {
  */
 export function isGeneratedName(name) {
   const base = String(name || '').replace(/ \d{1,2}$/, '');
-  const en = /^([a-z]+)-([a-z]+)$/.exec(base);
-  if (en) return NAME_WORDS.en.adjectives.includes(en[1]) && NAME_WORDS.en.nouns.includes(en[2]);
+  const hyphen = /^([a-z]+)-([a-z]+)$/.exec(base);
+  if (hyphen) {
+    for (const lang of ['en', 'es']) {
+      const words = NAME_WORDS[lang];
+      if (words?.adjectives.includes(hyphen[1]) && words.nouns.includes(hyphen[2])) return true;
+    }
+    return false;
+  }
   return NAME_WORDS.zh.adjectives.some(
     (adjective) => base.startsWith(adjective) && NAME_WORDS.zh.nouns.includes(base.slice(adjective.length)),
   );

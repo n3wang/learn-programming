@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import Sprite from '../../core/Sprite';
+import {L} from '../../core/strings';
 import {CHARS, DISTRICT} from './data';
 import {CityPlot} from './IsoCity';
 import styles from './sultan.module.css';
@@ -54,21 +55,117 @@ function planFor(goal, kind, madness) {
 
 const PICKS = ['thief', 'king', 'merchant', 'builder'];
 
-function caption(scene, lang, goal) {
-  const zh = lang === 'zh';
-  if (scene === 'city') return zh ? `随机区域一座座盖上，满 ${goal} 个这轮收场。` : `Random districts fill the city. At ${goal}, that round ends it.`;
-  if (scene === 'pick') return zh ? '暗中选角。王冠先选。' : 'Secret pick. The crown chooses first.';
-  if (scene === 'math') return zh ? '先答题。每答对一题，出价金币 +1。还不是宝库里的钱。' : 'Answer the problems. Each one right adds a bid coin — not treasure yet.';
-  if (scene === 'secret') return zh ? '用这些金币暗拍。最高得。平局归王冠。' : 'Bid those coins in secret. Highest wins. A tie goes to the crown.';
-  if (scene === 'pay') return zh ? '只有赢家付钱。没用完的金币进宝库。' : 'Only the winner pays. Coins you do not spend join your treasure.';
-  if (scene === 'citizen') return zh ? '没拍到就拿剩余角色，或者一个平民。' : 'Win nothing and you take a leftover character, or a Citizen.';
-  if (scene === 'gold') return zh ? '用自己最多 3 枚金币暗拍。最高得，平局王冠优先。' : 'Bid up to 3 of your own coins. Highest wins; the crown breaks a tie.';
-  if (scene === 'turn') return zh ? '拿 2 金币，或抽 2 留 1。然后能力，然后建造。' : 'Take 2 coins, or draw 2 and keep 1. Then the ability, then build.';
-  if (scene === 'dup') {
-    if (goal === 16) return zh ? '城市规模 16：同一座城市可以有多张相同区域。' : 'City size 16: one city may hold duplicate districts.';
-    return zh ? '同一座城市不能有两张相同的区域。' : 'One city cannot hold two of the same district.';
+const cap = (lang, en, zh, es) => L({en, zh, es}, lang);
+
+function caption(scene, lang, goal, madness = false) {
+  if (scene === 'madness') {
+    return cap(
+      lang,
+      "Co-op Sultan's Madness: break every command together. Miss one → everyone loses.",
+      '合作苏丹狂令：一起打破所有敕令。任何一张超时 → 全员失败。',
+      'Coop Locura del Sultán: romped todos los mandatos juntos. Si falláis uno → todos perdéis.',
+    );
   }
-  return zh ? '区域价值，五种 +3，最先完成 +4，再加上独特奖励。' : 'District values, +3 for five types, +4 for finishing first, plus Unique bonuses.';
+  if (scene === 'city') {
+    return cap(
+      lang,
+      `Random districts fill the city. At ${goal}, that round ends it.`,
+      `随机区域一座座盖上，满 ${goal} 个这轮收场。`,
+      `Distritos al azar llenan la ciudad. Con ${goal}, esa ronda la cierra.`,
+    );
+  }
+  if (scene === 'pick') return cap(lang, 'Secret pick. The crown chooses first.', '暗中选角。王冠先选。', 'Elección secreta. La corona elige primero.');
+  if (scene === 'math') {
+    return cap(
+      lang,
+      'Answer the problems. Each one right adds a bid coin — not treasure yet.',
+      '先答题。每答对一题，出价金币 +1。还不是宝库里的钱。',
+      'Resuelve los problemas. Cada acierto suma una moneda de puja — aún no es tesoro.',
+    );
+  }
+  if (scene === 'secret') return cap(lang, 'Bid those coins in secret. Highest wins. A tie goes to the crown.', '用这些金币暗拍。最高得。平局归王冠。', 'Puja esas monedas en secreto. Gana la mayor. Empate: corona.');
+  if (scene === 'pay') {
+    return cap(
+      lang,
+      'Only the winner pays. Coins you do not spend join your treasure.',
+      '只有赢家付钱。没用完的金币进宝库。',
+      'Solo paga el ganador. Lo que no gastes va a tu tesoro.',
+    );
+  }
+  if (scene === 'citizen') {
+    return cap(
+      lang,
+      'Win nothing and you take a leftover character, or a Citizen.',
+      '没拍到就拿剩余角色，或者一个平民。',
+      'Sin victoria tomas un personaje sobrante, o un Ciudadano.',
+    );
+  }
+  if (scene === 'gold') {
+    return cap(
+      lang,
+      'Bid up to 3 of your own coins. Highest wins; the crown breaks a tie.',
+      '用自己最多 3 枚金币暗拍。最高得，平局王冠优先。',
+      'Puja hasta 3 monedas propias. Gana la mayor; la corona desempata.',
+    );
+  }
+  if (scene === 'turn') {
+    return cap(
+      lang,
+      'Take 2 coins, or draw 2 and keep 1. Then the ability, then build.',
+      '拿 2 金币，或抽 2 留 1。然后能力，然后建造。',
+      'Toma 2 monedas, o roba 2 y quédate con 1. Luego la habilidad, luego construir.',
+    );
+  }
+  if (scene === 'dup') {
+    if (goal === 16) {
+      return cap(
+        lang,
+        'City size 16: one city may hold duplicate districts.',
+        '城市规模 16：同一座城市可以有多张相同区域。',
+        'Ciudad de 16: puede haber distritos duplicados.',
+      );
+    }
+    return cap(lang, 'One city cannot hold two of the same district.', '同一座城市不能有两张相同的区域。', 'Una ciudad no puede tener dos distritos iguales.');
+  }
+  if (scene === 'cmdDeal') {
+    return cap(
+      lang,
+      'Every 4 rounds, a secret command. Start with that tier or higher; Stone < Bronze < Silver < Gold. Success → 4 / 8 / 12 / 16 coins. Broken cards never return.',
+      '每 4 轮发一张秘密敕令。同阶或更高角色发起；石 < 铜 < 银 < 金。成功 → 4 / 8 / 12 / 16 金币。打破的永不回池。',
+      'Cada 4 rondas, un mandato secreto. Rango igual o mayor; Piedra < Bronce < Plata < Oro. Éxito → 4 / 8 / 12 / 16 monedas. Los rotos no vuelven.',
+    );
+  }
+  if (scene === 'cmdAlly') {
+    return cap(
+      lang,
+      'Pulled into a duel or date: if any character meets your tier, your matching command succeeds too.',
+      '被拉进别人的决斗或约会：场上角色够你的色阶，你的同种敕令也算完成。',
+      'En un duelo o cita ajena: si algún personaje alcanza tu rango, tu mandato del mismo tipo también se cumple.',
+    );
+  }
+  if (scene === 'cmdDue') {
+    if (madness) {
+      return cap(
+        lang,
+        '4 rounds to finish each card; one redraw per game. Empty the pool → you win.',
+        '每张须在 4 轮内完成；每局可换牌一次。敕令池清空 → 胜利。',
+        '4 rondas por carta; un cambio de carta por partida. Vacía el mazo → ganáis.',
+      );
+    }
+    return cap(
+      lang,
+      '4 rounds to finish it; one redraw per game. Miss it → you are executed.',
+      '须在 4 轮内完成；每局可换牌一次。超时 → 你被处决。',
+      '4 rondas para cumplirlo; un cambio de carta por partida. Si fallas → te ejecutan.',
+    );
+  }
+  if (scene === 'mvp') return cap(lang, 'Top scorer is MVP.', '得分最高者为最佳玩家。', 'Quien más puntúe es el MVP.');
+  return cap(
+    lang,
+    'District values, +3 for five types, +4 for finishing first, plus Unique bonuses.',
+    '区域价值，五种 +3，最先完成 +4，再加上独特奖励。',
+    'Valor de distritos, +3 por cinco tipos, +4 al primero en terminar, más bonos Únicos.',
+  );
 }
 
 /** 1-based howTo step index for the scene currently on screen (matches the rules `<ol>`). */
@@ -207,7 +304,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
             {step.n >= 1 ? (
               <>
                 <span className={styles.filmArrow}>→</span>
-                <Sprite path={CHARS.citizenA.art} emoji={CHARS.citizenA.zh} shape="tall" size="40px" label={lang === 'zh' ? CHARS.citizenA.zh : CHARS.citizenA.en} />
+                <Sprite path={CHARS.citizenA.art} emoji={CHARS.citizenA.zh} shape="tall" size="40px" label={L(CHARS.citizenA, lang)} />
               </>
             ) : null}
           </div>
@@ -277,7 +374,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
         <span className={styles.filmCaptionNum} aria-hidden="true">
           {howToStep}
         </span>
-        <span>{caption(step.scene, lang, goal)}</span>
+        <span>{caption(step.scene, lang, goal, madness)}</span>
       </p>
     </div>
   );

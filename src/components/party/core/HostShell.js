@@ -458,9 +458,9 @@ export default function HostShell({mod}) {
   return (
     // The host is a big-screen app: this class hides the site navbar and footer here only.
     <HtmlClassNameProvider className="party-host-page">
-    <div className={`${styles.shell} ${styles.host} ${mod.themeClass || ''}`} data-night={Boolean(mod.night && g.phase !== 'lobby' && g.state && mod.night(g.state))} lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+    <div className={`${styles.shell} ${styles.host} ${mod.themeClass || ''}`} data-night={Boolean(mod.night && g.phase !== 'lobby' && g.state && mod.night(g.state))} lang={lang === 'zh' ? 'zh-Hans' : lang === 'es' ? 'es' : 'en'}>
       <Head>
-        <title>{`${L(mod.title, lang)} — ${lang === 'zh' ? '主持' : 'Host'}`}</title>
+        <title>{`${L(mod.title, lang)} — ${lang === 'zh' ? '主持' : lang === 'es' ? 'Anfitrión' : 'Host'}`}</title>
       </Head>
       <header className={styles.hostHeader}>
         <GamePicker gameId={mod.id} lang={lang} />

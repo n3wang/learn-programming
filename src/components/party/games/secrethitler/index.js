@@ -276,10 +276,11 @@ function botMove(s, g, id, ctx) {
 const secrethitler = {
   id: 'secrethitler',
   logo: 'secrethitler/role-hitler.webp',
-  title: {en: 'The Secret Math Teacher', zh: '秘密数学老师'},
+  title: {en: 'The Secret Math Teacher', zh: '秘密数学老师', es: 'El profesor de mates secreto'},
   blurb: {
     en: 'Liberals vs hidden Fascists in 1930s parliament. Elect governments, pass policies, find the secret Math Teacher.',
     zh: '1930 年代议会：自由党对抗隐藏的法西斯党。选举政府、通过法案、找出秘密数学老师。',
+    es: 'Liberales contra fascistas ocultos en el parlamento de los años 30. Elige gobiernos, aprueba leyes y encuentra al profe de mates secreto.',
   },
   howTo: {
     en: [
