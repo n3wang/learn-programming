@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import Sprite from '../core/Sprite';
-import {DISTRICT} from '../games/sultan/data';
+import {CHARS, DISTRICT, FRAMES} from '../games/sultan/data';
 import {CityPlot} from '../games/sultan/IsoCity';
 import styles from '../core/party.module.css';
 
@@ -23,35 +23,66 @@ const FILL_KEYS = [
   'dragon-gate',
 ].filter((k) => DISTRICT[k]);
 
-/** King on the left; a 4×4 iso city fills plot-by-plot on the right. */
+/** Showcase agents (skip the four Citizen variants). */
+const AGENTS = [
+  'king',
+  'thief',
+  'mage',
+  'fighter',
+  'merchant',
+  'priest',
+  'general',
+  'princess',
+  'builder',
+  'twins',
+  'lucky',
+  'official',
+  'scholar',
+  'banditA',
+  'weaver',
+].filter((k) => CHARS[k]);
+
+const AGENT_EVERY = 3;
+
+/** Agent card on the left (swaps every 3 ticks); 4×4 city fills on the right. */
 export default function MenuCoverSultan({tint = '#f4a62a'}) {
-  const [n, setN] = useState(0);
+  const [tick, setTick] = useState(0);
   const [still, setStill] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
       setStill(true);
-      setN(FILL_KEYS.length);
       return undefined;
     }
     const id = window.setInterval(() => {
-      setN((cur) => (cur >= FILL_KEYS.length ? 0 : cur + 1));
+      setTick((t) => t + 1);
     }, 420);
     return () => window.clearInterval(id);
   }, []);
 
+  const fillMax = FILL_KEYS.length;
+  const n = still ? fillMax : tick % (fillMax + 1);
+  const agentKey = still ? 'king' : AGENTS[Math.floor(tick / AGENT_EVERY) % AGENTS.length];
+  const agent = CHARS[agentKey];
+
   const city = useMemo(
-    () => FILL_KEYS.slice(0, still ? FILL_KEYS.length : n).map((key, i) => ({uid: `${key}-${i}`, key})),
-    [n, still],
+    () => FILL_KEYS.slice(0, n).map((key, i) => ({uid: `${key}-${i}`, key})),
+    [n],
   );
 
   return (
     <div className={styles.menuCoverStage} style={{backgroundColor: tint}} aria-hidden="true">
       <span className={styles.menuCoverKing}>
-        <Sprite path="sultan/char-04-king.webp" emoji="👑" tint={tint} shape="tall" size="118px" />
+        <Sprite
+          path={agent.art}
+          emoji={agent.zh}
+          tint={(FRAMES[agent.frame] && FRAMES[agent.frame].tint) || tint}
+          shape="tall"
+          size="82px"
+        />
       </span>
       <span className={styles.menuCoverCity}>
-        <CityPlot city={city} goal={16} scale={0.52} bare showValues={false} />
+        <CityPlot city={city} goal={16} scale={0.55} bare showValues={false} />
       </span>
     </div>
   );
