@@ -15,7 +15,7 @@ import styles from './styles.module.css';
  * (500ms each) → beat counter → next table (1–4 by difficulty) / close.
  * Bet/reveal (`mode="full"`) shows the whole table.
  */
-export default function StatsTable({table, lang = 'en', mode = 'full', roundKey = '0'}) {
+export default function StatsTable({table, lang = 'en', mode = 'full', roundKey = '0', closedMessage}) {
   const rows = (table && table.rows) || [];
   const columns = (table && table.columns) || [];
   const zh = lang === 'zh';
@@ -144,7 +144,8 @@ export default function StatsTable({table, lang = 'en', mode = 'full', roundKey 
       )}
       {phase === 'closed' ? (
         <p className={styles.statsClosed}>
-          {zh ? '记住数字，在手机上作答。' : 'Remember the numbers — type your guess on your phone.'}
+          {closedMessage ||
+            (zh ? '记住数字，在手机上作答。' : 'Remember the numbers — type your guess on your phone.')}
         </p>
       ) : (
         <table className={styles.statsTable}>

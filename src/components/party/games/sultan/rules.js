@@ -15,6 +15,8 @@
 
 import {cue, duration, log, shuffle} from '../../core/partyCore';
 import {checkAnswer, makeQuestion, normalizePools} from '../../core/mathQuestions';
+import {cubesPack} from '@site/src/components/BetsAndWagers/cubesPack';
+import {statsPack} from '@site/src/components/BetsAndWagers/statsPack';
 import {CHARS, DISTRICT, DISTRICTS, EVENTS, FRAMES, NOBLE_CHARS, basePool, charOf, commandTierCounts} from './data';
 
 const DRAFT_S = 25;
@@ -22,7 +24,6 @@ const DRAFT_S = 25;
 // Per character a player picks: 2-pick games get twice the problems, coins and time.
 const AUCTION_S = 120;
 export const QUIZ_N = 3;
-export const NO_MATH_CAP = 3;
 /** Round 1: 1 problem per pick (+ gift below); later rounds: QUIZ_N per pick. */
 export const quizCount = (s) => (s.round === 1 ? 1 : QUIZ_N) * s.st.picks;
 /** Free bid-purse coins on round 1 so players still get a full purse after one solve. */
@@ -58,6 +59,8 @@ export const settingsOf = (n, raw = {}) => {
     select: raw.select === 'pick' ? 'pick' : 'auction',
     math: raw.math === 'off' ? 'off' : 'on',
     mathPools: normalizePools(raw.mathPools),
+    // Default on: once-per-round civil exam (one easy/medium cubes or ledger → free district).
+    civil: raw.civil === 'off' ? 'off' : 'on',
     // Default on: dates / marriage only between male and female characters.
     heteroDates: raw.heteroDates !== false,
   };
@@ -367,9 +370,16 @@ function applyDiceOutcome(s, ctx) {
     if (attack > defend && !blocksDup(s, c.attacker, s.cards[c.uid])) {
       // Value (incl. Scholar invest) before ownership changes — ally tier check uses it too.
       const uid = c.uid;
+      const taken = s.cards[uid];
       moveDistrict(s, c.defender, c.attacker, uid);
       cue(s, 'conquered');
-      log(s, {kind: 'conquered', actor: c.attacker, target: c.defender, card: s.cards[uid]});
+      log(s, {kind: 'conquered', actor: c.attacker, target: c.defender, card: taken});
+      noteHit(s, c.defender, {
+        kind: 'conquered',
+        actor: c.attacker,
+        card: taken,
+        roles: (s.hold[c.attacker] || []).filter((k) => s.revealed[k]),
+      });
       autoBreakCommand(s, ctx, c.attacker, 'conquest');
       // Attack ally: same district can break their Conquest if its value covers their tier.
       if (c.ally) maybeBreakConquestByDistrict(s, ctx, c.ally, uid);
@@ -397,7 +407,7 @@ function applyDiceOutcome(s, ctx) {
     const [win, loseCard, lose] = ra > rb ? [a, champB, b] : [b, champA, a];
     s.gold[a] -= bet;
     s.gold[b] -= bet;
-    gainGold(s, win, bet * 2);
+    const pot = gainCommandGold(s, win, bet * 2);
     s.rolls = [
       {
         kind: 'pyrrhic',
@@ -409,7 +419,7 @@ function applyDiceOutcome(s, ctx) {
       },
     ];
     if (lose && loseCard) removeCard(s, lose, loseCard);
-    log(s, {kind: 'duel', actor: win, target: lose, card: loseCard, n: bet * 2});
+    log(s, {kind: 'duel', actor: win, target: lose, card: loseCard, n: pot});
     autoBreakCommand(s, ctx, a, 'pyrrhic');
     // Challenged player with a Pyrrhic: if a champion on the field meets their tier, theirs breaks too.
     maybeBreakCommand(s, ctx, b, 'pyrrhic', [champA, champB].filter(Boolean));
@@ -451,10 +461,26 @@ function resetTurnGains(s) {
 
 function gainGold(s, id, n) {
   const amt = Math.max(0, Math.floor(Number(n) || 0));
-  if (!amt || !id) return;
+  if (!amt || !id) return 0;
   s.gold[id] = (s.gold[id] || 0) + amt;
   if (!s.turnGain) s.turnGain = {};
   s.turnGain[id] = (s.turnGain[id] || 0) + amt;
+  return amt;
+}
+
+/** Madness Merchant: coins from Sultan-command events are doubled while you hold that agent. */
+function holdsMerchant(s, id) {
+  return madnessMode(s) && Boolean(id) && (s.hold[id] || []).includes('merchant');
+}
+
+/**
+ * Pay coins that come from a Sultan command / command event (reward, refuse bribe,
+ * duel pot, ally hire, Extravagance gift, …). Merchant Madness doubles the take.
+ */
+function gainCommandGold(s, id, n) {
+  const amt = Math.max(0, Math.floor(Number(n) || 0));
+  if (!amt || !id) return 0;
+  return gainGold(s, id, holdsMerchant(s, id) ? amt * 2 : amt);
 }
 
 /**
@@ -494,7 +520,7 @@ function resolveExtravagance(s, ctx, id, gifts) {
   );
   if (sum !== total) return false;
   for (const [p, v] of Object.entries(gifts || {})) {
-    if (p !== id && s.seats.includes(p)) gainGold(s, p, v);
+    if (p !== id && s.seats.includes(p)) gainCommandGold(s, p, v);
   }
   log(s, {kind: 'extravagance', actor: id, n: total});
   extravaganceKingRuin(s, id);
@@ -698,6 +724,133 @@ function resetPractice(s) {
   s.practice = Object.fromEntries(s.seats.map((id) => [id, blankPractice()]));
 }
 
+/** Once-per-round civil exam: one easy or medium cubes/ledger question; exact → free district. */
+function blankCivil() {
+  return {used: false, pack: null, q: null, last: null, won: false, reward: null};
+}
+
+function resetCivil(s) {
+  s.civil = Object.fromEntries(s.seats.map((id) => [id, blankCivil()]));
+}
+
+function ensureCivil(s, id) {
+  if (!s.civil) resetCivil(s);
+  if (!s.civil[id]) s.civil[id] = blankCivil();
+  return s.civil[id];
+}
+
+function civilBand(pack, lo, hi) {
+  return (pack.questions || []).filter((q) => {
+    const d = Number(q.difficulty) || 0;
+    return d >= lo && d < hi;
+  });
+}
+
+function civilSnap(q) {
+  return {
+    id: q.id,
+    difficulty: q.difficulty,
+    text: q.text,
+    textZh: q.textZh,
+    answer: String(q.answer),
+    unit: q.unit || '',
+    unitZh: q.unitZh || '',
+    cubes: q.cubes || null,
+    table: q.table || null,
+  };
+}
+
+function pickCivilQ(rng) {
+  const packs = [cubesPack, statsPack];
+  const order = rng() < 0.5 ? packs : [packs[1], packs[0]];
+  for (const pack of order) {
+    const easy = civilBand(pack, 1, 2);
+    const medium = civilBand(pack, 2, 3);
+    const pool = rng() < 0.5 ? easy : medium;
+    const fallback = pool.length ? pool : easy.length ? easy : medium;
+    if (!fallback.length) continue;
+    return {
+      pack: pack.id,
+      q: civilSnap(fallback[Math.floor(rng() * fallback.length)]),
+    };
+  }
+  return null;
+}
+
+/** Exact numeric match (civil exam — closest does not count). */
+function exactCivilAnswer(q, value) {
+  if (!q) return false;
+  const want = Number(String(q.answer).replace(/,/g, '').replace(/−/g, '-'));
+  const got = Number(
+    String(value == null ? '' : value)
+      .trim()
+      .replace(/,/g, '')
+      .replace(/−/g, '-'),
+  );
+  return Number.isFinite(want) && Number.isFinite(got) && got === want;
+}
+
+/** Same idle window as practice; hidden once this round’s chance is spent. */
+export function canCivilExam(s, id) {
+  if (!s.st || s.st.civil === 'off') return false;
+  if (!canPractice(s, id)) return false;
+  const c = ensureCivil(s, id);
+  return !c.used;
+}
+
+/** Open or resume the civil exam (locks the one question for this attempt). */
+export function startCivilExam(s, ctx, id) {
+  if (!canCivilExam(s, id)) return false;
+  const c = ensureCivil(s, id);
+  if (c.q) return true;
+  const picked = pickCivilQ(ctx.rng);
+  if (!picked) return false;
+  c.pack = picked.pack;
+  c.q = picked.q;
+  c.last = null;
+  c.won = false;
+  c.reward = null;
+  return true;
+}
+
+/** Answer the civil question; exact → free district, wrong ends the chance. */
+export function answerCivilExam(s, ctx, id, value) {
+  if (!canCivilExam(s, id)) return false;
+  const c = ensureCivil(s, id);
+  if (!c.q) {
+    if (!startCivilExam(s, ctx, id)) return false;
+  }
+  const q = c.q;
+  if (!q) return false;
+  const ok = exactCivilAnswer(q, value);
+  c.last = {
+    ok,
+    given: value == null ? '' : String(value),
+    a: q.answer,
+    text: q.text,
+    textZh: q.textZh,
+    unit: q.unit,
+    unitZh: q.unitZh,
+  };
+  c.used = true;
+  c.q = null;
+  if (!ok) {
+    log(s, {kind: 'civil_fail', actor: id});
+    return true;
+  }
+  c.won = true;
+  const [uid] = draw(s, 1);
+  if (uid) {
+    s.hand[id].push(uid);
+    c.reward = {kind: 'card', uid, key: s.cards[uid]};
+  } else {
+    gainGold(s, id, 1);
+    c.reward = {kind: 'gold', n: 1};
+  }
+  log(s, {kind: 'civil', actor: id, card: c.reward.kind === 'card' ? c.reward.key : null});
+  return true;
+}
+
 /**
  * Idle-phone math: while you are not the one who must act, solve up to
  * PRACTICE_MAX free problems. At round end, practicers are ranked by score;
@@ -808,6 +961,7 @@ function payPractice(s) {
 function startRound(s, ctx) {
   s.round += 1;
   resetPractice(s);
+  resetCivil(s);
   resetTurnGains(s);
   s.hold = Object.fromEntries(s.seats.map((id) => [id, []]));
   s.owner = {};
@@ -845,13 +999,11 @@ function startRound(s, ctx) {
 //
 // Instead of picking in turn, everyone gets one shared window (AUCTION_S per
 // pick: 2 min, or 4 min when each player takes two characters): first
-// QUIZ_N problems per pick (+1 bid-coin each in a round purse; round 1 is
-// one problem + two gifted coins per pick), then secret bids. Finishing the
-// math early leaves more time to bid. You may bid only the purse (math off:
-// up to NO_MATH_CAP per pick of your own gold). Highest bid wins; ties →
-// crown first, then seat order. Only winners pay from the purse; coins you
-// do not spend on a win are added to your treasure. Citizens are not
-// auctioned: they are what you get when you win nothing.
+// QUIZ_N problems per pick (+1 gold each; round 1 also gifts coins), then
+// secret bids. Finishing the math early leaves more time to bid. You may bid
+// any amount of your treasure gold. Highest bid wins; ties → crown first,
+// then seat order. Only winners pay; pass / no bid costs 1 coin. Citizens are
+// not auctioned: they are what you get when you win nothing.
 
 const isCitizen = (k) => /^citizen/.test(k);
 const newQuiz = (s, ctx) => (s.st.math === 'off' ? [] : Array.from({length: quizCount(s)}, () => ({...makeQuestion(s.st.mathPools, ctx.rng), state: null})));
@@ -859,11 +1011,18 @@ const newQuiz = (s, ctx) => (s.st.math === 'off' ? [] : Array.from({length: quiz
 function startQuiz(s, ctx, pool) {
   s.phase = 'auction';
   const gift = quizGift(s);
+  const earned = {};
+  for (const id of activeSeats(s)) {
+    earned[id] = gift;
+    if (gift > 0) gainGold(s, id, gift);
+  }
   s.auction = {
     lots: shuffle(pool.filter((k) => !isCitizen(k)), ctx.rng),
     citizens: pool.filter(isCitizen),
     quiz: Object.fromEntries(activeSeats(s).map((id) => [id, newQuiz(s, ctx)])),
-    earned: Object.fromEntries(activeSeats(s).map((id) => [id, gift])),
+    earned,
+    // Quiz coins are already in treasure; used to migrate mid-game auctions from the old purse model.
+    goldSynced: true,
     bids: {},
     won: {},
   };
@@ -875,20 +1034,36 @@ function startQuiz(s, ctx, pool) {
 /** Math problems this player has not answered yet (0 once done, or outside the auction). */
 export const quizLeft = (s, id) => (s.phase === 'auction' && s.auction.quiz[id] ? s.auction.quiz[id].filter((q) => !q.state).length : 0);
 
-/** One try per problem: right earns 1 coin into this round’s bid purse (not treasure yet). */
+/** One try per problem: right earns 1 gold into your treasure (and the round counter). */
 export function answerQuiz(s, ctx, id, index, value) {
   const q = s.phase === 'auction' && s.auction.quiz[id] && s.auction.quiz[id][index];
   if (!q || q.state) return false;
   q.given = value == null ? '' : String(value);
   q.state = checkAnswer(q, value) ? 'ok' : 'wrong';
-  if (q.state === 'ok') s.auction.earned[id] = (s.auction.earned[id] || 0) + 1;
-  else pushMathMiss(s, id, q, value);
+  if (q.state === 'ok') {
+    s.auction.earned[id] = (s.auction.earned[id] || 0) + 1;
+    gainGold(s, id, 1);
+  } else pushMathMiss(s, id, q, value);
   return true;
 }
 
-/** Coins this player may bid: math purse, or up to NO_MATH_CAP×picks of their gold. */
-export const bidCap = (s, id) =>
-  s.st.math === 'off' ? Math.min(s.gold[id], NO_MATH_CAP * s.st.picks) : s.auction.earned[id] || 0;
+/** Old auctions kept quiz coins only in `earned` — fold them into treasure once. */
+function syncAuctionGold(s) {
+  if (!s.auction || s.auction.goldSynced) return;
+  if (s.st.math !== 'off') {
+    for (const id of activeSeats(s)) {
+      const n = s.auction.earned[id] || 0;
+      if (n > 0) gainGold(s, id, n);
+    }
+  }
+  s.auction.goldSynced = true;
+}
+
+/** Coins this player may bid: their full treasure. */
+export const bidCap = (s, id) => {
+  syncAuctionGold(s);
+  return Math.max(0, s.gold[id] || 0);
+};
 export const hasBid = (s, id) => s.phase === 'auction' && Boolean(s.auction.bids[id]);
 /** Bidding opens for a player once their math is done. */
 export const canBid = (s, id) => s.phase === 'auction' && s.seats.includes(id) && !isOut(s, id) && quizLeft(s, id) === 0;
@@ -931,20 +1106,23 @@ export function joinLate(s, ctx, id) {
   s.hold[id] = [];
   if (s.phase === 'auction' && s.auction) {
     s.auction.quiz[id] = newQuiz(s, ctx);
-    s.auction.earned[id] = quizGift(s);
+    const gift = quizGift(s);
+    s.auction.earned[id] = gift;
+    if (gift > 0) gainGold(s, id, gift);
   }
   if (s.practice) s.practice[id] = blankPractice();
+  if (s.civil) s.civil[id] = blankCivil();
   log(s, {kind: 'joined', actor: id});
   return true;
 }
 
 function resolveAuction(s, ctx) {
+  syncAuctionGold(s);
   const a = s.auction;
   const order = crownOrder(s);
   const left = Object.fromEntries(s.seats.map((id) => [id, s.st.picks]));
   const won = Object.fromEntries(s.seats.map((id) => [id, []]));
   const paid = Object.fromEntries(s.seats.map((id) => [id, 0]));
-  const mathOn = s.st.math !== 'off';
   let lots = [...a.lots];
   // Married partners share one lot: merge any partner-keyed bids onto the primary.
   for (const id of s.seats) {
@@ -959,8 +1137,7 @@ function resolveAuction(s, ctx) {
   const revealLots = [];
   const awarded = new Set();
   for (const {id, key, n} of entries) {
-    // Math: pay from the round purse. Math off: pay from treasure.
-    const purse = mathOn ? (a.earned[id] || 0) - paid[id] : s.gold[id] - paid[id];
+    const purse = (s.gold[id] || 0) - paid[id];
     if (!lots.includes(key) || left[id] < 1 || purse < n) continue;
     const take = takeMarriageGroup(s, key, lots);
     if (!take.length) continue;
@@ -1004,13 +1181,17 @@ function resolveAuction(s, ctx) {
         : [key],
     });
   }
-  // Bank the purse: unspent (and losing) bid coins become treasure; winners’ payments leave.
+  // Sitting out (no bid / empty bid / deadline with nothing pressed) costs 1 coin.
+  const PASS_FEE = 1;
+  for (const id of activeSeats(s)) {
+    const bidMap = a.bids[id];
+    const offered = Object.values(bidMap || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    if (offered > 0) continue;
+    paid[id] = Math.max(paid[id] || 0, PASS_FEE);
+  }
+  // Winners (and pass fee) pay from treasure; losers keep what they did not spend.
   for (const id of s.seats) {
-    if (mathOn) {
-      const banked = (a.earned[id] || 0) - paid[id];
-      if (banked > 0) gainGold(s, id, banked);
-      else if (banked < 0) s.gold[id] = (s.gold[id] || 0) + banked;
-    } else s.gold[id] -= paid[id];
+    s.gold[id] = Math.max(0, (s.gold[id] || 0) - paid[id]);
   }
   // Nothing won (or a pick to spare): first a random leftover character,
   // handed out from the crown going right; once those run out, a Citizen
@@ -1321,9 +1502,9 @@ export function redrawCommand(s, ctx, id) {
 function completeCommand(s, ctx, kind, who) {
   const m = commandFor(s, who, kind);
   if (!m) return;
-  gainGold(s, who, m.reward);
+  const paid = gainCommandGold(s, who, m.reward);
   m.done = true;
-  log(s, {kind: 'command', actor: who, card: kind, n: m.reward});
+  log(s, {kind: 'command', actor: who, card: kind, n: paid});
   if (isMadness(s)) s.says.broken = [...s.says.broken, {kind: m.kind, frame: m.frame, by: who}];
   else s.commandBroken = [...(s.commandBroken || []), {kind: m.kind, frame: m.frame, by: who}];
 }
@@ -1632,6 +1813,27 @@ function targetPlayer(s, ctx, eff) {
   return true;
 }
 
+/** Phone news for the victim when another seat acts on them (buy / destroy / …). */
+function noteHit(s, target, entry) {
+  if (!target || !entry || target === entry.actor) return;
+  if (!s.hitNews) s.hitNews = {};
+  const prev = s.hitNews[target] || [];
+  const roles =
+    entry.roles ||
+    (entry.role ? [entry.role] : (s.hold[entry.actor] || []).filter((k) => s.revealed[k]));
+  s.hitNews[target] = [
+    ...prev,
+    {
+      ...entry,
+      roles,
+      role: entry.role || roles[0] || null,
+      // Seat letter on the city the district came from (victim).
+      code: entry.code || letterOf(s, target),
+      at: Date.now(),
+    },
+  ].slice(-6);
+}
+
 function applyEffect(s, ctx, eff) {
   switch (eff.kind) {
     case 'pyrrhic':
@@ -1651,6 +1853,7 @@ function applyEffect(s, ctx, eff) {
         s.commands[eff.target] = myCommand;
       }
       log(s, {kind: 'swap', actor: eff.actor, target: eff.target});
+      noteHit(s, eff.target, {kind: 'swap', actor: eff.actor, role: 'mage'});
       return undefined;
     }
     case 'destroy':
@@ -1660,9 +1863,11 @@ function applyEffect(s, ctx, eff) {
       s.gold[eff.actor] -= eff.price;
       s.city[eff.target] = s.city[eff.target].filter((u) => u !== eff.uid);
       delete s.invest[eff.uid];
+      const destroyedCard = s.cards[eff.uid];
       s.deck.push(eff.uid);
       cue(s, 'destroyed');
-      log(s, {kind: 'destroyed', actor: eff.actor, target: eff.target, card: s.cards[eff.uid]});
+      log(s, {kind: 'destroyed', actor: eff.actor, target: eff.target, card: destroyedCard});
+      noteHit(s, eff.target, {kind: 'destroyed', actor: eff.actor, card: destroyedCard, role: 'general'});
       return undefined;
     case 'buy':
       if (!s.city[eff.target].includes(eff.uid) || s.gold[eff.actor] < eff.price) return undefined;
@@ -1670,8 +1875,10 @@ function applyEffect(s, ctx, eff) {
       maybeBreakConquestByDistrict(s, ctx, eff.actor, eff.uid);
       s.gold[eff.actor] -= eff.price;
       gainGold(s, eff.target, eff.price);
+      const boughtCard = s.cards[eff.uid];
       moveDistrict(s, eff.target, eff.actor, eff.uid);
-      log(s, {kind: 'bought', actor: eff.actor, target: eff.target, card: s.cards[eff.uid]});
+      log(s, {kind: 'bought', actor: eff.actor, target: eff.target, card: boughtCard});
+      noteHit(s, eff.target, {kind: 'bought', actor: eff.actor, card: boughtCard, role: 'official'});
       return undefined;
     case 'conquest':
       return resolveConquest(s, ctx, eff);
@@ -1713,8 +1920,8 @@ export function answer(s, ctx, id, msg) {
         if ((s.gold[id] || 0) < cost) return false;
         s.gold[id] -= cost;
         const issuer = p.from || s.duel.a;
-        if (issuer) gainGold(s, issuer, cost);
-        log(s, {kind: 'duel_refused', actor: id, target: issuer, n: cost});
+        const paid = issuer ? gainCommandGold(s, issuer, cost) : 0;
+        log(s, {kind: 'duel_refused', actor: id, target: issuer, n: paid || cost});
         s.duel = null;
         return startCalling(s, ctx) || true;
       }
@@ -1748,8 +1955,8 @@ export function answer(s, ctx, id, msg) {
         const paid = Math.min(cost, Math.max(0, s.gold[p.from] || 0));
         if (paid > 0) {
           s.gold[p.from] -= paid;
-          gainGold(s, id, paid);
-          log(s, {kind: 'date_refused', actor: id, target: p.from, n: paid});
+          const got = gainCommandGold(s, id, paid);
+          log(s, {kind: 'date_refused', actor: id, target: p.from, n: got});
         }
       }
       finishDate(s, ctx, p.from, p.mine, p.other);
@@ -1764,7 +1971,7 @@ export function answer(s, ctx, id, msg) {
       const payer = side === 'defend' ? c.defender : c.attacker;
       if (fee > 0 && (s.gold[payer] || 0) >= fee) {
         s.gold[payer] -= fee;
-        gainGold(s, id, fee);
+        const got = gainCommandGold(s, id, fee);
         if (side === 'defend') {
           c.defAlly = id;
           c.defOffer = fee;
@@ -1772,7 +1979,7 @@ export function answer(s, ctx, id, msg) {
           c.ally = id;
           c.offer = fee;
         }
-        log(s, {kind: 'ally_hire', actor: id, target: payer, n: fee});
+        log(s, {kind: 'ally_hire', actor: id, target: payer, n: got});
       }
       if (side === 'defend') c.defAllyResolved = true;
       else c.allyResolved = true;
@@ -1883,6 +2090,7 @@ function startTurn(s, ctx, key) {
     s.gold[id] = 0;
     log(s, {kind: 'robbed', actor: thief, target: id, n: taken});
     cue(s, 'robbed');
+    noteHit(s, id, {kind: 'robbed', actor: thief, n: taken, role: 'thief'});
     applyRobinHood(s, ctx, thief, id, taken);
   }
   const base = key.startsWith('citizen') ? 'citizen' : key;
@@ -1933,7 +2141,7 @@ function draw(s, k) {
   return s.deck.splice(0, k);
 }
 
-const buildLimit = (key) => (key === 'builder' ? 2 : 1);
+export const buildLimit = (key) => (key === 'builder' ? 2 : 1);
 
 /** Is it this card's turn, owned by this player, and not finished? */
 export function acting(s, id, key) {
@@ -2078,8 +2286,10 @@ export function turnAction(s, ctx, id, msg) {
       const from = t.stealFrom[key];
       if (!from || !s.city[from].includes(msg.uid) || blocksDup(s, id, s.cards[msg.uid])) return false;
       delete t.stealFrom[key];
+      const stoleCard = s.cards[msg.uid];
       moveDistrict(s, from, id, msg.uid);
-      log(s, {kind: 'stole', actor: id, target: from, card: s.cards[msg.uid]});
+      log(s, {kind: 'stole', actor: id, target: from, card: stoleCard});
+      noteHit(s, from, {kind: 'stole', actor: id, card: stoleCard, role: key});
       return true;
     }
     case 'swapHand':
@@ -2457,7 +2667,7 @@ export function timeout(s, ctx) {
     }
     return true;
   }
-  // Unanswered problems earn nothing; no bid by the deadline means no bid.
+  // Unanswered problems earn nothing; no bid by the deadline = pass (1-coin fee).
   if (s.phase === 'auction') {
     resolveAuction(s, ctx);
     return true;

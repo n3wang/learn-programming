@@ -118,6 +118,11 @@ export const MADNESS_ABILITY = {
     zh: '任何涉及你的掷骰：掷两次，取较高；若相同则两数相加。',
     es: 'En cualquier tirada que te involucre, tira dos veces: quédate con la mayor; si empatan, súmalas.',
   },
+  merchant: {
+    en: 'While you hold the Merchant, any coins you earn from Sultan commands are doubled.',
+    zh: '持有商人时，凡因苏丹敕令到手的金币翻倍。',
+    es: 'Mientras tengas a la Comerciante, las monedas que ganes por mandatos del Sultán se duplican.',
+  },
   /** Shared by banditA / banditB via charAbility. */
   bandit: {
     en: 'With both Bandits, silencing a number also breaks your Pyrrhic command if that number’s character tier is high enough (Stone < Bronze < Silver < Gold).',

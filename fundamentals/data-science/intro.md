@@ -10,54 +10,54 @@ Interview-focused preparation for data science roles. Each topic is ordered **le
 ## Learning path
 
 ### 1. Interview soft skills
-- [Behavioral interview](./lesson-1-behavioral-interview) — STAR stories, culture fit, practice randomizer
+- [Behavioral interview](/fundamentals/data-science/lesson-1-behavioral-interview) — STAR stories, culture fit, practice randomizer
 
 ### 2. Probability
-- [Probability](./lesson-2-probability) — Bayes, counting, distributions, Markov chains
-- [Easy problems](./lesson-3-probability-problems)
-- [Medium problems](./lesson-4-probability-problems-medium)
-- [Hard problems](./lesson-5-probability-problems-hard)
+- [Probability](/fundamentals/data-science/lesson-2-probability) — Bayes, counting, distributions, Markov chains
+- [Easy problems](/fundamentals/data-science/lesson-3-probability-problems)
+- [Medium problems](/fundamentals/data-science/lesson-4-probability-problems-medium)
+- [Hard problems](/fundamentals/data-science/lesson-5-probability-problems-hard)
 
 ### 3. Statistics
-- [Statistics](./lesson-6-statistics) — LLN, CLT, hypothesis tests, CIs, MLE
-- [Easy problems](./lesson-7-statistics-problems-easy)
-- [Medium problems](./lesson-8-statistics-problems-medium)
-- [Hard problems](./lesson-9-statistics-problems-hard)
+- [Statistics](/fundamentals/data-science/lesson-6-statistics) — LLN, CLT, hypothesis tests, CIs, MLE
+- [Easy problems](/fundamentals/data-science/lesson-7-statistics-problems-easy)
+- [Medium problems](/fundamentals/data-science/lesson-8-statistics-problems-medium)
+- [Hard problems](/fundamentals/data-science/lesson-9-statistics-problems-hard)
 
 ### 4. SQL & data systems
-- [SQL](./lesson-10-sql) — joins, CTEs, windows
-- [Schema Diagram Lab](./lesson-11-schema-design) — ER diagrams and foreign keys
-- [Databases and Systems](./lesson-12-databases-and-systems) — keys, CAP/ACID, scale, NoSQL
-- [SQL Easy](./lesson-13-sql-problems-easy)
-- [SQL Medium](./lesson-14-sql-problems-medium)
+- [SQL](/fundamentals/data-science/lesson-10-sql) — joins, CTEs, windows
+- [Schema Diagram Lab](/fundamentals/data-science/lesson-11-schema-design) — ER diagrams and foreign keys
+- [Databases and Systems](/fundamentals/data-science/lesson-12-databases-and-systems) — keys, CAP/ACID, scale, NoSQL
+- [SQL Easy](/fundamentals/data-science/lesson-13-sql-problems-easy)
+- [SQL Medium](/fundamentals/data-science/lesson-14-sql-problems-medium)
 
 ### 5. Coding interviews
-- [Approach & Big-O](./lesson-15-coding-interviews)
-- [Data structures](./lesson-16-data-structures)
-- [Algorithms](./lesson-17-algorithms)
-- [Sorting algorithms](./lesson-21-sorting)
-- [Coding Easy](./lesson-18-coding-problems-easy)
-- [Coding Medium](./lesson-19-coding-problems-medium)
-- [Coding Hard](./lesson-20-coding-problems-hard)
+- [Approach & Big-O](/fundamentals/data-science/lesson-15-coding-interviews)
+- [Data structures](/fundamentals/data-science/lesson-16-data-structures)
+- [Algorithms](/fundamentals/data-science/lesson-17-algorithms)
+- [Sorting algorithms](/fundamentals/data-science/lesson-21-sorting)
+- [Coding Easy](/fundamentals/data-science/lesson-18-coding-problems-easy)
+- [Coding Medium](/fundamentals/data-science/lesson-19-coding-problems-medium)
+- [Coding Hard](/fundamentals/data-science/lesson-20-coding-problems-hard)
 
 ### 6. Machine learning
-- [The Math Behind ML](./lesson-22-math-behind-ml)
-- [Linear Regression](./lesson-23-linear-regression)
-- [Classification Fundamentals](./lesson-24-classification-fundamentals)
-- [Classification Models](./lesson-25-classification-models)
-- [Random Forests & Boosting](./lesson-26-random-forests-and-boosting)
-- [Dimensionality Reduction](./lesson-27-dimensionality-reduction)
-- [Clustering](./lesson-28-clustering)
-- [Neural Networks](./lesson-29-neural-networks)
-- [Reinforcement Learning](./lesson-33-reinforcement-learning)
-- [End-to-End ML Workflow](./lesson-34-end-to-end-ml-workflow)
-- [ML Easy](./lesson-30-ml-problems-easy)
-- [ML Medium](./lesson-31-ml-problems-medium)
-- [ML Hard](./lesson-32-ml-problems-hard)
+- [The Math Behind ML](/fundamentals/data-science/lesson-22-math-behind-ml)
+- [Linear Regression](/fundamentals/data-science/lesson-23-linear-regression)
+- [Classification Fundamentals](/fundamentals/data-science/lesson-24-classification-fundamentals)
+- [Classification Models](/fundamentals/data-science/lesson-25-classification-models)
+- [Random Forests & Boosting](/fundamentals/data-science/lesson-26-random-forests-and-boosting)
+- [Dimensionality Reduction](/fundamentals/data-science/lesson-27-dimensionality-reduction)
+- [Clustering](/fundamentals/data-science/lesson-28-clustering)
+- [Neural Networks](/fundamentals/data-science/lesson-29-neural-networks)
+- [Reinforcement Learning](/fundamentals/data-science/lesson-33-reinforcement-learning)
+- [End-to-End ML Workflow](/fundamentals/data-science/lesson-34-end-to-end-ml-workflow)
+- [ML Easy](/fundamentals/data-science/lesson-30-ml-problems-easy)
+- [ML Medium](/fundamentals/data-science/lesson-31-ml-problems-medium)
+- [ML Hard](/fundamentals/data-science/lesson-32-ml-problems-hard)
 
 ### 7. Product sense
-- [Product Sense](./lesson-35-product-sense) — metrics, diagnosis, funnels, A/B
-- [Product sense problems](./lesson-36-product-sense-problems)
+- [Product Sense](/fundamentals/data-science/lesson-35-product-sense) — metrics, diagnosis, funnels, A/B
+- [Product sense problems](/fundamentals/data-science/lesson-36-product-sense-problems)
 
 ---
 

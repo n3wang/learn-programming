@@ -108,18 +108,18 @@ function caption(scene, lang, goal, madness = false) {
   if (scene === 'math') {
     return cap(
       lang,
-      'Answer the problems. Each one right adds a bid coin — not treasure yet.',
-      '先答题。每答对一题，出价金币 +1。还不是宝库里的钱。',
-      'Resuelve los problemas. Cada acierto suma una moneda de puja — aún no es tesoro.',
+      'Answer the problems. Each one right adds a coin to your purse.',
+      '先答题。每答对一题，钱袋 +1 金币。',
+      'Resuelve los problemas. Cada acierto suma una moneda a tu bolsa.',
     );
   }
-  if (scene === 'secret') return cap(lang, 'Bid those coins in secret. Highest wins. A tie goes to the crown.', '用这些金币暗拍。最高得。平局归王冠。', 'Puja esas monedas en secreto. Gana la mayor. Empate: corona.');
+  if (scene === 'secret') return cap(lang, 'Bid any of your gold in secret. Highest wins. A tie goes to the crown.', '用自己的金币暗拍（可出全部）。最高得。平局归王冠。', 'Puja con tu oro en secreto (toda tu bolsa). Gana la mayor. Empate: corona.');
   if (scene === 'pay') {
     return cap(
       lang,
-      'Only the winner pays. Coins you do not spend join your treasure.',
-      '只有赢家付钱。没用完的金币进宝库。',
-      'Solo paga el ganador. Lo que no gastes va a tu tesoro.',
+      'Only the winner pays from their gold. Pass costs 1 coin.',
+      '只有赢家从钱袋付钱。不出价扣 1 金币。',
+      'Solo paga el ganador de su oro. Pasar cuesta 1 moneda.',
     );
   }
   if (scene === 'citizen') {
@@ -133,9 +133,9 @@ function caption(scene, lang, goal, madness = false) {
   if (scene === 'gold') {
     return cap(
       lang,
-      'Bid up to 3 of your own coins. Highest wins; the crown breaks a tie.',
-      '用自己最多 3 枚金币暗拍。最高得，平局王冠优先。',
-      'Puja hasta 3 monedas propias. Gana la mayor; la corona desempata.',
+      'Bid any of your own coins. Highest wins; the crown breaks a tie.',
+      '用自己的金币任意暗拍。最高得，平局王冠优先。',
+      'Puja con tus monedas (cualquier cantidad). Gana la mayor; la corona desempata.',
     );
   }
   if (scene === 'turn') {

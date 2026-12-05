@@ -5,12 +5,13 @@
  * A question is {pool, lines, hint, a, figure?}: `lines` are shown one per
  * row (language-neutral maths, or `{en, zh}` for a bilingual phrase),
  * `hint` names a short instruction in HINTS (or null), `a` is the one
- * accepted answer as typed on the pad: a whole number ("12", "-7") or a
- * fraction in simplest form ("3/4"). Optional `figure` draws a small chart
- * (e.g. `{kind:'bisect', deg:140}`). The `degrees` pool is grade-7 chapter
- * 6 angle measure (习题 6.3 style). The `inequalities` pool is grade-8
- * ch. 11: solve linear inequalities (negative ×/÷ flips the sign) and
- * systems of inequalities.
+ * accepted answer as typed on the pad: a whole number ("12", "-7"), a
+ * fraction in simplest form ("3/4"), or (linear2) a simple decimal ("0.5").
+ * Optional `figure` draws a small chart (e.g. `{kind:'bisect', deg:140}`).
+ * The `degrees` pool is grade-7 chapter 6 angle measure (习题 6.3 style).
+ * The `inequalities` pool is grade-8 ch. 11: solve linear inequalities
+ * (negative ×/÷ flips the sign) and systems of inequalities. `linear2` is
+ * Solve for x p2: negatives, simple decimals, and fraction answers.
  */
 
 /** Resolve a quiz line for display: string, or `{en, zh}` bilingual phrase. */
@@ -21,7 +22,7 @@ export function lineText(line, lang = 'en') {
   return String(line);
 }
 
-export const POOLS = ['basic', 'chain', 'fractions', 'linear', 'systems', 'degrees', 'inequalities'];
+export const POOLS = ['basic', 'chain', 'fractions', 'linear', 'linear2', 'systems', 'degrees', 'inequalities'];
 
 export const POOL_LABEL = {
   basic: {en: 'Whole numbers (+ − ×)', zh: '整数（+ − ×）', es: 'Enteros (+ − ×)'},
@@ -32,6 +33,11 @@ export const POOL_LABEL = {
   },
   fractions: {en: 'Fractions (× and simplify)', zh: '分数（乘法与约分）', es: 'Fracciones (× y simplificar)'},
   linear: {en: 'Solve for x', zh: '解方程求 x', es: 'Resolver x'},
+  linear2: {
+    en: 'Solve for x p2',
+    zh: '解方程求 x p2',
+    es: 'Resolver x p2',
+  },
   systems: {en: 'Systems of equations', zh: '二元一次方程组', es: 'Sistemas de ecuaciones'},
   degrees: {en: 'Degrees (angles)', zh: '角度（度数）', es: 'Grados (ángulos)'},
   inequalities: {en: 'Inequalities', zh: '不等式', es: 'Inecuaciones'},
@@ -53,6 +59,34 @@ const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
 function frac(n, d) {
   const g = gcd(n, d);
   return d / g === 1 ? String(n / g) : `${n / g}/${d / g}`;
+}
+
+/** Parse a typed whole / fraction / simple decimal into a number (or null). */
+export function parseNumberAnswer(s) {
+  const t = String(s == null ? '' : s)
+    .replace(/\s+/g, '')
+    .replace(/−/g, '-');
+  if (!t || t === '-' || t === '.' || t === '-.' || t.endsWith('/')) return null;
+  if (/^-?\d+\/\d+$/.test(t)) {
+    const [n, d] = t.split('/').map(Number);
+    if (!d) return null;
+    return n / d;
+  }
+  if (/^-?\d+(\.\d+)?$/.test(t) || /^-?\.\d+$/.test(t)) return Number(t);
+  return null;
+}
+
+/** Canonical display for a reduced p/d — integer, terminating decimal, or fraction. */
+function fmtRational(p, d, preferDecimal) {
+  const g = gcd(Math.abs(p), d);
+  const n = p / g;
+  const den = d / g;
+  if (den === 1) return String(n);
+  if (preferDecimal && (den === 2 || den === 4 || den === 5 || den === 8)) {
+    const v = n / den;
+    return String(v);
+  }
+  return frac(n, den);
 }
 
 /** The pools a setting asks for, in a stable order; ['basic'] when none are valid. */
@@ -253,6 +287,48 @@ const GEN = {
     return {lines: [`${k}x − ${b} = ${k * x - b}`, 'x = ?'], a: String(x)};
   },
 
+  // Solve for x p2: same shape as linear, but x (and often the coefficient)
+  // may be negative; answers may be simple decimals (0.5, 1.25) or fractions.
+  linear2(r) {
+    const mode = r(0, 9);
+    if (mode <= 3) {
+      // Integer x, including negatives; coefficient may be negative.
+      const x = r(1, 12) * (r(0, 1) === 0 ? 1 : -1);
+      const k = r(2, 9) * (r(0, 2) === 0 ? -1 : 1);
+      const b = r(0, 20) * (r(0, 1) === 0 ? 1 : -1);
+      if (b === 0) return {lines: [`${coefX(k)} = ${dash(k * x)}`, 'x = ?'], a: String(x)};
+      return {lines: [`${linearExpr(k, b)} = ${dash(k * x + b)}`, 'x = ?'], a: String(x)};
+    }
+    // Rational x = p/d with d ∈ {2,3,4,5}; prefer decimals for 2/4/5.
+    const dens = mode <= 6 ? [2, 2, 4] : [3, 5, 4];
+    const d = dens[r(0, dens.length - 1)];
+    let p = r(1, d === 2 ? 9 : d === 4 ? 11 : 8);
+    if (d > 1 && p % d === 0) p += 1; // keep non-integer when possible
+    if (r(0, 1) === 0) p = -p;
+    const g0 = gcd(Math.abs(p), d);
+    const pn = p / g0;
+    const pd = d / g0;
+    const preferDecimal = pd === 2 || pd === 4 || pd === 5;
+    const a = fmtRational(pn, pd, preferDecimal && r(0, 1) === 0);
+    // k multiple of pd → RHS stays an integer.
+    const m = r(1, 4);
+    const k = pd * m * (r(0, 2) === 0 ? -1 : 1);
+    const b = r(0, 12) * (r(0, 1) === 0 ? 1 : -1);
+    const rhs = (k * pn) / pd + b;
+    if (b === 0) {
+      return {
+        lines: [`${coefX(k)} = ${dash(rhs)}`, 'x = ?'],
+        hint: preferDecimal ? null : 'simplest',
+        a,
+      };
+    }
+    return {
+      lines: [`${linearExpr(k, b)} = ${dash(rhs)}`, 'x = ?'],
+      hint: preferDecimal ? null : 'simplest',
+      a,
+    };
+  },
+
   // Two equations that fall apart by adding or subtracting them, at most
   // after multiplying one of them by 2 or 3 (e.g. 3x + 2y = 16, x + y = 6).
   systems(r) {
@@ -382,6 +458,12 @@ export function checkAnswer(question, input) {
   if (!question) return false;
   if (question.pool === 'inequalities') {
     return normalizeIneqAnswer(input) === normalizeIneqAnswer(question.a);
+  }
+  // linear2: 1/2 ≡ 0.5 ≡ .5; unsimplified fractions also OK if equal.
+  if (question.pool === 'linear2') {
+    const got = parseNumberAnswer(input);
+    const want = parseNumberAnswer(question.a);
+    return got != null && want != null && Math.abs(got - want) < 1e-9;
   }
   const typed = String(input == null ? '' : input).replace(/\s+/g, '').replace(/−/g, '-');
   return /^-?\d+(\/\d+)?$/.test(typed) && typed === question.a;

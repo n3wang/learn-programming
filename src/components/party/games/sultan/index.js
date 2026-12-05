@@ -32,6 +32,7 @@ import {
   quizLeft,
   allowsDupDistricts,
   canBuild,
+  buildLimit,
   canPick,
   canUseEvent,
   charismaOf,
@@ -69,9 +70,14 @@ import {
   canPractice,
   startPractice,
   answerPractice,
+  canCivilExam,
+  startCivilExam,
+  answerCivilExam,
   PRACTICE_MAX,
   COMMAND_ROUNDS,
 } from './rules';
+import CubeStack from '@site/src/components/BetsAndWagers/CubeStack';
+import StatsTable from '@site/src/components/BetsAndWagers/StatsTable';
 
 export {districtLetter} from './rules';
 import {botMove} from './bot';
@@ -290,6 +296,8 @@ const tg = makeT({
     s_auction: 'Math + auction',
     s_mathPools: 'Math problems',
     s_math: 'Math round',
+    s_civil: 'Civil exam',
+    s_civilHint: 'Once per round while waiting: one Count-the-cubes or City-ledger question (easy or medium, random). Exact answer → free district. On by default.',
     quizTitle: 'Solve for coins',
     quizRule: 'Each right answer earns 1 coin for this round’s bid purse. One try per problem. Finish fast: the time left is for bidding.',
     quizYours: 'you',
@@ -305,21 +313,43 @@ const tg = makeT({
     practiceRewardRank: 'Rank {rank} in practice',
     practiceRewardPerfect: 'Perfect 10 — bonus coin!',
     practiceRewardOk: 'Got it',
+    civil: 'Civil exam',
+    civilClose: 'Close exam',
+    civilTitle: 'Civil service exam',
+    civilRule: 'Once per round: one Count-the-cubes or City-ledger question (easy or medium). Exact answer → one free district card.',
+    civilStep: '{level}',
+    civilEasy: 'Easy',
+    civilMedium: 'Medium',
+    civilPackCubes: 'Count the cubes',
+    civilPackLedger: 'City ledger',
+    civilFail: 'Wrong — exam over for this round.',
+    civilWin: 'Passed! Free district card:',
+    civilWinGold: 'Passed! Deck empty — take 1 coin instead.',
+    civilDone: 'Exam used this round',
+    log_civil: 'passed the civil exam (+1 district)',
+    log_civil_fail: 'failed the civil exam',
     newsTitle: 'News',
     newsCommand: 'Your command',
+    newsHits: 'What happened to you',
+    newsHit_bought: '{who} ({role}) bought your {code} {x}',
+    newsHit_destroyed: '{who} ({role}) destroyed your {code} {x}',
+    newsHit_stole: '{who} ({role}) took your {code} {x}',
+    newsHit_conquered: '{who} conquered your {code} {x}',
+    newsHit_robbed: '{who} ({role}) robbed you of {n} coins',
+    newsHit_swap: '{who} ({role}) swapped hands with you',
     inspMadness: "Sultan's Madness",
     otherTiers: 'Other tiers',
     log_practice: 'practiced best (+{n} coins, score {score})',
     auctionHost: 'Math + secret auction',
-    auctionHostLine: 'Solve, then bid. Highest wins; unspent bid coins → treasure.',
+    auctionHostLine: 'Solve (coins go to your purse), then bid any of your gold. Highest wins.',
     bidTitle: 'Bid for characters',
-    bidRule: 'Highest bid wins; crown breaks ties. Only winners pay; unspent coins → treasure. No win → Citizen.',
-    bidRuleNoMath: 'Bid up to {cap}. Highest wins; crown breaks ties. Only winners pay.',
+    bidRule: 'Bid any of your coins. Highest wins; crown breaks ties. Only winners pay. Pass −1. No win → Citizen.',
+    bidRuleNoMath: 'Bid any of your {cap} coins. Highest wins; crown breaks ties. Only winners pay. Pass −1.',
     purse: '{n} of {cap} coins left to bid',
-    noCoins: 'No coins earned this round: you will get a Citizen unless you won a coin.',
+    noCoins: 'No coins left to bid: you will get a Citizen unless you already won one.',
     placeBids: 'Place bids',
     updateBids: 'Update bids',
-    passBid: 'Bid nothing',
+    passBid: 'Pass (−1 coin)',
     bidsPlaced: 'Bids placed. You can change them until the auction closes.',
     addBid: 'Bid +1 on {x}',
     removeBid: 'Take 1 back from {x}',
@@ -567,6 +597,8 @@ const tg = makeT({
     s_auction: '算题 + 拍卖',
     s_mathPools: '数学题',
     s_math: '数学回合',
+    s_civil: '科举',
+    s_civilHint: '等待时每轮一次：数小正方体或城市账本一题（简单或中等随机）。答对准确数字 → 免费区卡。默认开启。',
     quizTitle: '答题赚金币',
     quizRule: '每答对一题得 1 枚本轮出价金币（先入出价袋）。每题只能答一次。答得快，出价时间就多。',
     quizYours: '你的',
@@ -582,21 +614,43 @@ const tg = makeT({
     practiceRewardRank: '练习第 {rank} 名',
     practiceRewardPerfect: '十题全对——额外一枚金币！',
     practiceRewardOk: '好的',
+    civil: '科举',
+    civilClose: '关闭科举',
+    civilTitle: '科举考试',
+    civilRule: '每轮一次：数小正方体或城市账本一题（简单或中等）。答对准确数字 → 免费区卡一张。',
+    civilStep: '{level}',
+    civilEasy: '简单',
+    civilMedium: '中等',
+    civilPackCubes: '数小正方体',
+    civilPackLedger: '城市账本',
+    civilFail: '答错——本轮科举结束。',
+    civilWin: '通过！免费区卡：',
+    civilWinGold: '通过！牌堆空了——改拿 1 金币。',
+    civilDone: '本轮已考过',
+    log_civil: '科举通过（+1 区卡）',
+    log_civil_fail: '科举未过',
     newsTitle: '消息',
     newsCommand: '你的敕令',
+    newsHits: '对你发生的事',
+    newsHit_bought: '{who}（{role}）买走了你的{code} {x}',
+    newsHit_destroyed: '{who}（{role}）摧毁了你的{code} {x}',
+    newsHit_stole: '{who}（{role}）夺走了你的{code} {x}',
+    newsHit_conquered: '{who}征服了你的{code} {x}',
+    newsHit_robbed: '{who}（{role}）抢走了你 {n} 金币',
+    newsHit_swap: '{who}（{role}）和你交换了手牌',
     inspMadness: '苏丹狂令',
     otherTiers: '其他品阶',
     log_practice: '练习领先（+{n} 金币，得分 {score}）',
     auctionHost: '算题 + 秘密拍卖',
-    auctionHostLine: '先答题再出价。最高得；没用完的出价金币进宝库。',
+    auctionHostLine: '先答题（金币进钱袋），再用全部金币出价。最高得。',
     bidTitle: '竞拍角色',
-    bidRule: '出价最高者得；平局王冠优先。只有赢家付钱；没用完的进宝库。没拍到 → 平民。',
-    bidRuleNoMath: '最多用 {cap} 枚。最高者得；平局王冠优先。只有赢家付钱。',
+    bidRule: '可用自己的金币任意出价。最高者得；平局王冠优先。只有赢家付钱。不出价 −1。没拍到 → 平民。',
+    bidRuleNoMath: '可用自己的 {cap} 枚任意出价。最高者得；平局王冠优先。只有赢家付钱。不出价 −1。',
     purse: '还可出价 {n} / {cap} 金币',
-    noCoins: '本轮没有赚到金币：你将成为平民。',
+    noCoins: '没有可出价的金币：你将成为平民（除非已经拍到）。',
     placeBids: '提交出价',
     updateBids: '更新出价',
-    passBid: '不出价',
+    passBid: '不出价（−1 金币）',
     bidsPlaced: '已出价。拍卖结束前可以修改。',
     addBid: '给{x}加价 1',
     removeBid: '从{x}收回 1',
@@ -723,11 +777,12 @@ function CharCard({k, lang, size = 64, stats = false}) {
   );
 }
 
-function DistrictCard({k, lang, size = 60, invest = 0}) {
+function DistrictCard({k, lang, size = 60, invest = 0, letter = null}) {
   const d = DISTRICT[k];
   return (
     <span className={styles.charWrap} title={d.note ? L(d.note, lang) : ''}>
       <Sprite path={d.art} emoji="🏛️" label={`${L(d, lang)} · ${d.cost}`} tint={TYPES[d.type].tint} size={`${size}px`} />
+      {letter ? <span className={styles.districtCodeBadge}>{letter}</span> : null}
       {invest > 0 && <span className={styles.statBadge}>+{invest}</span>}
     </span>
   );
@@ -986,9 +1041,8 @@ function CardInspect({item, lang, onClose}) {
       ]);
     });
     ability = L(c.ab, lang);
-    // Special Madness notes always appear on inspect when this agent has one
-    // (help + in-game); the label marks them as Sultan's Madness only.
-    madnessExtra = madnessNote(item.key, lang);
+    // Sultan's Madness extras only when this game (or help context) is Madness/Says.
+    if (item.madness) madnessExtra = madnessNote(item.key, lang);
   } else if (item.kind === 'district') {
     const d = DISTRICT[item.key];
     if (!d) return null;
@@ -1188,17 +1242,17 @@ const sultan = {
     if (st.select === 'auction' && st.math !== 'off') {
       steps.push(
         pick(
-          'Each round: math earns [coin|bid coins], then secret bids on [char|characters]. Highest wins; [crown|crown] breaks ties. Only winners pay; unspent coins go to your treasure. No win → leftover or [char|Citizen].',
-          '每轮答题赚 [coin|出价金币]，再暗拍[char|角色]。最高得，平局 [crown|王冠]优先。只有赢家付钱；没用完的进宝库。没拍到 → 剩余角色或[char|平民]。',
-          'Cada ronda: mates dan [coin|monedas de puja], luego pujas secretas por [char|personajes]. Gana la mayor; la [crown|corona] desempata. Solo pagan los ganadores; lo que sobre va al tesoro. Sin victoria → sobrante o [char|Ciudadano].',
+          'Each round: math earns [coin|coins] into your purse, then secret bids — up to all your [coin|gold] — on [char|characters]. Highest wins; [crown|crown] breaks ties. Only winners pay. No win → leftover or [char|Citizen].',
+          '每轮答题赚 [coin|金币]进钱袋，再暗拍[char|角色]——最多可用身上全部 [coin|金币]。最高得，平局 [crown|王冠]优先。只有赢家付钱。没拍到 → 剩余角色或[char|平民]。',
+          'Cada ronda: mates dan [coin|monedas] a tu bolsa, luego pujas secretas — hasta todo tu [coin|oro] — por [char|personajes]. Gana la mayor; la [crown|corona] desempata. Solo pagan los ganadores. Sin victoria → sobrante o [char|Ciudadano].',
         ),
       );
     } else if (st.select === 'auction') {
       steps.push(
         pick(
-          'Each round: bid up to [coin|3 coins] on [char|characters]. Highest wins; [crown|crown] breaks ties. No win → leftover or [char|Citizen].',
-          '每轮用最多 [coin|3 金币]暗拍[char|角色]。最高得，平局 [crown|王冠]优先。没拍到 → 剩余角色或[char|平民]。',
-          'Cada ronda: puja hasta [coin|3 monedas] por [char|personajes]. Gana la mayor; la [crown|corona] desempata. Sin victoria → sobrante o [char|Ciudadano].',
+          'Each round: bid any of your [coin|coins] on [char|characters]. Highest wins; [crown|crown] breaks ties. No win → leftover or [char|Citizen].',
+          '每轮用自己的 [coin|金币]任意暗拍[char|角色]。最高得，平局 [crown|王冠]优先。没拍到 → 剩余角色或[char|平民]。',
+          'Cada ronda: puja con tus [coin|monedas] (cualquier cantidad) por [char|personajes]. Gana la mayor; la [crown|corona] desempata. Sin victoria → sobrante o [char|Ciudadano].',
         ),
       );
     } else {
@@ -1283,10 +1337,7 @@ const sultan = {
   reference(lang, st = {}, view = null) {
     const group = (en, zh, es) => L({en, zh, es}, lang);
     const madness =
-      st.mode === 'madness' ||
-      st.mode === 'says' ||
-      Boolean(view && view.madness) ||
-      st.events === 'on';
+      st.mode === 'madness' || st.mode === 'says' || Boolean(view && view.madness);
     const chars = Object.keys(CHARS)
       .slice()
       .sort(byCharNum)
@@ -1302,7 +1353,7 @@ const sultan = {
           zh: charAbility(k, 'zh', madness),
           es: charAbility(k, 'es', madness),
         },
-        detail: {kind: 'char', key: k, madness: true},
+        detail: {kind: 'char', key: k, madness},
       }));
     const events = Object.keys(EVENTS).map((k) => ({
       key: `event-${k}`,
@@ -1337,7 +1388,7 @@ const sultan = {
   coverTint: '#f4a62a',
   themeClass: shell.themeSultan,
   voiceLines: VOICE,
-  defaultSettings: {pool: 'auto', picks: 'auto', events: 'off', marriage: true, conquest: true, pyrrhic: true, extravagance: true, heteroDates: true, goal: 'auto', turnSeconds: 45, select: 'auction', math: 'on', mathPools: ['basic'], mode: 'classic'},
+  defaultSettings: {pool: 'auto', picks: 'auto', events: 'off', marriage: true, conquest: true, pyrrhic: true, extravagance: true, heteroDates: true, goal: 'auto', turnSeconds: 45, select: 'auction', math: 'on', mathPools: ['basic'], civil: 'on', mode: 'classic'},
 
   setup(g, seats, ctx) {
     return setupSultan(seats, ctx, g.settings || {});
@@ -1383,6 +1434,12 @@ const sultan = {
             <PoolPicker value={settings.mathPools || sultan.defaultSettings.mathPools} onChange={(mathPools) => set({mathPools})} lang={lang} />
           </div>
         )}
+        <div className={shell.buttonRow}>
+          <span>{tg(lang, 's_civil')}</span>
+          {radio('civil', 'on', tg(lang, 's_on'))}
+          {radio('civil', 'off', tg(lang, 's_off'))}
+        </div>
+        {current('civil') !== 'off' && <p className={shell.muted}>{tg(lang, 's_civilHint')}</p>}
         <div className={shell.buttonRow}>
           <span>{tg(lang, 's_picks')}</span>
           {radio('picks', 'auto', tg(lang, 's_auto'))}
@@ -1434,6 +1491,9 @@ const sultan = {
       case 'practice':
         if (msg.start) return startPractice(s, ctx, id);
         return answerPractice(s, ctx, id, msg.value);
+      case 'civil':
+        if (msg.start) return startCivilExam(s, ctx, id);
+        return answerCivilExam(s, ctx, id, msg.value);
       case 'bid':
         return placeBids(s, ctx, id, msg.bids);
       case 'redraw':
@@ -1778,7 +1838,7 @@ const sultan = {
         card: key,
         step: t.step[key],
         drawn: t.step[key] === 'keep' ? t.drawn[key].map((u) => ({uid: u, key: s.cards[u]})) : null,
-        buildLeft: (key === 'builder' ? 2 : 1) - (t.built[key] || 0),
+        buildLeft: buildLimit(key) - (t.built[key] || 0),
         usesLeft: twice - (t.uses[key] || 0),
         twinsFirst: key === 'twins' && !t.again[key],
         // Only you-are-waiting-on-a-reply (you proposed); other people's prompts don't lock you.
@@ -1852,6 +1912,44 @@ const sultan = {
           : null,
       };
     }
+    {
+      const c = (s.civil && s.civil[id]) || null;
+      const can = canCivilExam(s, id);
+      if (can || (c && (c.used || c.q))) {
+        const q = c && c.q;
+        const level = q && Number(q.difficulty) >= 2 ? 'medium' : 'easy';
+        v.civil = {
+          can,
+          used: Boolean(c && c.used),
+          won: Boolean(c && c.won),
+          pack: (c && c.pack) || null,
+          level,
+          reward: c && c.reward ? {...c.reward} : null,
+          question: q
+            ? {
+                id: q.id || null,
+                text: q.text,
+                textZh: q.textZh,
+                unit: q.unit,
+                unitZh: q.unitZh,
+                cubes: q.cubes || null,
+                table: q.table || null,
+              }
+            : null,
+          last: c && c.last
+            ? {
+                ok: c.last.ok,
+                given: c.last.given,
+                a: c.last.a,
+                text: c.last.text,
+                textZh: c.last.textZh,
+                unit: c.last.unit,
+                unitZh: c.last.unitZh,
+              }
+            : null,
+        };
+      }
+    }
     const payout = s.practicePayout && s.practicePayout[id];
     if (payout && payout.n > 0) v.practiceReward = payout;
     // Early Pyrrhic: challenge during math/auction before characters are dealt.
@@ -1877,12 +1975,25 @@ const sultan = {
           }
         : null;
     const arena = arenaNewsForPlayer(s, id, name);
-    if ((payout && payout.n > 0) || openCmd || arena) {
+    const hits = ((s.hitNews && s.hitNews[id]) || []).map((h) => ({
+      kind: h.kind,
+      at: h.at,
+      n: h.n != null ? h.n : null,
+      card: h.card || null,
+      code: h.code || letterOf(s, id),
+      role: h.role || null,
+      roles: h.roles && h.roles.length ? h.roles : h.role ? [h.role] : [],
+      actor: h.actor,
+      actorName: name(h.actor),
+      actorLetter: letterOf(s, h.actor),
+    }));
+    if ((payout && payout.n > 0) || openCmd || arena || hits.length) {
       v.news = {
         round: (payout && payout.round) || s.round,
         practice: payout && payout.n > 0 ? payout : null,
         command: openCmd,
         arena,
+        hits,
         canChallenge: Boolean(v.pyrrhicEarly && openCmd && openCmd.kind === 'pyrrhic'),
         challengeTargets: (v.pyrrhicEarly && v.pyrrhicEarly.targets) || [],
         challengeQueued: v.pyrrhicQueued || null,
@@ -2007,7 +2118,9 @@ function arenaNewsForPlayer(s, id, nameFn) {
 function arenaResultLine(arena, lang) {
   if (!arena) return '';
   if (arena.kind === 'conquest') {
-    const x = arena.card && DISTRICT[arena.card] ? L(DISTRICT[arena.card], lang) : '';
+    const code = (arena.b && arena.b.letter) || '';
+    const name = arena.card && DISTRICT[arena.card] ? L(DISTRICT[arena.card], lang) : '';
+    const x = code ? `${code} ${name}` : name;
     const who = arena.a ? `${arena.a.letter} · ${arena.a.name}` : '';
     return arena.won ? `🏴 ${tg(lang, 'm_won', {x, who})}` : `🛡️ ${tg(lang, 'm_held', {x})}`;
   }
@@ -2319,8 +2432,9 @@ function EventModal({s, g, lang, name}) {
  *
  * The bar keeps every character taken this round (call order), including ones
  * already finished — who was selected at the start stays visible. Empty
- * numbers are skipped (nobody holds them). Unpicked leftovers sit dimmed in
- * order. Current call is outlined; finished ones fade. Auction shows lots.
+ * numbers are skipped (nobody holds them). Unpicked leftovers stay visible in
+ * order (not dimmed — robber still needs the art). Current call is outlined;
+ * finished ones fade. Auction shows lots.
  */
 function SultanBoard({s, g, lang, hostAct}) {
   const [inspect, setInspect] = useState(null);
@@ -2429,7 +2543,8 @@ function SultanBoard({s, g, lang, hostAct}) {
             const owner = ownerOf(s, k);
             const dead = Boolean(owner && isOut(s, owner));
             const done = !dead && stripDone(k);
-            const broken = done || dead || unpicked;
+            // Unpicked stay full-color (info for thief etc.); their call is still skipped.
+            const broken = done || dead;
             const isCurrent = current != null && callOrder(k) === current && !unpicked && !(t && t.done[k]) && !dead;
             return (
               <button
@@ -2592,7 +2707,20 @@ function PlayerCard({s, g, id, lang, active, hot, onInspect, onKick}) {
       {shown.length > 0 && (
         <span className={styles.pChars} data-many={shown.length > 1}>
           {shown.map((k) => (
-            <button key={k} type="button" className={styles.cardButton} aria-label={charName(k, lang)} onClick={() => onInspect({kind: 'char', key: k, married: partnersOf(s, k)})}>
+            <button
+              key={k}
+              type="button"
+              className={styles.cardButton}
+              aria-label={charName(k, lang)}
+              onClick={() =>
+                onInspect({
+                  kind: 'char',
+                  key: k,
+                  married: partnersOf(s, k),
+                  madness: s.st && (s.st.mode === 'madness' || s.st.mode === 'says'),
+                })
+              }
+            >
               <CharCard k={k} lang={lang} size={shown.length > 1 ? 34 : 40} />
             </button>
           ))}
@@ -2672,7 +2800,7 @@ function WaitTurnPreview({mine, lang, madness = false}) {
   return (
     <div className={styles.waitPreview}>
       {upcoming.map((c) => {
-        const builds = c.key === 'builder' ? 2 : 1;
+        const builds = buildLimit(c.key);
         const plural = builds === 1 ? '' : 's';
         return (
           <div key={c.key} className={styles.waitChar}>
@@ -2925,22 +3053,69 @@ function EarlyPyrrhicBar({view, lang, send}) {
   );
 }
 
+/** Practice + civil exam share the idle bar (civil hides once the round chance is spent). */
+function IdleStudyBar({view, lang, send, practiceOpen, setPracticeOpen, civilOpen, setCivilOpen}) {
+  const practiceCan = view.practice && view.practice.can;
+  const civilCan = view.civil && view.civil.can;
+  const showCivilPanel = civilOpen && view.civil && (civilCan || view.civil.used || view.civil.question);
+  if (practiceOpen && practiceCan) {
+    return <PracticePanel view={view} lang={lang} send={send} onClose={() => setPracticeOpen(false)} />;
+  }
+  if (showCivilPanel) {
+    return <CivilExamPanel view={view} lang={lang} send={send} onClose={() => setCivilOpen(false)} />;
+  }
+  if (!practiceCan && !civilCan) return null;
+  return (
+    <div className={styles.idleActionRow}>
+      {practiceCan && (
+        <button
+          type="button"
+          className={`button button--lg ${styles.idleActionBtn}`}
+          onClick={() => {
+            setCivilOpen(false);
+            setPracticeOpen(true);
+          }}
+        >
+          {tg(lang, 'practice')}
+          {view.practice.asked > 0 ? ` · ${view.practice.score}/${view.practice.max || PRACTICE_MAX}` : ''}
+        </button>
+      )}
+      {civilCan && (
+        <button
+          type="button"
+          className={`button button--lg button--primary ${styles.idleActionBtn}`}
+          onClick={() => {
+            setPracticeOpen(false);
+            setCivilOpen(true);
+          }}
+        >
+          {tg(lang, 'civil')}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SultanPhone({view, lang, send}) {
   const [inspect, setInspect] = useState(null);
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [civilOpen, setCivilOpen] = useState(false);
   const revealKey = view.auctionReveal ? `${view.auctionReveal.round}` : '';
   const [revealDoneFor, setRevealDoneFor] = useState('');
   const showReveal = Boolean(view.auctionReveal && revealKey && revealDoneFor !== revealKey);
   const finishReveal = useCallback(() => setRevealDoneFor(revealKey), [revealKey]);
   const news = view.news;
+  const hitsSig = news && news.hits && news.hits.length ? news.hits.map((h) => h.at).join('.') : '0';
   const newsKey = news
-    ? `news-${news.round}-p${news.practice ? `${news.practice.rank}-${news.practice.n}` : '0'}-c${news.command ? `${news.command.kind}-${news.command.roundsLeft}` : '0'}`
+    ? `news-${news.round}-p${news.practice ? `${news.practice.rank}-${news.practice.n}` : '0'}-c${news.command ? `${news.command.kind}-${news.command.roundsLeft}` : '0'}-h${hitsSig}`
     : '';
   const arenaKey = news && news.arena ? `arena-${news.arena.kind}-${news.arena.at}` : '';
   const [newsDoneFor, setNewsDoneFor] = useState('');
   const [arenaDoneFor, setArenaDoneFor] = useState('');
   const [newsChallengeOpen, setNewsChallengeOpen] = useState(false);
-  const showMetaNews = Boolean(news && newsKey && newsDoneFor !== newsKey && (news.practice || news.command));
+  const showMetaNews = Boolean(
+    news && newsKey && newsDoneFor !== newsKey && (news.practice || news.command || (news.hits && news.hits.length)),
+  );
   const showArenaNews = Boolean(news && arenaKey && arenaDoneFor !== arenaKey);
   const showNews = showMetaNews || showArenaNews;
   const finishNews = useCallback(() => {
@@ -2974,6 +3149,10 @@ function SultanPhone({view, lang, send}) {
   useEffect(() => {
     if (!view.practice || !view.practice.can) setPracticeOpen(false);
   }, [view.practice && view.practice.can, view.kind, view.round]);
+  useEffect(() => {
+    if (!view.civil) setCivilOpen(false);
+    else if (view.civil.used && !view.civil.won && !view.civil.last) setCivilOpen(false);
+  }, [view.civil && view.civil.can, view.civil && view.civil.used, view.kind, view.round]);
   useLayoutEffect(() => {
     if (view.kind === 'quiz') {
       wasQuiz.current = true;
@@ -3092,6 +3271,29 @@ function SultanPhone({view, lang, send}) {
                 {newsArenaSide(newsArena.b, 'b')}
               </div>
             )}
+            {newsArena.kind === 'conquest' && newsArena.card && DISTRICT[newsArena.card] && (
+              <div className={styles.newsHitArts}>
+                {(newsArena.a && newsArena.a.cards ? newsArena.a.cards : newsArena.a && newsArena.a.card ? [newsArena.a.card] : [])
+                  .slice(0, 3)
+                  .map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={styles.cardButton}
+                      aria-label={charName(k, lang)}
+                      onClick={() => openChar(k)}>
+                      <CharCard k={k} lang={lang} size={56} stats={view.statsOn} />
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  className={styles.cardButton}
+                  aria-label={`${(newsArena.b && newsArena.b.letter) || ''} ${L(DISTRICT[newsArena.card], lang)}`.trim()}
+                  onClick={() => openDistrict(newsArena.card, {letter: (newsArena.b && newsArena.b.letter) || null})}>
+                  <DistrictCard k={newsArena.card} lang={lang} size={56} letter={(newsArena.b && newsArena.b.letter) || null} />
+                </button>
+              </div>
+            )}
             {newsArenaResult && <p className={styles.newsArenaResult}>{newsArenaResult}</p>}
           </div>
         )}
@@ -3132,6 +3334,50 @@ function SultanPhone({view, lang, send}) {
                 </button>
               )
             )}
+          </div>
+        )}
+        {showMetaNews && news.hits && news.hits.length > 0 && (
+          <div className={styles.newsHitsBlock}>
+            <p className={styles.newsGotLabel}>{tg(lang, 'newsHits')}</p>
+            <ul className={styles.newsHits}>
+              {news.hits.map((h) => {
+                const roleKeys = h.roles && h.roles.length ? h.roles : h.role ? [h.role] : [];
+                const role = roleKeys.map((k) => charName(k, lang)).filter(Boolean).join(' · ');
+                const x = h.card && DISTRICT[h.card] ? L(DISTRICT[h.card], lang) : '';
+                const code = h.code || '';
+                const who = `${h.actorLetter} · ${h.actorName}`;
+                return (
+                  <li key={h.at} className={styles.newsHit}>
+                    <div className={styles.newsHitArts}>
+                      {roleKeys.slice(0, 3).map((k) =>
+                        charOf(k) ? (
+                          <button
+                            key={k}
+                            type="button"
+                            className={styles.cardButton}
+                            aria-label={charName(k, lang)}
+                            onClick={() => openChar(k)}>
+                            <CharCard k={k} lang={lang} size={52} stats={view.statsOn} />
+                          </button>
+                        ) : null,
+                      )}
+                      {h.card && DISTRICT[h.card] ? (
+                        <button
+                          type="button"
+                          className={styles.cardButton}
+                          aria-label={`${code} ${x}`.trim()}
+                          onClick={() => openDistrict(h.card, {letter: code || null})}>
+                          <DistrictCard k={h.card} lang={lang} size={56} letter={code || null} />
+                        </button>
+                      ) : null}
+                    </div>
+                    <p className={styles.newsHitText}>
+                      {tg(lang, `newsHit_${h.kind}`, {who, role, x, n: h.n, code})}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
         {showMetaNews && news.practice && (
@@ -3337,24 +3583,23 @@ function SultanPhone({view, lang, send}) {
     );
   }
   if (view.kind === 'bid') {
-    const bidPractice =
-      view.bid && view.bid.placed && view.practice && view.practice.can ? (
-        practiceOpen ? (
-          <PracticePanel view={view} lang={lang} send={send} onClose={() => setPracticeOpen(false)} />
-        ) : (
-          <button type="button" className={`button button--lg button--block ${styles.practiceBtn}`} onClick={() => setPracticeOpen(true)}>
-            {tg(lang, 'practice')}
-            {view.practice.asked > 0
-              ? ` · ${view.practice.score}/${view.practice.max || PRACTICE_MAX}`
-              : ''}
-          </button>
-        )
+    const bidStudy =
+      view.bid && view.bid.placed ? (
+        <IdleStudyBar
+          view={view}
+          lang={lang}
+          send={send}
+          practiceOpen={practiceOpen}
+          setPracticeOpen={setPracticeOpen}
+          civilOpen={civilOpen}
+          setCivilOpen={setCivilOpen}
+        />
       ) : null;
     return (
       <>
         <BidView view={view} lang={lang} send={send} openChar={openChar} openEvent={openEvent} />
         <EarlyPyrrhicBar view={view} lang={lang} send={send} />
-        {bidPractice}
+        {bidStudy}
         {status}
         {newsModal}
         {modal}
@@ -3399,19 +3644,6 @@ function SultanPhone({view, lang, send}) {
   const softOpen =
     view.soft &&
     (view.soft.reserve.length > 0 || view.soft.marry || view.soft.conquer || view.soft.extravagance);
-  const practiceBtn =
-    view.practice && view.practice.can ? (
-      practiceOpen ? (
-        <PracticePanel view={view} lang={lang} send={send} onClose={() => setPracticeOpen(false)} />
-      ) : (
-        <button type="button" className={`button button--lg button--block ${styles.practiceBtn}`} onClick={() => setPracticeOpen(true)}>
-          {tg(lang, 'practice')}
-          {view.practice.asked > 0
-            ? ` · ${view.practice.score}/${view.practice.max || PRACTICE_MAX}`
-            : ''}
-        </button>
-      )
-    ) : null;
   return (
     <>
       {view.legacy ? (
@@ -3426,7 +3658,15 @@ function SultanPhone({view, lang, send}) {
         <p className={shell.muted}>{tg(lang, 'turnDone')}</p>
       ) : null}
       {softOpen && <SoftPanel view={view} lang={lang} send={send} openChar={openChar} />}
-      {practiceBtn}
+      <IdleStudyBar
+        view={view}
+        lang={lang}
+        send={send}
+        practiceOpen={practiceOpen}
+        setPracticeOpen={setPracticeOpen}
+        civilOpen={civilOpen}
+        setCivilOpen={setCivilOpen}
+      />
       {status}
       {newsModal}
       {revealModal}
@@ -3699,6 +3939,120 @@ function fillQuizLines(lines, ans, lang = 'en') {
   return nodes;
 }
 
+/** Once-per-round civil exam: one cubes/ledger question (easy or medium), exact → free district. */
+function CivilExamPanel({view, lang, send, onClose}) {
+  const civil = view.civil;
+  useEffect(() => {
+    if (!civil || !civil.can || civil.question || civil.used) return;
+    send({action: 'civil', start: true});
+  }, [civil, send]);
+  if (!civil) return null;
+  const q = civil.question;
+  const last = civil.last;
+  const zh = lang === 'zh';
+  const packLabel =
+    civil.pack === 'stats'
+      ? tg(lang, 'civilPackLedger')
+      : civil.pack === 'cubes'
+        ? tg(lang, 'civilPackCubes')
+        : '';
+  const levelLabel = civil.level === 'medium' ? tg(lang, 'civilMedium') : tg(lang, 'civilEasy');
+  const stem = q ? (zh && q.textZh ? q.textZh : q.text) : '';
+  const unit = q ? (zh && q.unitZh ? q.unitZh : q.unit) || '' : '';
+  // Keep MathPad short — long ledger stems break .mathQ (nowrap + huge font).
+  const padQuestion = q
+    ? {
+        lines: [unit ? `(${unit}) ?` : '?'],
+        hint: null,
+        figure: null,
+      }
+    : null;
+  const ledgerClosed = zh ? '记住数字，在下方作答。' : 'Remember the numbers — answer below.';
+  return (
+    <div className={shell.card}>
+      <div className={styles.practiceHead}>
+        <p className={shell.bigText}>{tg(lang, 'civilTitle')}</p>
+        <button type="button" className="button button--sm button--secondary" onClick={onClose}>
+          {tg(lang, 'civilClose')}
+        </button>
+      </div>
+      <p className={shell.muted}>{tg(lang, 'civilRule')}</p>
+      {packLabel && (
+        <p className={styles.practiceScore}>
+          {packLabel}
+          {!civil.used && q ? ` · ${tg(lang, 'civilStep', {level: levelLabel})}` : ''}
+        </p>
+      )}
+      {last && (
+        <div className={styles.practiceLast} data-ok={last.ok ? '1' : '0'}>
+          {last.ok ? (
+            <span className={styles.quizReview}>
+              <span className={styles.quizMark}>✓</span>
+              <span className={styles.quizPrompt}>
+                {(zh && last.textZh ? last.textZh : last.text) || ''} = {last.a}
+                {zh && last.unitZh ? last.unitZh : last.unit || ''}
+              </span>
+            </span>
+          ) : (
+            <span className={styles.quizReview}>
+              <span className={styles.quizMark}>✗</span>
+              <span className={styles.quizYours}>
+                {tg(lang, 'quizYours')}: <s>{last.given || '—'}</s>
+              </span>
+              <span className={styles.quizActual}>
+                {tg(lang, 'quizAnswer')}: <b>{last.a || '—'}</b>
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+      {civil.won && civil.reward && (
+        <div className={styles.civilReward}>
+          {civil.reward.kind === 'card' ? (
+            <>
+              <p className={shell.bigText}>{tg(lang, 'civilWin')}</p>
+              <DistrictCard k={civil.reward.key} lang={lang} size={90} />
+            </>
+          ) : (
+            <p className={shell.bigText}>{tg(lang, 'civilWinGold')}</p>
+          )}
+        </div>
+      )}
+      {civil.used && !civil.won && (
+        <p className={shell.muted}>{last && !last.ok ? tg(lang, 'civilFail') : tg(lang, 'civilDone')}</p>
+      )}
+      {!civil.used && q && (
+        <>
+          {stem ? <p className={styles.civilStem}>{stem}</p> : null}
+          {q.cubes && (
+            <div className={styles.civilFigure}>
+              <CubeStack cubes={q.cubes} height={220} spin />
+            </div>
+          )}
+          {q.table && (
+            <div className={styles.civilFigure}>
+              <StatsTable
+                table={q.table}
+                lang={lang === 'zh' ? 'zh' : 'en'}
+                mode="flip"
+                roundKey={q.id || q.text}
+                closedMessage={ledgerClosed}
+              />
+            </div>
+          )}
+          <MathPad
+            key={`civil-${q.id || q.text}-${last ? `${last.a}-${last.ok}` : 'start'}`}
+            question={padQuestion}
+            lang={lang}
+            onAnswer={(value) => send({action: 'civil', value})}
+            okLabel="OK"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Math round: the problems one at a time on the pad; done ones show your answer and the correct one. */
 function PracticePanel({view, lang, send, onClose}) {
   const practice = view.practice;
@@ -3879,18 +4233,12 @@ function BidView({view, lang, send, openChar, openEvent}) {
   const [bids, setBids] = useState(() => normalizeCoupleBids(placed || {}, groupBidLots(lots)));
   const {fly, layer} = useCoinFlights();
   const purseRef = useRef(null);
-  const [joining, setJoining] = useState(true);
   const spent = Object.values(bids).reduce((a, b) => a + b, 0);
-  const left = cap - spent;
+  const left = Math.max(0, cap - spent);
   const command = view.events && view.events[0];
   useEffect(() => {
     setBids(normalizeCoupleBids(placed || {}, groups));
   }, [placed, groups]);
-  useEffect(() => {
-    setJoining(true);
-    const t = window.setTimeout(() => setJoining(false), Math.max(500, cap * 45 + 700));
-    return () => window.clearTimeout(t);
-  }, [cap]);
   const add = (primary, keys, e) => {
     if (left < 1) return;
     const tile = e.currentTarget.closest(`.${styles.bidTile}`);
@@ -3909,17 +4257,9 @@ function BidView({view, lang, send, openChar, openEvent}) {
         <div className={styles.bidHead}>
           <div className={styles.bidHeadMain}>
             <p className={shell.bigText}>{tg(lang, 'bidTitle')}</p>
-            <div className={styles.purse} ref={purseRef} aria-live="polite" aria-label={`${left}`}>
-              {Array.from({length: cap}, (_, i) => (
-                <span
-                  key={i}
-                  className={styles.purseCoin}
-                  data-spent={i >= left}
-                  data-join={joining ? 'in' : undefined}
-                  style={{'--join-delay': `${i * 45}ms`}}>
-                  {coin}
-                </span>
-              ))}
+            <div className={styles.purse} ref={purseRef} aria-live="polite" aria-label={tg(lang, 'purse', {n: left, cap})}>
+              <CoinStack n={left} size="sm" persistKey={view.me ? `bid-purse-${view.me}-${view.round}` : null} />
+              <span className={styles.purseCount}>{tg(lang, 'purse', {n: left, cap})}</span>
             </div>
           </div>
           {command && (
@@ -4564,14 +4904,15 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
   }
   const can = tv.usesLeft > 0;
   const ev = (kind) => view.events.find((e) => e.kind === kind && e.can);
-  const canBuildAny = tv.buildLeft > 0 && view.hand.some((h) => h.ok);
+  const handCards = view.handAll || view.hand;
+  const canBuildAny = tv.buildLeft > 0 && handCards.some((h) => h.ok);
   const canUseAbility =
     can &&
     (() => {
       const k = tv.card;
       if (['banditA', 'banditB', 'thief'].includes(k)) return tv.numbers.length > 0;
       if (k === 'fighter') return tv.hiddenPlayers.length > 0 && tv.guesses.length > 0;
-      if (k === 'mage') return view.players.some((p) => p.id !== view.me) || (view.handAll || view.hand).length > 0;
+      if (k === 'mage') return view.players.some((p) => p.id !== view.me) || handCards.length > 0;
       if (k === 'princess') return tv.unpicked.length > 0;
       if (k === 'official') return tv.buys.length > 0;
       if (k === 'general') return tv.destroys.length > 0;
@@ -4580,7 +4921,10 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
       return false;
     })();
   const canUseExtras = Boolean(tv.smithy || tv.lab || (ev('marriage') && tv.dates.length > 0 && !tv.waiting) || (ev('conquest') && tv.targets.length > 0) || ev('extravagance'));
-  const shouldAutoEnd = tv.step === 'main' && !canBuildAny && !canUseAbility && !canUseExtras;
+  // Builder may build twice — never auto-end while a build slot remains (after the
+  // first build the next card may still be affordable, or lab/smithy may refill).
+  const builderStillBuilding = tv.card === 'builder' && tv.buildLeft > 0;
+  const shouldAutoEnd = tv.step === 'main' && !canBuildAny && !canUseAbility && !canUseExtras && !builderStillBuilding;
   useEffect(() => {
     const key = `${view.round}-${tv.card}-${tv.step}-${tv.buildLeft}-${tv.usesLeft}-${view.gold}-${view.hand.length}-${view.city.length}`;
     if (!shouldAutoEnd) {
@@ -4714,7 +5058,7 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
       );
     return null;
   };
-  const buildables = tv.buildLeft > 0 ? view.hand.filter((h) => h.ok) : [];
+  const buildables = tv.buildLeft > 0 ? handCards.filter((h) => h.ok) : [];
   return (
     <>
       {header}
