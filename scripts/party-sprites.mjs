@@ -9,7 +9,7 @@
  * "strip" names one wide image of equal square frames (an Aseprite export) and
  * a CSV that maps frames to names (frame_start,name,frame_end,…): every row
  * with a frame becomes <name>.webp, trimmed and fitted to `size` px (a row with
- * frame_end becomes a side-by-side animation strip). Each crop is written to
+ * frame_end becomes a looping animated WebP of those frames). Each crop is written to
  * static/img/party/<out>, the folder src/components/party/core/Sprite.js reads
  * from — so a game that already asks for that path (with an emoji placeholder
  * until the file exists) shows the real art after one run, with no code change.
@@ -107,12 +107,20 @@ function main() {
 
     mkdirSync(dirname(out), {recursive: true});
     if (sprite.strip) {
-      const {frame, size = 320} = sprite.strip;
+      const {frame, size = 320, delay = 16} = sprite.strip;
       const {start, end} = sprite.row;
       const frames = Array.from({length: Math.max(1, (end || start) - start + 1)}, (_, i) => start + i);
-      // One frame: trim to its art. Several: keep every frame the same size so the strip animates in place.
-      const crops = frames.flatMap((f) => ['(', src, '-crop', `${frame}x${frame}+${(f - 1) * frame}+0`, '+repage', ...(frames.length === 1 ? ['-trim', '+repage'] : []), ')']);
-      execFileSync('magick', [...crops, ...(frames.length > 1 ? ['+append'] : []), '-resize', frames.length > 1 ? `x${size}` : `${size}x${size}`, '-strip', '-quality', '90', out]);
+      const full = frames.map((f) => ['(', src, '-crop', `${frame}x${frame}+${(f - 1) * frame}+0`, '+repage', ')']);
+      let anim;
+      if (frames.length === 1) {
+        anim = [...full[0], '-trim', '+repage', '-resize', `${size}x${size}`];
+      } else {
+        // One trim box for the whole loop, so the building stays put while the smoke moves.
+        const box = execFileSync('magick', [...full.flat(), '-background', 'none', '-flatten', '-trim', '-format', '%wx%h%X%Y', 'info:'], {encoding: 'utf8'}).trim();
+        const framesSame = frames.flatMap((f) => ['(', src, '-crop', `${frame}x${frame}+${(f - 1) * frame}+0`, '+repage', '-crop', box, '+repage', ')']);
+        anim = ['-delay', String(delay), '-dispose', 'None', '-loop', '0', ...framesSame, '-resize', `${size}x${size}`, '-background', 'none', '-gravity', 'center', '-extent', `${size}x${size}`];
+      }
+      execFileSync('magick', [...anim, '-strip', '-quality', '90', out]);
       made += 1;
       console.log(`✓ ${sprite.out}  (frame ${start}${end ? `–${end}` : ''})`);
       continue;

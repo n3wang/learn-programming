@@ -26,7 +26,9 @@ const EN = {
   showModel: 'Show model answer',
   markReviewed: 'Mark as reviewed',
   markedReviewed: 'Marked as reviewed.',
+  peekedReviewed: 'Answer shown — marked as peeked.',
   meetRequirements: 'Meet the writing requirements, then you can open the model answer.',
+  submitHint: 'Ctrl/⌘ + Enter to submit.',
   // numeric
   enterNumber: (d) =>
     `Enter a number (at most ${d} decimal place${d === 1 ? '' : 's'}${d === 0 ? ' — integer' : ''}).`,
@@ -75,7 +77,9 @@ const ES = {
   showModel: 'Ver solución oficial',
   markReviewed: 'Marcar como revisada',
   markedReviewed: 'Marcada como revisada.',
+  peekedReviewed: 'Respuesta mostrada — marcada como vista.',
   meetRequirements: 'Cumple los requisitos de escritura para poder ver la solución.',
+  submitHint: 'Ctrl/⌘ + Enter para enviar.',
   enterNumber: (d) =>
     `Escribe un número (máximo ${d} decimal${d === 1 ? '' : 'es'}${d === 0 ? ' — entero' : ''}).`,
   numericAria: 'Respuesta numérica',
