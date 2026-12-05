@@ -12,6 +12,7 @@ import {L, st} from './strings';
 import RulesSheet from './RulesSheet';
 import {playSfx, playSfxBurst, usePartySfx} from './sfx';
 import useBlockSwipeBack from './useBlockSwipeBack';
+import {usePreloadImages} from './preload';
 import styles from './party.module.css';
 
 function classRoster(id) {
@@ -206,18 +207,20 @@ export default function PlayerShell({mod}) {
    * "Sending…" veil: the phone keeps going while the host catches up.
    */
   function sendInput(msg) {
-    playSfx('place');
-    // Practice / quiz answers are rapid and async — don't throw the Sending veil.
-    const quiet = msg && (msg.action === 'practice' || msg.action === 'quiz');
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.action !== '__here') playSfx('place');
+    const item = {cid: newCid(), msg: {...msg}, at: Date.now(), sentAt: 0};
+    item.msg.cid = item.cid;
+    setOutbox([...outboxRef.current, item]);
+    flushOutbox(true);
+    // Practice / quiz answers are rapid and async, and local-first moves show at once: no Sending veil.
+    const quiet = msg.action === '__here' || msg.action === 'practice' || msg.action === 'quiz' || Boolean(mod.localFirst && mod.localFirst(msg));
     if (!quiet) {
-      pendingRef.current = msg;
       setSending(true);
       window.clearTimeout(sendingTimerRef.current);
       // A move the host ignores gets no reply; let the phone go again soon anyway.
       sendingTimerRef.current = window.setTimeout(() => setSending(false), 2500);
     }
-    if (wrapRef.current) rawSend({type: 'bet', input: msg});
-    else rawSend({type: 'input', ...msg});
     setTick((n) => n + 1);
   }
 

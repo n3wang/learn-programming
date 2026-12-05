@@ -6,7 +6,7 @@
  */
 
 import {DISTRICT, EVENTS, charOf} from './data';
-import {acting, allowsDupDistricts, bidCap, canBuild, canDatePair, canFormMarriage, canPick, canSoftCommand, canSoftReserve, canUseEvent, collapseCoupleBids, conquestTargets, diceHasPlayer, extravaganceTotal, generalTargets, hasBid, hiddenPlayers, marriageBundle, meetsTier, commandFor, nameableNumbers, officialTargets, partnersOf, picksLeft, pyrrhicRefuseCost, softReady, statOf, waitingOn} from './rules';
+import {acting, allowsDupDistricts, bidCap, canBid, canBuild, canDatePair, canFormMarriage, canPick, canSoftCommand, canSoftReserve, canUseEvent, collapseCoupleBids, conquestTargets, diceHasPlayer, extravaganceTotal, generalTargets, hasBid, hiddenPlayers, isOut, marriageBundle, meetsTier, commandFor, nameableNumbers, officialTargets, partnersOf, picksLeft, pyrrhicRefuseCost, quizLeft, softReady, statOf, waitingOn} from './rules';
 
 const pick = (list, rng) => list[Math.floor(rng() * list.length)];
 const costOf = (s, uid) => DISTRICT[s.cards[uid]].cost;
@@ -240,8 +240,9 @@ export function autopilotMove(s, id, rng) {
   if (s.dice && diceHasPlayer(s.dice, id)) return {action: 'launchDice'};
   if (s.prompt && s.prompt.to === id) {
     if (s.prompt.kind === 'shield' || s.prompt.kind === 'champion') return answerPrompt(s, id, rng);
-    if (s.prompt.kind === 'raise') return {action: 'answer', bet: 0};
-    return {action: 'answer', yes: false};
+    // Everything else: the same safe answer the clock would give (no bet, no fee, no hire, no date).
+    const safe = {raise: {bet: 0}, ally: {fee: 0}, defAllyPick: {ally: null}}[s.prompt.kind] || {yes: false};
+    return {action: 'answer', ...safe};
   }
   if (s.phase === 'draft') {
     const options = s.draft.available.filter((k) => canPick(s, id, k));
@@ -251,10 +252,9 @@ export function autopilotMove(s, id, rng) {
     const qs = s.auction.quiz[id] || [];
     const i = qs.findIndex((q) => !q.state);
     if (i >= 0) return {action: 'quiz', index: i, value: ''};
-    // A math purse (e.g. the round-1 gift) goes on one character; the player's own gold is never bid.
-    const cap = s.st.math === 'off' ? 0 : bidCap(s, id);
-    const lot = s.auction.lots.length ? pick(s.auction.lots, rng) : null;
-    return {action: 'bid', bids: cap > 0 && lot ? {[lot]: cap} : {}};
+    // Bids are paid from the treasure, so an absent player's gold is never bid:
+    // pass (same 1-coin fee as no bid at all, and the auction can close early).
+    return {action: 'bid', bids: {}};
   }
   if (s.phase !== 'call' || !s.turn) return null;
   const key = s.turn.cards.find((k) => acting(s, id, k));

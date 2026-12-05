@@ -96,6 +96,17 @@ export const letterOf = (s, id) => (s.seats.includes(id) ? districtLetter(s.seat
  * Freeze the current phase clock across a duel / date / conquest animation.
  * Remaining ms are restored after the result has been on screen.
  */
+/**
+ * A timed phase must never be left without a clock: nothing would end it if
+ * a player is away (and the host's skip key needs a running clock).
+ */
+const TIMED_PHASES = ['draft', 'auction', 'pyrrhic', 'call', 'conquest'];
+const RESUME_FALLBACK_S = 15;
+function resumeClock(s, ctx, held) {
+  if (held > 0) s.deadline = ctx.now + held;
+  else s.deadline = !s.over && TIMED_PHASES.includes(s.phase) ? ctx.now + duration(ctx, RESUME_FALLBACK_S) : 0;
+}
+
 function holdDeadline(s, ctx) {
   if (s.heldMs != null) return;
   s.heldMs = s.deadline && s.deadline > ctx.now ? s.deadline - ctx.now : 0;
@@ -117,8 +128,7 @@ function finishResultShow(s, ctx) {
   s.rolls = [];
   if (after === 'startCalling') return startCalling(s, ctx);
   if (after === 'nextConquest') return nextConquest(s, ctx);
-  if (held > 0) s.deadline = ctx.now + held;
-  else s.deadline = 0;
+  resumeClock(s, ctx, held);
   return undefined;
 }
 
@@ -262,8 +272,7 @@ function resumeAfterGambleDice(s, ctx) {
   const held = s.heldMs || 0;
   s.heldMs = null;
   s.dice = null;
-  if (held > 0) s.deadline = ctx.now + held;
-  else s.deadline = 0;
+  resumeClock(s, ctx, held);
 }
 
 function applyDiceOutcome(s, ctx) {

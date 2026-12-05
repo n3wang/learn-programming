@@ -297,5 +297,17 @@ export const SULTAN_TG_ES = {
   "log_gamble": "apostó: +{n}",
   "right": "acierto",
   "wrong": "fallo",
-  "legacy": "Esta partida se guardó con la edición antigua. Termínala y empieza una nueva."
+  "legacy": "Esta partida se guardó con la edición antigua. Termínala y empieza una nueva.",
+  "log_planned": "jugó un turno preparado como {x}",
+  "planTitle": "📋 Prepara tu turno",
+  "planLead": "¿Wi-Fi débil? Prepara tu turno ahora. Se juega en cuanto te llamen, aunque tu teléfono esté sin conexión.",
+  "planIncome": "Ingreso",
+  "planAsk": "Elegiré yo",
+  "planBuilds": "Construir, en este orden (se salta si entonces no te alcanza)",
+  "planNoHand": "Aún no tienes cartas de distrito en la mano.",
+  "planEnd": "Terminar mi turno después de construir",
+  "planSave": "Preparar",
+  "planUpdate": "Actualizar",
+  "planClear": "Borrar",
+  "planSaved": "✓ Preparado: se juega en cuanto te llamen."
 };

@@ -5,8 +5,8 @@ import SeatRing from '../../core/SeatRing';
 import Sprite from '../../core/Sprite';
 import {Avatar} from '@site/src/components/BetsAndWagers/ui';
 import MathPad, {MathRich, PoolPicker} from '../../core/MathPad';
-import {lineText} from '../../core/mathQuestions';
-import {CHARS, DISTRICT, EVENTS, EVENT_ART, FRAMES, MADNESS_ABILITY, TYPES, basePool, charOf, isoDistrict} from './data';
+import {checkAnswer, lineText} from '../../core/mathQuestions';
+import {BUILT_TILE, CHARS, DISTRICT, EMPTY_TILE, EVENTS, EVENT_ART, FRAMES, MADNESS_ABILITY, ROAD_TILE, TYPES, basePool, charOf, isoDistrict, isoTile} from './data';
 import {ArenaFloor, CityPlot, IsoGrid} from './IsoCity';
 import HowToFilm from './HowToFilm';
 import {SULTAN_TG_ES} from './tgEs';
@@ -1272,11 +1272,15 @@ export function localView(view, pending) {
         if (!q || q.state) break;
         const ok = checkAnswer({pool: q.pool, a: q.a}, m.value);
         v.quiz = v.quiz.map((x, n) => (n === i ? {...x, given: m.value == null ? '' : String(m.value), state: ok ? 'ok' : 'wrong'} : x));
-        if (ok) v.earned = (v.earned || 0) + 1;
+        // A right answer is a coin straight into the treasure (bids are paid from it).
+        if (ok) {
+          v.earned = (v.earned || 0) + 1;
+          v.gold = (v.gold || 0) + 1;
+        }
         // Last problem done: the bid screen opens on the phone right away.
         if (v.kind === 'quiz' && v.quiz.every((x) => x.state) && v.lots && !v.out) {
           v.kind = 'bid';
-          v.bid = {cap: v.earned || 0, math: true, placed: null, lots: v.lots};
+          v.bid = {cap: Math.max(0, v.gold || 0), math: true, placed: null, lots: v.lots};
         }
         break;
       }
@@ -1875,7 +1879,7 @@ const sultan = {
     if (s.auction && s.phase === 'auction') {
       v.earned = s.auction.earned[id] || 0;
       // The lots are public once bidding opens; sent early so the phone can open bidding offline.
-      v.lots = [...s.auction.lots].sort(byCharNum).map((k) => ({key: k, married: s.married[k] || null}));
+      v.lots = [...s.auction.lots].sort(byCharNum).map((k) => ({key: k, married: partnersOf(s, k), bundle: marriageBundle(s, k).filter((x) => s.auction.lots.includes(x))}));
       if (s.auction.quiz[id]) {
         v.quiz = s.auction.quiz[id].map((q) => ({
           pool: q.pool,
@@ -3803,6 +3807,7 @@ function SultanPhone({view, lang, send}) {
         <p className={shell.muted}>{tg(lang, 'turnDone')}</p>
       ) : null}
       {softOpen && <SoftPanel view={view} lang={lang} send={send} openChar={openChar} />}
+      {view.canPlan && view.mine.length > 0 && !view.turnDone && !view.waitFor && <PlanPanel view={view} lang={lang} send={send} />}
       <IdleStudyBar
         view={view}
         lang={lang}
@@ -4058,6 +4063,70 @@ function MathMissFloat({miss, lang}) {
       <span className={styles.mathMissAns}>
         {tg(lang, 'quizAnswer')}: <b>{miss.a ? <MathRich text={miss.a} /> : '—'}</b>
       </span>
+    </div>
+  );
+}
+
+/**
+ * Queue a turn ahead (weak Wi-Fi): income, districts to build in order, and
+ * whether to end the turn. The host keeps it and plays it the moment this
+ * player's character is called (rules.js runPlan).
+ */
+function PlanPanel({view, lang, send}) {
+  const saved = view.plan;
+  const [income, setIncome] = useState(saved ? saved.income : 'gold');
+  const [builds, setBuilds] = useState(saved ? saved.builds : []);
+  const [end, setEnd] = useState(saved ? saved.end : true);
+  const hand = view.hand || [];
+  const toggleBuild = (uid) =>
+    setBuilds((list) => (list.includes(uid) ? list.filter((u) => u !== uid) : list.length < PLAN_MAX_BUILDS ? [...list, uid] : list));
+  const draft = {income, builds: builds.filter((u) => hand.some((c) => c.uid === u)), end};
+  const same = saved && saved.income === draft.income && saved.end === draft.end && JSON.stringify(saved.builds) === JSON.stringify(draft.builds);
+  const radio = (value, label) => (
+    <button type="button" role="radio" aria-checked={income === value} className="button button--sm button--secondary" onClick={() => setIncome(value)}>
+      {label}
+    </button>
+  );
+  return (
+    <div className={`${shell.card} ${styles.planPanel}`}>
+      <p className={shell.kicker}>{tg(lang, 'planTitle')}</p>
+      <p className={shell.muted}>{tg(lang, 'planLead')}</p>
+      <div className={shell.buttonRow}>
+        <span>{tg(lang, 'planIncome')}</span>
+        {radio('gold', tg(lang, 'takeGold'))}
+        {radio('cards', tg(lang, 'takeCards'))}
+        {radio(null, tg(lang, 'planAsk'))}
+      </div>
+      <p className={shell.muted}>{tg(lang, 'planBuilds')}</p>
+      {hand.length ? (
+        <div className={styles.heldRow}>
+          {hand.map((c) => {
+            const order = draft.builds.indexOf(c.uid);
+            return (
+              <button key={c.uid} type="button" className={`${styles.cardButton} ${order >= 0 ? styles.buildable : ''}`} aria-pressed={order >= 0} onClick={() => toggleBuild(c.uid)}>
+                <DistrictCard k={c.key} lang={lang} size={56} />
+                {order >= 0 && <span className={styles.planOrder}>{order + 1}</span>}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className={shell.muted}>{tg(lang, 'planNoHand')}</p>
+      )}
+      <label className={styles.planEnd}>
+        <input type="checkbox" checked={end} onChange={(e) => setEnd(e.target.checked)} /> {tg(lang, 'planEnd')}
+      </label>
+      <div className={shell.buttonRow}>
+        <button type="button" className="button button--primary" disabled={Boolean(same)} onClick={() => send({action: 'plan', plan: draft})}>
+          {saved ? tg(lang, 'planUpdate') : tg(lang, 'planSave')}
+        </button>
+        {saved && (
+          <button type="button" className="button button--secondary" onClick={() => send({action: 'plan', plan: null})}>
+            {tg(lang, 'planClear')}
+          </button>
+        )}
+      </div>
+      {saved && <p className={styles.planSaved}>{tg(lang, 'planSaved')}</p>}
     </div>
   );
 }

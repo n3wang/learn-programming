@@ -72,6 +72,13 @@ const STRINGS = {
     saveName: 'Save name',
   },
   es: {
+    syncing: ' {n} guardado(s) en este teléfono, sincronizando…',
+    autopilotSoon: ' El piloto automático tomará el control pronto. ¿Sigues ahí?',
+    autopilotOn: 'El piloto automático juega por ti. Toca cualquier cosa para recuperar el control.',
+    autopilotHere: 'Estoy aquí',
+    autopilotSetting: 'Piloto automático (jugadores inactivos, últimos 10 s)',
+    autopilotOnShort: 'Piloto: sí',
+    autopilotOffShort: 'Piloto: no',
     menuTitle: 'Juegos de fiesta',
     menuLead: 'Elige un juego para la pantalla grande. Todos se unen con el móvil usando el código de sala.',
     host: 'Presentar este juego',
