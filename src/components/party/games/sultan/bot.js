@@ -6,7 +6,7 @@
  */
 
 import {DISTRICT, EVENTS, charOf} from './data';
-import {acting, bidCap, canBuild, canDatePair, canPick, canSoftCommand, canSoftReserve, canUseEvent, diceHasPlayer, generalTargets, hasBid, hiddenPlayers, meetsTier, commandFor, nameableNumbers, officialTargets, picksLeft, softReady, statOf, waitingOn} from './rules';
+import {acting, bidCap, canBid, canBuild, canDatePair, canPick, canSoftCommand, canSoftReserve, canUseEvent, diceHasPlayer, generalTargets, hasBid, hiddenPlayers, isOut, meetsTier, commandFor, nameableNumbers, officialTargets, picksLeft, quizLeft, softReady, statOf, waitingOn} from './rules';
 
 const pick = (list, rng) => list[Math.floor(rng() * list.length)];
 const costOf = (s, uid) => DISTRICT[s.cards[uid]].cost;
@@ -173,6 +173,68 @@ export function botMove(s, id, rng) {
     const gifts = {};
     for (let i = 0; i < total; i++) gifts[others[i % others.length]] = (gifts[others[i % others.length]] || 0) + 1;
     return act({action: 'extravagance', gifts});
+  }
+  const buildable = s.hand[id].filter((u) => canBuild(s, id, key, u)).sort((a, b) => costOf(s, b) - costOf(s, a));
+  if (buildable.length) return act({action: 'build', uid: buildable[0]});
+  return act({action: 'end'});
+}
+
+/**
+ * The clock an idle human is playing against right now, or 0 when this seat
+ * has nothing it must do (then the autopilot leaves it alone).
+ */
+export function autopilotDeadline(s, id) {
+  if (!s || s.over || !s.st || isOut(s, id)) return 0;
+  if (s.dice && diceHasPlayer(s.dice, id)) {
+    const waiting = !s.dice.revealed && Object.values(s.dice.sides).some((side) => side.who === id && !side.launched);
+    return waiting ? s.dice.deadline || 0 : 0;
+  }
+  if (s.prompt) return s.prompt.to === id ? s.prompt.deadline || 0 : 0;
+  if (s.phase === 'draft') return picksLeft(s, id) > 0 ? s.deadline : 0;
+  if (s.phase === 'auction' && s.auction && s.auction.quiz[id]) return quizLeft(s, id) > 0 || (canBid(s, id) && !hasBid(s, id)) ? s.deadline : 0;
+  if (s.phase === 'call' && s.turn && !s.turn.pause) return s.turn.cards.some((k) => acting(s, id, k)) ? s.deadline : 0;
+  return 0;
+}
+
+/**
+ * Autopilot for an idle human (weak Wi-Fi, phone asleep): only the moves the
+ * seat must make, played safe. It never does the player's math (blank
+ * answers earn nothing), never starts a duel, date, conquest or ability, and
+ * declines invitations, so nobody is committed to anything while away.
+ */
+export function autopilotMove(s, id, rng) {
+  if (!autopilotDeadline(s, id)) return null;
+  if (s.dice && diceHasPlayer(s.dice, id)) return {action: 'launchDice'};
+  if (s.prompt && s.prompt.to === id) {
+    if (s.prompt.kind === 'shield' || s.prompt.kind === 'champion') return answerPrompt(s, id, rng);
+    if (s.prompt.kind === 'raise') return {action: 'answer', bet: 0};
+    return {action: 'answer', yes: false};
+  }
+  if (s.phase === 'draft') {
+    const options = s.draft.available.filter((k) => canPick(s, id, k));
+    return options.length ? {action: 'draft', card: pick(options, rng)} : null;
+  }
+  if (s.phase === 'auction') {
+    const qs = s.auction.quiz[id] || [];
+    const i = qs.findIndex((q) => !q.state);
+    if (i >= 0) return {action: 'quiz', index: i, value: ''};
+    // A math purse (e.g. the round-1 gift) goes on one character; the player's own gold is never bid.
+    const cap = s.st.math === 'off' ? 0 : bidCap(s, id);
+    const lot = s.auction.lots.length ? pick(s.auction.lots, rng) : null;
+    return {action: 'bid', bids: cap > 0 && lot ? {[lot]: cap} : {}};
+  }
+  if (s.phase !== 'call' || !s.turn) return null;
+  const key = s.turn.cards.find((k) => acting(s, id, k));
+  if (!key) return null;
+  const step = s.turn.step[key];
+  const act = (msg) => ({...msg, card: key});
+  if (step === 'income') {
+    const affordable = s.hand[id].some((u) => costOf(s, u) <= s.gold[id] + 2);
+    return act({action: affordable || s.deck.length < 2 ? 'gold' : 'cards'});
+  }
+  if (step === 'keep') {
+    const best = [...s.turn.drawn[key]].sort((a, b) => costOf(s, b) - costOf(s, a))[0];
+    return act({action: 'keep', uid: best});
   }
   const buildable = s.hand[id].filter((u) => canBuild(s, id, key, u)).sort((a, b) => costOf(s, b) - costOf(s, a));
   if (buildable.length) return act({action: 'build', uid: buildable[0]});

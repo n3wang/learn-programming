@@ -11,6 +11,7 @@ import {CLASS_ROSTERS} from '@site/src/data/classRosters';
 import {L, st} from './strings';
 import RulesSheet from './RulesSheet';
 import {playSfx, playSfxBurst, usePartySfx} from './sfx';
+import {usePreloadImages} from './preload';
 import styles from './party.module.css';
 
 function classRoster(id) {
@@ -41,6 +42,38 @@ const SEAT_KEY = 'party-seat-v1';
 const NAME_KEY = 'bw-name-v1';
 const AVATAR_KEY = 'bw-avatar-v1';
 const NAME_MAX = 16;
+/**
+ * Offline-first moves: every tap goes into an outbox (kept in sessionStorage,
+ * so a reload or a dead socket loses nothing) and is re-sent until the host
+ * acknowledges its `cid`. The host drops repeats, so re-sending is safe.
+ */
+const OUTBOX_KEY = 'party-outbox-v1';
+const OUTBOX_RETRY_MS = 3000;
+const OUTBOX_TTL_MS = 3 * 60 * 1000;
+
+function newCid() {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function readOutbox(seat) {
+  if (!seat) return [];
+  try {
+    const box = JSON.parse(window.sessionStorage.getItem(OUTBOX_KEY) || 'null');
+    if (!box || box.code !== seat.code || box.playerId !== seat.playerId) return [];
+    return (box.items || []).filter((it) => it && it.cid && Date.now() - it.at < OUTBOX_TTL_MS);
+  } catch {
+    return [];
+  }
+}
+
+function writeOutbox(seat, items) {
+  try {
+    if (!seat || !items.length) window.sessionStorage.removeItem(OUTBOX_KEY);
+    else window.sessionStorage.setItem(OUTBOX_KEY, JSON.stringify({code: seat.code, playerId: seat.playerId, items}));
+  } catch {
+    // blocked storage
+  }
+}
 
 /** Same as the relay's kick rule: equal, or one letter added, removed or changed. */
 function nearName(a, b) {
@@ -102,8 +135,9 @@ export default function PlayerShell({mod}) {
 
   const seatRef = useRef(initialSeat);
   const socketRef = useRef(null);
-  const pendingRef = useRef(null);
-  const wrapRef = useRef(false);
+  const outboxRef = useRef(null);
+  if (outboxRef.current === null) outboxRef.current = typeof window === 'undefined' ? [] : readOutbox(initialSeat);
+  const [, setOutboxVer] = useState(0);
   const [seat, setSeat] = useState(initialSeat);
   const [lang, setLang] = useLang();
   const [status, setStatus] = useState('connecting');
@@ -134,9 +168,15 @@ export default function PlayerShell({mod}) {
     writeSeat(next);
   }
 
+  function setOutbox(items) {
+    outboxRef.current = items;
+    writeOutbox(seatRef.current, items);
+    setOutboxVer((n) => n + 1);
+  }
+
   function dropSeat(message) {
     rememberSeat(null);
-    pendingRef.current = null;
+    setOutbox([]);
     setEnv(null);
     setJoining(false);
     setError(message);
@@ -146,24 +186,44 @@ export default function PlayerShell({mod}) {
     return Boolean(socketRef.current && socketRef.current.send(msg));
   }
 
-  /** A game action. Older relays don't know `input`: then it rides inside a `bet`. */
+  /** Send every queued move the host hasn't acknowledged (or only the stale ones). */
+  function flushOutbox(onlyStale = false) {
+    const now = Date.now();
+    const live = outboxRef.current.filter((it) => now - it.at < OUTBOX_TTL_MS);
+    if (live.length !== outboxRef.current.length) setOutbox(live);
+    for (const it of live) {
+      if (onlyStale && now - (it.sentAt || 0) < OUTBOX_RETRY_MS) continue;
+      // Every relay version forwards `bet` frames (the deployed one doesn't know `input`).
+      if (rawSend({type: 'bet', input: it.msg})) it.sentAt = now;
+    }
+  }
+
+  /**
+   * A game action. It is queued first, so a dead connection never loses it.
+   * Moves the game can show at once (`mod.localFirst(msg)`) skip the
+   * "Sending…" veil: the phone keeps going while the host catches up.
+   */
   function sendInput(msg) {
-    playSfx('place');
-    pendingRef.current = msg;
-    setSending(true);
-    window.clearTimeout(sendingTimerRef.current);
-    // A move the host ignores gets no reply; let the phone go again soon anyway.
-    sendingTimerRef.current = window.setTimeout(() => setSending(false), 2500);
-    if (wrapRef.current) rawSend({type: 'bet', input: msg});
-    else rawSend({type: 'input', ...msg});
+    if (msg.action !== '__here') playSfx('place');
+    const item = {cid: newCid(), msg: {...msg}, at: Date.now(), sentAt: 0};
+    item.msg.cid = item.cid;
+    setOutbox([...outboxRef.current, item]);
+    flushOutbox(true);
+    if (msg.action !== '__here' && !(mod.localFirst && mod.localFirst(msg))) {
+      setSending(true);
+      window.clearTimeout(sendingTimerRef.current);
+      // A move the host ignores gets no reply; let the phone go again soon anyway.
+      sendingTimerRef.current = window.setTimeout(() => setSending(false), 2500);
+    }
     setTick((n) => n + 1);
   }
 
   function handleMessage(msg) {
     switch (msg.type) {
-      case 'joined':
+      case 'joined': {
         numberedTriesRef.current = 0;
         playSfx('pop');
+        const prevPlayerId = seatRef.current && seatRef.current.playerId;
         rememberSeat({code: msg.code, playerId: msg.playerId, name: msg.name, avatar: isValidAvatar(msg.avatar) ? msg.avatar : seatRef.current?.avatar, game: gameId});
         writeJson(NAME_KEY, msg.name);
         // Host may uniquify ("Alice" → "Alice 2"); keep the lobby field in sync.
@@ -171,8 +231,14 @@ export default function PlayerShell({mod}) {
         setError(null);
         setJoining(false);
         setNotice(msg.hostConnected ? null : 'hostAway');
-        if (pendingRef.current) sendInput(pendingRef.current);
+        // A fresh seat id means the queued moves belonged to an old seat: drop them.
+        if (prevPlayerId && prevPlayerId !== msg.playerId) setOutbox([]);
+        else if (outboxRef.current.length) {
+          setOutbox(outboxRef.current);
+          flushOutbox(false);
+        }
         break;
+      }
       case 'room_info':
         setRoomInfo(msg);
         if (msg.found && (msg.settings?.game || 'wagers') !== gameId && msg.code === form.code.trim().toUpperCase()) {
@@ -190,7 +256,11 @@ export default function PlayerShell({mod}) {
           rememberSeat({...current, name: msg.you.name});
           if (msg.phase === 'lobby') setLobbyName(msg.you.name);
         }
-        pendingRef.current = null;
+        if (Array.isArray(msg.acks) && outboxRef.current.length) {
+          const acked = new Set(msg.acks);
+          const left = outboxRef.current.filter((it) => !acked.has(it.cid));
+          if (left.length !== outboxRef.current.length) setOutbox(left);
+        }
         setSending(false);
         setEnv(msg);
         setReceivedAt(Date.now());
@@ -212,10 +282,7 @@ export default function PlayerShell({mod}) {
         dropSeat('errKicked');
         break;
       case 'error':
-        if (msg.message === 'unknown-type' && !wrapRef.current && pendingRef.current) {
-          wrapRef.current = true;
-          sendInput(pendingRef.current);
-        } else if (msg.message === 'name-taken' && retryNumbered()) {
+        if (msg.message === 'name-taken' && retryNumbered()) {
           // A live player already has the name: join as "Name 2" instead.
         } else if (SEAT_ERRORS[msg.message]) {
           playSfx('invalid');
@@ -245,6 +312,41 @@ export default function PlayerShell({mod}) {
     socketRef.current = socket;
     return () => socket.close();
   }, []);
+
+  // Weak Wi-Fi: keep re-sending unacknowledged moves until the host has them.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (outboxRef.current.length && seatRef.current && seatRef.current.playerId) flushOutbox(true);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  /** "I'm here": tells the host to hand the seat back from the autopilot (at most every 3 s). */
+  const hereAtRef = useRef(0);
+  function sendHere() {
+    const now = Date.now();
+    if (now - hereAtRef.current < 3000) return;
+    hereAtRef.current = now;
+    sendInput({action: '__here'});
+  }
+  const sendHereRef = useRef(sendHere);
+  sendHereRef.current = sendHere;
+
+  // While the autopilot has (or is about to take) this seat, any touch or key counts as a sign of play.
+  const autopilotMode = env && env.phase !== 'lobby' ? env.autopilot || null : null;
+  useEffect(() => {
+    if (!autopilotMode) return undefined;
+    const onAny = () => sendHereRef.current();
+    window.addEventListener('pointerdown', onAny, true);
+    window.addEventListener('keydown', onAny, true);
+    return () => {
+      window.removeEventListener('pointerdown', onAny, true);
+      window.removeEventListener('keydown', onAny, true);
+    };
+  }, [autopilotMode]);
+
+  // Card art downloads in the background from the join screen on.
+  usePreloadImages(mod.preload);
 
   const formCode = form.code.trim().toUpperCase();
   useEffect(() => {
@@ -388,6 +490,8 @@ export default function PlayerShell({mod}) {
   const msLeft = env ? env.endsIn - (Date.now() - receivedAt) : 0;
   const offline = Boolean(seat) && status !== 'open';
   const {PhoneView, YouBar} = mod;
+  /** Moves still in the outbox: games draw them on top of the last host view. */
+  const pendingMoves = outboxRef.current.map((it) => it.msg).filter((m) => m.action !== '__here');
   // Use != null so clearing the field to '' does not snap back to you.name.
   const lobbyDraft = lobbyName != null ? lobbyName : env?.you?.name || '';
   const canSaveLobbyName = Boolean(lobbyDraft.trim()) && lobbyDraft.trim() !== (env?.you?.name || '');
@@ -614,7 +718,18 @@ export default function PlayerShell({mod}) {
               </div>
             )}
             {env.phase !== 'lobby' && env.audience && <p className={styles.waiting}>{L(mod.audienceText || {en: 'This game is full. Watch the big screen!', zh: '这局已满员，看大屏幕吧！'}, lang)}</p>}
-            {env.phase !== 'lobby' && env.data && <PhoneView view={env.data} envelope={env} lang={lang} send={sendInput} />}
+            {env.phase !== 'lobby' && env.data && env.autopilot && (
+              <div className={styles.autopilotBar} data-mode={env.autopilot}>
+                <span>{st(lang, env.autopilot === 'on' ? 'autopilotOn' : 'autopilotSoon')}</span>
+                <button type="button" className="button button--sm button--primary" onClick={sendHere}>
+                  {st(lang, 'autopilotHere')}
+                </button>
+              </div>
+            )}
+            {env.phase !== 'lobby' && env.data && pendingMoves.length > 0 && (
+              <p className={styles.syncBadge}>{st(lang, 'syncing', {n: pendingMoves.length})}</p>
+            )}
+            {env.phase !== 'lobby' && env.data && <PhoneView view={env.data} envelope={env} lang={lang} send={sendInput} pending={pendingMoves} />}
           </div>
 
           <div className={styles.phoneDock}>

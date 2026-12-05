@@ -22,6 +22,7 @@ import {
 import {CLASS_ROSTERS} from '@site/src/data/classRosters';
 import {useVoice} from './voice';
 import {playSfx, usePartySfx} from './sfx';
+import {usePreloadImages} from './preload';
 import RulesSheet from './RulesSheet';
 import SettingHelp from './SettingHelp';
 import {L, st} from './strings';
@@ -40,6 +41,21 @@ import styles from './party.module.css';
 const HOST_PREFS_KEY = 'party-host-prefs-v1';
 const REACTION_SHOW_MS = 3600;
 const BOT_STEP_MS = 1600;
+/**
+ * Autopilot: an idle seat is taken over by its bot in the last 10 s of its
+ * clock (warned 5 s before) and stays bot-played — every later move, a short
+ * beat after each new clock starts — until that phone shows any sign of play.
+ */
+const AUTOPILOT_MS = 10000;
+const AUTOPILOT_GRACE_MS = 2000;
+const AUTOPILOT_WARN_MS = 15000;
+/** "Idle" = nothing from this phone since its clock started, nor in the last 20 s. */
+const AUTOPILOT_QUIET_MS = 20000;
+/** Input ids remembered per seat, so a phone's re-sent move runs once. */
+const ACK_KEEP = 40;
+
+/** Autopilot runs for games that opt in (`mod.autopilot`) unless the host turned it off. */
+const autopilotEnabled = (mod, g) => Boolean(mod.autopilot) && (!g.settings || g.settings.autopilot !== false);
 
 function hostKey(gameId) {
   return `party-host-${gameId}-v1`;
@@ -72,6 +88,16 @@ export default function HostShell({mod}) {
   const [inspect, setInspect] = useState(null);
   const [showRules, setShowRules] = useState(false);
   const [reactions, setReactions] = useState([]);
+  /** Last envelope sent to each phone (minus the ticking clock): unchanged views are not re-sent. */
+  const lastSentRef = useRef({});
+  /** When each human last sent a move (host clock). */
+  const activeRef = useRef({});
+  /** Per seat: the deadline it is playing against and when that clock was first seen. */
+  const windowRef = useRef({});
+  /** Per seat: null, 'soon' or 'on'. */
+  const autoRef = useRef({});
+  /** Per seat: when the autopilot took it over (it keeps it until the player acts after this). */
+  const takenRef = useRef({});
   const langRef = useRef(lang);
   langRef.current = lang;
 
@@ -117,7 +143,20 @@ export default function HostShell({mod}) {
       // So phones can show the rules for the mode being played.
       settings: g.settings || null,
       data: g.phase !== 'lobby' && seated ? mod.view(state, g, playerId, ctx(now, g)) : null,
+      // Offline-first phones drop queued moves once their id shows up here.
+      acks: (g.acks && g.acks[playerId]) || [],
+      autopilot: (g.phase === 'play' && seated && autoRef.current[playerId]) || null,
     };
+  }
+
+  /** One phone's view; skipped when nothing but the clock changed (weak Wi-Fi gets fewer, smaller frames). */
+  function sendTo(g, id, now, force = false) {
+    const socket = socketRef.current;
+    if (!socket || replacedRef.current) return;
+    const env = envelope(g, id, now);
+    const key = JSON.stringify({...env, endsIn: g.state && g.state.deadline ? g.state.deadline : 0});
+    if (!force && lastSentRef.current[id] === key) return;
+    if (socket.send(env)) lastSentRef.current[id] = key;
   }
 
   function broadcast() {
@@ -127,7 +166,7 @@ export default function HostShell({mod}) {
     const now = Date.now();
     for (const id of Object.keys(g.players)) {
       if (isBotId(id) || !g.players[id].connected) continue;
-      socket.send(envelope(g, id, now));
+      sendTo(g, id, now);
     }
   }
 
@@ -187,11 +226,50 @@ export default function HostShell({mod}) {
     return true;
   }
 
-  function applyInput(playerId, msg) {
-    return commit((g, now) => {
+  /** Remember that this seat's move `cid` was handled (applied or refused). */
+  function ackInput(g, playerId, cid) {
+    g.acks = g.acks || {};
+    g.acks[playerId] = [...(g.acks[playerId] || []), cid].slice(-ACK_KEEP);
+  }
+
+  /**
+   * A move from a phone (or a bot). Phones tag moves with `cid` and re-send
+   * them until acknowledged, so a repeat is only re-acknowledged, never re-run.
+   * `auto` marks autopilot moves, which do not count as the player being active.
+   */
+  function applyInput(playerId, raw, {auto = false} = {}) {
+    if (!raw || typeof raw !== 'object') return false;
+    const {cid: rawCid, type: _type, playerId: _pid, ...msg} = raw;
+    const cid = typeof rawCid === 'string' && rawCid ? rawCid.slice(0, 32) : null;
+    const before = gameRef.current;
+    if (cid && before.acks && (before.acks[playerId] || []).includes(cid)) {
+      // Already handled: the ack is in the view this phone was sent (or gets on rejoin).
+      if (before.players[playerId]) sendTo(before, playerId, Date.now());
+      return false;
+    }
+    if (!auto && !isBotId(playerId)) {
+      // Any sign of play from the phone hands the seat back.
+      activeRef.current[playerId] = Date.now();
+      delete takenRef.current[playerId];
+      if (autoRef.current[playerId]) {
+        autoRef.current[playerId] = null;
+        delete lastSentRef.current[playerId];
+      }
+    }
+    // "I'm here" (autopilot warning) only marks the player active.
+    if (msg.action === '__here') {
+      if (cid) commit((g) => ackInput(g, playerId, cid));
+      return true;
+    }
+    const ok = commit((g, now) => {
       if (g.phase === 'lobby' || !g.state || !inGame(g, playerId) || g.state.over) return false;
-      return mod.input(g.state, g, playerId, msg, ctx(now, g)) ? undefined : false;
+      if (!mod.input(g.state, g, playerId, msg, ctx(now, g))) return false;
+      if (cid) ackInput(g, playerId, cid);
+      return undefined;
     });
+    // Refused (stale, or the host moved on): still acknowledge so the phone stops re-sending.
+    if (!ok && cid && gameRef.current.players[playerId]) commit((g) => ackInput(g, playerId, cid));
+    return ok;
   }
 
   function hostAct(msg) {
@@ -215,6 +293,9 @@ export default function HostShell({mod}) {
 
   function startGame() {
     playSfx('shuffle');
+    takenRef.current = {};
+    autoRef.current = {};
+    windowRef.current = {};
     commit((g, now) => {
       numberSeats(g);
       const seats = seatedIds(g).slice(0, mod.players.max);
@@ -241,6 +322,7 @@ export default function HostShell({mod}) {
       case 'room':
         roomRef.current = {code: msg.code, hostToken: msg.hostToken};
         replacedRef.current = false;
+        lastSentRef.current = {};
         commit((g) => {
           for (const p of msg.players || []) {
             if (g.players[p.playerId]) g.players[p.playerId].connected = p.connected;
@@ -249,6 +331,8 @@ export default function HostShell({mod}) {
         sendSettings();
         break;
       case 'player_joined':
+        // A (re)joined phone has nothing: send it the full view.
+        delete lastSentRef.current[id];
         commit((g, now) => {
           const existing = g.players[id];
           if (existing) {
@@ -362,11 +446,62 @@ export default function HostShell({mod}) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  /**
+   * Autopilot: in the last 10 s of a seat's clock, a human who has sent
+   * nothing (since that clock started, and for 20 s) is played by the bot —
+   * e.g. a phone whose Wi-Fi died. Phones see 'soon' 5 s earlier and can tap
+   * "I'm here"; any move of their own takes the seat back.
+   */
+  function runAutopilot() {
+    const g = gameRef.current;
+    if (replacedRef.current || g.phase !== 'play' || !g.state || g.state.over) return;
+    const on = autopilotEnabled(mod, g);
+    const now = Date.now();
+    let changed = false;
+    for (const id of g.state.seats) {
+      if (isBotId(id)) continue;
+      const deadline = on ? (mod.autopilotDeadline ? mod.autopilotDeadline(g.state, id) : g.state.deadline) || 0 : 0;
+      const win = windowRef.current[id];
+      if (!win || win.deadline !== deadline) windowRef.current[id] = {deadline, start: now};
+      const start = windowRef.current[id].start;
+      const left = deadline - now;
+      const lastActive = activeRef.current[id] || 0;
+      // Already taken over and nothing from the phone since: keep playing this seat.
+      const taken = on && Boolean(takenRef.current[id]) && lastActive < takenRef.current[id];
+      if (!taken) delete takenRef.current[id];
+      let mode = null;
+      let act = false;
+      if (taken) {
+        mode = 'on';
+        act = deadline > now && now - start >= AUTOPILOT_GRACE_MS;
+      } else if (on && deadline && left > 0 && lastActive < Math.max(start, now - AUTOPILOT_QUIET_MS)) {
+        if (left <= AUTOPILOT_MS) {
+          mode = 'on';
+          act = true;
+          takenRef.current[id] = now;
+        } else if (left <= AUTOPILOT_WARN_MS) mode = 'soon';
+      }
+      if ((autoRef.current[id] || null) !== mode) {
+        autoRef.current[id] = mode;
+        changed = true;
+      }
+      if (!act) continue;
+      const current = gameRef.current;
+      if (!current.state || current.state.over) return;
+      const move = mod.bot(current.state, current, id, {...ctx(now, current), autopilot: true});
+      if (move) applyInput(id, move, {auto: true});
+    }
+    if (changed) broadcast();
+  }
+  const runAutopilotRef = useRef(runAutopilot);
+  runAutopilotRef.current = runAutopilot;
+
   // Bots: every step, each bot may make the move its seat is waiting on.
   useEffect(() => {
     const timer = setInterval(() => {
       const g = gameRef.current;
       if (replacedRef.current || g.phase !== 'play' || !g.state || g.state.over) return;
+      runAutopilotRef.current();
       const bots = g.state.seats.filter((id) => isBotId(id));
       for (const id of bots) {
         if (rngRef.current() > (test ? 0.55 : 0.18)) continue;
@@ -395,6 +530,8 @@ export default function HostShell({mod}) {
   useEffect(() => {
     sendSettings();
   }, [code]);
+
+  usePreloadImages(mod.preload);
 
   const g = gameRef.current;
   const subtitle = useVoice({gameId, lines: mod.voiceLines, state: g.state, lang, enabled: voiceOn, cueSfx: mod.cueSfx});
@@ -475,6 +612,21 @@ export default function HostShell({mod}) {
           <button type="button" className="button button--sm button--secondary" onClick={() => setVoiceOn(!voiceOn)}>
             {st(lang, voiceOn ? 'voiceOn' : 'voiceOff')}
           </button>
+          {mod.autopilot && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autopilotEnabled(mod, gameRef.current)}
+              className="button button--sm button--secondary"
+              title={st(lang, 'autopilotSetting')}
+              onClick={() =>
+                commit((draft) => {
+                  draft.settings = {...draft.settings, autopilot: !autopilotEnabled(mod, draft)};
+                })
+              }>
+              🤖 {st(lang, autopilotEnabled(mod, gameRef.current) ? 'autopilotOnShort' : 'autopilotOffShort')}
+            </button>
+          )}
           {mod.howTo && (
             <button type="button" className="button button--sm button--secondary" aria-pressed={showRules} onClick={() => setShowRules(!showRules)}>
               {st(lang, 'howToPlay')}

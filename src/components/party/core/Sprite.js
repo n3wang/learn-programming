@@ -12,17 +12,32 @@ import styles from './party.module.css';
  * role art on the same Sprite instance; a stuck error from the missing back
  * would otherwise keep showing the emoji forever.
  */
+/** Art that failed once this page load: retried a single time (a weak network, not a missing file). */
+const retried = new Set();
+const RETRY_MS = 3000;
+
 export default function Sprite({path, emoji = '', label = '', tint = '#ffe566', shape = 'card', className = '', size}) {
   const src = useBaseUrl(path ? `/img/party/${path}` : '/');
   const [missing, setMissing] = useState(!path);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     setMissing(!path);
   }, [path, src]);
+  // A dropped download on flaky Wi-Fi shows the placeholder, then tries once more.
+  useEffect(() => {
+    if (!missing || !path || retried.has(src)) return undefined;
+    const timer = window.setTimeout(() => {
+      retried.add(src);
+      setAttempt((n) => n + 1);
+      setMissing(false);
+    }, RETRY_MS);
+    return () => window.clearTimeout(timer);
+  }, [missing, src]);
   const style = {'--tint': tint, ...(size ? {'--sprite': size} : {})};
   if (!missing) {
     return (
       <span className={`${styles.sprite} ${className}`} data-shape={shape} style={style}>
-        <img key={src} src={src} alt={label} onError={() => setMissing(true)} decoding="async" />
+        <img key={`${src}#${attempt}`} src={src} alt={label} onError={() => setMissing(true)} decoding="async" />
       </span>
     );
   }

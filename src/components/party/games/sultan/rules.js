@@ -382,6 +382,7 @@ function startRound(s, ctx) {
     }
   }
   s.reserved = {};
+  s.plans = {};
   dealCommands(s, ctx);
   cue(s, 'round_start');
   if (s.st.select === 'auction') return startQuiz(s, ctx, pool);
@@ -1187,7 +1188,66 @@ function callNext(s, ctx) {
   }
   // One shared window for every seat holding this number.
   s.deadline = ctx.now + duration(ctx, s.st.turnS);
+  // Orders queued ahead on a phone run the moment the card is called.
+  const t = s.turn;
+  for (const key of cards) {
+    if (s.turn !== t || s.over) break;
+    if (!t.done[key]) runPlan(s, ctx, key);
+  }
   return undefined;
+}
+
+// ------------------------------------------------------------------ queued turn orders
+//
+// Weak Wi-Fi: while waiting to be called, a phone may send its turn ahead —
+// income (2 coins or draw 2), districts to build in order, and whether to end
+// the turn. The host keeps it and plays it the instant that player's first
+// character is called this round; a build that is no longer possible
+// (not enough gold, card gone) is skipped. Abilities stay manual.
+
+export const PLAN_MAX_BUILDS = 4;
+
+/** Save (or clear, with null) this player's queued orders for their next turn this round. */
+export function setPlan(s, id, raw) {
+  if (!s.st || s.over || !s.seats.includes(id) || isOut(s, id)) return false;
+  s.plans = s.plans || {};
+  if (raw == null || raw === false) {
+    delete s.plans[id];
+    return true;
+  }
+  if (typeof raw !== 'object') return false;
+  const income = raw.income === 'gold' || raw.income === 'cards' ? raw.income : null;
+  const builds = [...new Set(Array.isArray(raw.builds) ? raw.builds : [])].filter((u) => s.hand[id].includes(u)).slice(0, PLAN_MAX_BUILDS);
+  s.plans[id] = {income, builds, end: Boolean(raw.end), round: s.round};
+  return true;
+}
+
+/** This round's queued orders for a player, or null. */
+export const planOf = (s, id) => (s.plans && s.plans[id] && s.plans[id].round === s.round ? s.plans[id] : null);
+
+function runPlan(s, ctx, key) {
+  const id = ownerOf(s, key);
+  const plan = planOf(s, id);
+  if (!plan || !acting(s, id, key)) return;
+  delete s.plans[id];
+  const t = s.turn;
+  if (plan.income && t.step[key] === 'income') {
+    turnAction(s, ctx, id, {action: plan.income, card: key});
+    // Drew two: keep the dearer one (the plan may want to build it).
+    if (s.turn === t && t.step[key] === 'keep') {
+      const drawn = t.drawn[key] || [];
+      const want = drawn.find((u) => plan.builds.includes(u));
+      const best = want || [...drawn].sort((a, b) => cardOf(s, b).cost - cardOf(s, a).cost)[0];
+      if (best) turnAction(s, ctx, id, {action: 'keep', uid: best, card: key});
+    }
+  }
+  if (s.turn !== t || t.step[key] !== 'main') return;
+  log(s, {kind: 'planned', actor: id, card: key});
+  for (const uid of plan.builds) {
+    if (s.turn !== t || s.over) return;
+    if (canBuild(s, id, key, uid)) turnAction(s, ctx, id, {action: 'build', uid, card: key});
+  }
+  if (plan.end && s.turn === t && acting(s, id, key) && !waitingOn(s, id)) turnAction(s, ctx, id, {action: 'end', card: key});
 }
 
 /** Double effects this round (the Weaver). */

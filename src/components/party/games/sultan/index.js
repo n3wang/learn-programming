@@ -1,12 +1,12 @@
-import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {L, makeT} from '../../core/strings';
 import SeatRing from '../../core/SeatRing';
 import Sprite from '../../core/Sprite';
 import {Avatar} from '@site/src/components/BetsAndWagers/ui';
 import MathPad, {MathRich, PoolPicker} from '../../core/MathPad';
-import {lineText} from '../../core/mathQuestions';
-import {CHARS, DISTRICT, EVENTS, EVENT_ART, FRAMES, TYPES, basePool, charOf, isoDistrict} from './data';
+import {checkAnswer, lineText} from '../../core/mathQuestions';
+import {BUILT_TILE, CHARS, DISTRICT, EMPTY_TILE, EVENTS, EVENT_ART, FRAMES, ROAD_TILE, TYPES, basePool, charOf, isoDistrict, isoTile} from './data';
 import {ArenaFloor, CityPlot, IsoGrid} from './IsoCity';
 import HowToFilm from './HowToFilm';
 import Dice3D from './Dice3D';
@@ -27,6 +27,9 @@ import {
   commandFor,
   redrawCommand,
   placeBids,
+  planOf,
+  setPlan,
+  PLAN_MAX_BUILDS,
   quizCount,
   quizLeft,
   canBuild,
@@ -53,7 +56,7 @@ import {
 } from './rules';
 
 export {districtLetter} from './rules';
-import {botMove} from './bot';
+import {autopilotDeadline, autopilotMove, botMove} from './bot';
 import shell from '../../core/party.module.css';
 import styles from './sultan.module.css';
 
@@ -282,6 +285,18 @@ const tg = makeT({
     arena_extravagance: 'Gifts in the plaza',
     arenaGave: 'gave {n} coins',
     log_built: 'built {x}',
+    log_planned: 'played a queued turn as {x}',
+    planTitle: '📋 Queue your turn',
+    planLead: 'Weak Wi-Fi? Set your turn now. It plays the moment you are called, even if your phone is offline.',
+    planIncome: 'Income',
+    planAsk: 'I’ll choose',
+    planBuilds: 'Build, in this order (skipped if you can’t afford it then)',
+    planNoHand: 'No district cards in hand yet.',
+    planEnd: 'End my turn after building',
+    planSave: 'Queue it',
+    planUpdate: 'Update queue',
+    planClear: 'Clear',
+    planSaved: '✓ Queued: it runs as soon as you are called.',
     log_destroyed: 'destroyed {who}’s {x}',
     log_robbed: 'robbed {who}: +{n}',
     log_silenced: 'was silenced',
@@ -512,6 +527,18 @@ const tg = makeT({
     arena_extravagance: '广场赠礼',
     arenaGave: '送出 {n} 金币',
     log_built: '建造了{x}',
+    log_planned: '以{x}执行了预排回合',
+    planTitle: '📋 预排你的回合',
+    planLead: '网络不好？现在就排好回合。被传召时立刻执行，手机离线也没关系。',
+    planIncome: '收入',
+    planAsk: '到时我自己选',
+    planBuilds: '按顺序建造（到时金币不够就跳过）',
+    planNoHand: '手里还没有区域牌。',
+    planEnd: '建完后结束回合',
+    planSave: '排好了',
+    planUpdate: '更新预排',
+    planClear: '清除',
+    planSaved: '✓ 已预排：被传召时立刻执行。',
     log_destroyed: '摧毁了{who}的{x}',
     log_robbed: '洗劫了{who}：+{n}',
     log_silenced: '被静音了',
@@ -782,6 +809,111 @@ const coin = <Sprite path="sultan/token-coin.webp" emoji="🪙" label="" tint="#
 const crown = <Sprite path="sultan/token-crown.webp" emoji="👑" label="" tint="#d9a520" shape="icon" size="22px" />;
 
 /** Games saved by the old 8-role edition can't continue: ask for a new game. */
+/** Every card, token and building image, warmed in the background from the lobby on (see core/preload.js). */
+const PRELOAD = [
+  'sultan/token-coin.webp',
+  'sultan/token-crown.webp',
+  ...Object.values(CHARS).map((c) => c.art),
+  ...Object.values(DISTRICT).map((d) => d.art),
+  ...Object.values(EVENT_ART).flatMap((art) => Object.keys(FRAMES).map((f) => `sultan/${art}-${f}.webp`)),
+  ...[EMPTY_TILE, BUILT_TILE, ROAD_TILE].map((t) => isoTile(t)),
+  ...Object.keys(DISTRICT).map(isoDistrict),
+];
+
+/** Moves the phone draws at once, before the host confirms them (see localView). */
+const LOCAL_ACTIONS = new Set(['quiz', 'bid', 'draft', 'gold', 'build', 'end', 'plan']);
+
+/** Hand flags as the host would set them, after a local gold / build. */
+function localHand(v) {
+  const cityKeys = new Set(v.city.map((c) => c.key));
+  const t = v.turn;
+  const handAll = (v.handAll || v.hand).map((c) => {
+    const cost = DISTRICT[c.key] ? DISTRICT[c.key].cost : Infinity;
+    return {...c, inCity: cityKeys.has(c.key), ok: Boolean(t) && t.step === 'main' && t.buildLeft > 0 && cost <= v.gold && !cityKeys.has(c.key)};
+  });
+  v.handAll = handAll;
+  v.hand = handAll.filter((c) => !c.inCity);
+}
+
+/**
+ * Offline-first: draw the moves that are still on their way to the host on
+ * top of its last view, so a phone on weak Wi-Fi checks its math, bids,
+ * picks, takes gold and builds at once. The host's next view replaces all of
+ * this; a move the host refused simply disappears.
+ */
+export function localView(view, pending) {
+  if (!pending || !pending.length || !view || view.kind === 'over' || view.legacy) return view;
+  const v = {...view};
+  for (const m of pending) {
+    if (!m || !LOCAL_ACTIONS.has(m.action) || (m.round != null && m.round !== v.round)) continue;
+    const onTurn = v.kind === 'turn' && v.turn && v.turn.card === m.card;
+    switch (m.action) {
+      case 'quiz': {
+        const i = Number(m.index);
+        const q = v.phase === 'auction' && v.quiz && v.quiz[i];
+        if (!q || q.state) break;
+        const ok = checkAnswer({pool: q.pool, a: q.a}, m.value);
+        v.quiz = v.quiz.map((x, n) => (n === i ? {...x, given: m.value == null ? '' : String(m.value), state: ok ? 'ok' : 'wrong'} : x));
+        if (ok) v.earned = (v.earned || 0) + 1;
+        // Last problem done: the bid screen opens on the phone right away.
+        if (v.kind === 'quiz' && v.quiz.every((x) => x.state) && v.lots && !v.out) {
+          v.kind = 'bid';
+          v.bid = {cap: v.earned || 0, math: true, placed: null, lots: v.lots};
+        }
+        break;
+      }
+      case 'bid': {
+        if (v.kind !== 'bid' || !v.bid) break;
+        const placed = Object.fromEntries(Object.entries(m.bids || {}).filter(([, n]) => Math.floor(Number(n) || 0) > 0));
+        v.bid = {...v.bid, placed};
+        break;
+      }
+      case 'draft': {
+        const c = v.kind === 'draft' && (v.available || []).find((x) => x.key === m.card && x.ok);
+        if (!c) break;
+        v.available = v.available.filter((x) => x.key !== m.card);
+        v.mine = [...v.mine, {key: m.card, married: c.married || null}].sort((a, b) => byCharNum(a.key, b.key));
+        v.picksLeft = (v.picksLeft || 1) - 1;
+        if (v.picksLeft <= 0) v.kind = 'wait';
+        break;
+      }
+      case 'gold': {
+        if (!onTurn || v.turn.step !== 'income') break;
+        v.gold += 2;
+        v.turn = {...v.turn, step: 'main'};
+        localHand(v);
+        break;
+      }
+      case 'build': {
+        if (!onTurn || v.turn.step !== 'main' || v.turn.buildLeft < 1) break;
+        const c = (v.handAll || v.hand).find((x) => x.uid === m.uid);
+        const d = c && DISTRICT[c.key];
+        if (!d || d.cost > v.gold || v.city.some((x) => x.key === c.key)) break;
+        v.gold -= d.cost;
+        v.handAll = (v.handAll || v.hand).filter((x) => x.uid !== m.uid);
+        v.city = [...v.city, {uid: m.uid, key: c.key, invest: 0, pending: true}];
+        v.turn = {...v.turn, buildLeft: v.turn.buildLeft - 1};
+        localHand(v);
+        break;
+      }
+      case 'plan': {
+        v.plan = m.plan ? {income: m.plan.income || null, builds: m.plan.builds || [], end: Boolean(m.plan.end), round: v.round} : null;
+        break;
+      }
+      case 'end': {
+        // The Twins' first "end" starts their second turn: let the host say so.
+        if (!onTurn || v.turn.step !== 'main' || v.turn.twinsFirst || v.turn.waiting) break;
+        v.kind = 'wait';
+        v.turn = null;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return v;
+}
+
 const LEGACY_VIEW = {kind: 'wait', task: 'legacy', mine: [], hand: [], city: [], events: [], players: [], round: 0, goal: 7, gold: 0, legacy: true};
 
 // ------------------------------------------------------------------ module
@@ -881,7 +1013,14 @@ const sultan = {
   coverTint: '#f4a62a',
   themeClass: shell.themeSultan,
   voiceLines: VOICE,
-  defaultSettings: {pool: 'auto', picks: 'auto', events: 'off', marriage: true, conquest: true, pyrrhic: true, extravagance: true, heteroDates: true, goal: 'auto', turnSeconds: 45, select: 'pick', math: 'on', mathPools: ['basic'], mode: 'classic'},
+  /** Card art the phones and the big screen download in the background (core/preload.js). */
+  preload: PRELOAD,
+  /** Phones show these moves before the host confirms them (no "Sending…" veil). */
+  localFirst: (msg) => Boolean(msg) && LOCAL_ACTIONS.has(msg.action),
+  /** Idle humans get a cautious bot in the last 10 s of their clock (host can switch it off). */
+  autopilot: true,
+  autopilotDeadline: (s, id) => autopilotDeadline(s, id),
+  defaultSettings: {autopilot: true, pool: 'auto', picks: 'auto', events: 'off', marriage: true, conquest: true, pyrrhic: true, extravagance: true, heteroDates: true, goal: 'auto', turnSeconds: 45, select: 'pick', math: 'on', mathPools: ['basic'], mode: 'classic'},
 
   setup(g, seats, ctx) {
     return setupSultan(seats, ctx, g.settings || {});
@@ -969,6 +1108,8 @@ const sultan = {
   },
 
   input(s, g, id, msg, ctx) {
+    // A move queued offline in an earlier round must not land in this one.
+    if (msg.round != null && msg.round !== s.round) return false;
     switch (msg.action) {
       case 'draft':
         return draftPick(s, ctx, id, msg.card);
@@ -984,6 +1125,8 @@ const sultan = {
         return answer(s, ctx, id, msg);
       case 'launchDice':
         return launchDice(s, ctx, id);
+      case 'plan':
+        return setPlan(s, id, msg.plan);
       default:
         return turnAction(s, ctx, id, msg);
     }
@@ -999,6 +1142,7 @@ const sultan = {
   },
 
   bot(s, g, id, ctx) {
+    if (ctx && ctx.autopilot) return autopilotMove(s, id, ctx.rng);
     return botMove(s, id, ctx.rng);
   },
 
@@ -1106,6 +1250,9 @@ const sultan = {
       winner: s.winner || null,
       says: s.says && s.says.result ? s.says.result : null,
       waitFor: s.prompt ? name(s.prompt.to) : null,
+      // Queued turn orders (weak Wi-Fi): shown and editable while waiting to be called.
+      plan: planOf(s, id),
+      canPlan: !s.over && !isOut(s, id) && s.hold[id].length > 0 && !(s.phase === 'call' && s.turn && s.turn.cards.some((k) => acting(s, id, k))),
     };
     // Soft panel: princess reserve + commands after your characters finish.
     if (softReady(s, id)) {
@@ -1182,6 +1329,8 @@ const sultan = {
     // Auction selection: my problems (never the answers), my bid options, and what I won.
     if (s.auction && s.phase === 'auction') {
       v.earned = s.auction.earned[id] || 0;
+      // The lots are public once bidding opens; sent early so the phone can open bidding offline.
+      v.lots = [...s.auction.lots].sort(byCharNum).map((k) => ({key: k, married: s.married[k] || null}));
       if (s.auction.quiz[id]) {
         v.quiz = s.auction.quiz[id].map((q) => ({
           pool: q.pool,
@@ -1288,8 +1437,11 @@ const sultan = {
     return <SultanFinal g={g} s={s} lang={lang} />;
   },
 
-  PhoneView({view, lang, send}) {
-    return <SultanPhone view={view} lang={lang} send={send} />;
+  PhoneView({view, lang, send, pending}) {
+    const local = useMemo(() => localView(view, pending), [view, pending && pending.map((m) => m.cid).join('|')]);
+    // Every move carries its round, so a stale offline move is never applied (or drawn) later.
+    const sendRound = useCallback((msg) => send({...msg, round: view.round}), [send, view.round]);
+    return <SultanPhone view={local} lang={lang} send={sendRound} />;
   },
 };
 
@@ -2230,7 +2382,10 @@ function SultanPhone({view, lang, send}) {
       ) : view.phase === 'draft' && !view.mine.length ? (
         <p className={shell.waiting}>{tg(lang, 'waitDraft')}</p>
       ) : view.mine.length > 0 && !view.turnDone ? (
-        <WaitTurnPreview mine={view.mine} lang={lang} />
+        <>
+          <WaitTurnPreview mine={view.mine} lang={lang} />
+          {view.canPlan && <PlanPanel view={view} lang={lang} send={send} />}
+        </>
       ) : view.mine.length === 0 && view.phase !== 'call' ? (
         <p className={shell.waiting}>{tg(lang, 'nextRound')}</p>
       ) : view.turnDone && !softOpen ? (
@@ -2458,6 +2613,70 @@ function DiceDuelView({view, lang, send}) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Queue a turn ahead (weak Wi-Fi): income, districts to build in order, and
+ * whether to end the turn. The host keeps it and plays it the moment this
+ * player's character is called (rules.js runPlan).
+ */
+function PlanPanel({view, lang, send}) {
+  const saved = view.plan;
+  const [income, setIncome] = useState(saved ? saved.income : 'gold');
+  const [builds, setBuilds] = useState(saved ? saved.builds : []);
+  const [end, setEnd] = useState(saved ? saved.end : true);
+  const hand = view.hand || [];
+  const toggleBuild = (uid) =>
+    setBuilds((list) => (list.includes(uid) ? list.filter((u) => u !== uid) : list.length < PLAN_MAX_BUILDS ? [...list, uid] : list));
+  const draft = {income, builds: builds.filter((u) => hand.some((c) => c.uid === u)), end};
+  const same = saved && saved.income === draft.income && saved.end === draft.end && JSON.stringify(saved.builds) === JSON.stringify(draft.builds);
+  const radio = (value, label) => (
+    <button type="button" role="radio" aria-checked={income === value} className="button button--sm button--secondary" onClick={() => setIncome(value)}>
+      {label}
+    </button>
+  );
+  return (
+    <div className={`${shell.card} ${styles.planPanel}`}>
+      <p className={shell.kicker}>{tg(lang, 'planTitle')}</p>
+      <p className={shell.muted}>{tg(lang, 'planLead')}</p>
+      <div className={shell.buttonRow}>
+        <span>{tg(lang, 'planIncome')}</span>
+        {radio('gold', tg(lang, 'takeGold'))}
+        {radio('cards', tg(lang, 'takeCards'))}
+        {radio(null, tg(lang, 'planAsk'))}
+      </div>
+      <p className={shell.muted}>{tg(lang, 'planBuilds')}</p>
+      {hand.length ? (
+        <div className={styles.heldRow}>
+          {hand.map((c) => {
+            const order = draft.builds.indexOf(c.uid);
+            return (
+              <button key={c.uid} type="button" className={`${styles.cardButton} ${order >= 0 ? styles.buildable : ''}`} aria-pressed={order >= 0} onClick={() => toggleBuild(c.uid)}>
+                <DistrictCard k={c.key} lang={lang} size={56} />
+                {order >= 0 && <span className={styles.planOrder}>{order + 1}</span>}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className={shell.muted}>{tg(lang, 'planNoHand')}</p>
+      )}
+      <label className={styles.planEnd}>
+        <input type="checkbox" checked={end} onChange={(e) => setEnd(e.target.checked)} /> {tg(lang, 'planEnd')}
+      </label>
+      <div className={shell.buttonRow}>
+        <button type="button" className="button button--primary" disabled={Boolean(same)} onClick={() => send({action: 'plan', plan: draft})}>
+          {saved ? tg(lang, 'planUpdate') : tg(lang, 'planSave')}
+        </button>
+        {saved && (
+          <button type="button" className="button button--secondary" onClick={() => send({action: 'plan', plan: null})}>
+            {tg(lang, 'planClear')}
+          </button>
+        )}
+      </div>
+      {saved && <p className={styles.planSaved}>{tg(lang, 'planSaved')}</p>}
     </div>
   );
 }
