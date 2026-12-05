@@ -10,8 +10,15 @@
 
 import {apiBaseCandidates, getApiBaseUrl, normalizeApiBase, rememberApiBaseUrl} from '@site/src/api/apiBase';
 
-const PING_MS = 25000; // the server drops sockets idle for 120 s
+const PING_MS = 10000; // the server drops sockets idle for 120 s; pings are tiny
 const RETRY_MS = [1000, 2000, 4000, 8000];
+/**
+ * Weak Wi-Fi leaves "open" sockets that carry nothing (half-open TCP). Every
+ * ping gets a pong, so a socket silent this long is dead: drop it and dial again.
+ */
+const SILENT_MS = 25000;
+/** A connect attempt that hangs (captive portal, dead access point) is abandoned after this. */
+const CONNECT_TIMEOUT_MS = 8000;
 
 export function partySocketUrl(base) {
   return `${base.replace(/^http/i, 'ws').replace(/\/$/, '')}/ws/party`;
@@ -63,12 +70,31 @@ export function createPartySocket({onMessage, onOpen, onStatus}) {
   let failures = 0;
   let pingTimer = null;
   let retryTimer = null;
+  let lastHeard = 0;
 
   const setStatus = (status, base) => onStatus && onStatus(status, base);
 
   function stopPing() {
     if (pingTimer) clearInterval(pingTimer);
     pingTimer = null;
+  }
+
+  /**
+   * Abandon a socket without waiting for its close event (on a dead link the
+   * browser can take a long time to report it), then carry on with `next`.
+   */
+  function abandon(ws, next) {
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onclose = null;
+    try {
+      ws.close();
+    } catch {
+      // already closing
+    }
+    if (socket === ws) socket = null;
+    stopPing();
+    if (!closed) next();
   }
 
   function scheduleRetry() {
@@ -94,19 +120,35 @@ export function createPartySocket({onMessage, onOpen, onStatus}) {
       return;
     }
     socket = ws;
+    const connectTimer = setTimeout(() => {
+      if (!opened && ws.readyState === WebSocket.CONNECTING) abandon(ws, () => tryCandidate(candidates, index + 1));
+    }, CONNECT_TIMEOUT_MS);
 
     ws.onopen = () => {
+      clearTimeout(connectTimer);
       opened = true;
       failures = 0;
+      lastHeard = Date.now();
       // Same rule as classroomClient: a fallback that answered becomes the
       // remembered base — but not when local-first routing is in play.
       if (index > 0 && !apiOverride() && !localBackendBase()) rememberApiBaseUrl(candidates[index]);
       setStatus('open', candidates[index]);
       stopPing();
-      pingTimer = setInterval(() => send({type: 'ping', t: Date.now()}), PING_MS);
+      pingTimer = setInterval(() => {
+        if (socket !== ws) return;
+        if (Date.now() - lastHeard > SILENT_MS) {
+          abandon(ws, () => {
+            setStatus('connecting');
+            scheduleRetry();
+          });
+          return;
+        }
+        send({type: 'ping', t: Date.now()});
+      }, PING_MS);
       if (onOpen) onOpen();
     };
     ws.onmessage = (event) => {
+      lastHeard = Date.now();
       let msg;
       try {
         msg = JSON.parse(event.data);
@@ -116,6 +158,7 @@ export function createPartySocket({onMessage, onOpen, onStatus}) {
       if (msg && msg.type !== 'pong') onMessage(msg);
     };
     ws.onclose = () => {
+      clearTimeout(connectTimer);
       if (socket === ws) socket = null;
       stopPing();
       if (closed) return;
@@ -149,8 +192,12 @@ export function createPartySocket({onMessage, onOpen, onStatus}) {
   function wake() {
     if (closed || document.visibilityState === 'hidden') return;
     if (socket && socket.readyState === WebSocket.OPEN) {
-      send({type: 'ping', t: Date.now()});
-      return;
+      // Back from sleep: a socket silent too long is dead even if it says "open".
+      if (Date.now() - lastHeard <= SILENT_MS) {
+        send({type: 'ping', t: Date.now()});
+        return;
+      }
+      abandon(socket, () => {});
     }
     if (socket && socket.readyState === WebSocket.CONNECTING) return;
     if (retryTimer) clearTimeout(retryTimer);

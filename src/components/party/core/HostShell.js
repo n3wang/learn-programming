@@ -22,7 +22,7 @@ import {
 import {CLASS_ROSTERS} from '@site/src/data/classRosters';
 import {useVoice} from './voice';
 import {playSfx, usePartySfx} from './sfx';
-import {usePreloadImages} from './preload';
+import {usePartyOfflineShell, usePreloadImages} from './preload';
 import RulesSheet from './RulesSheet';
 import SettingHelp from './SettingHelp';
 import {L, st} from './strings';
@@ -532,6 +532,7 @@ export default function HostShell({mod}) {
   }, [code]);
 
   usePreloadImages(mod.preload);
+  usePartyOfflineShell();
 
   const g = gameRef.current;
   const subtitle = useVoice({gameId, lines: mod.voiceLines, state: g.state, lang, enabled: voiceOn, cueSfx: mod.cueSfx});

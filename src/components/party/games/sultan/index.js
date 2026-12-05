@@ -4889,11 +4889,12 @@ function ReservePickList({items, lang, onPick}) {
 /** Command / princess reserve after your characters finish (until calling ends). */
 function SoftPanel({view, lang, send, openChar}) {
   const soft = view.soft;
-  if (!soft) return null;
+  // Hooks first: an early return above them would crash when `soft` comes and goes.
   const [conquest, setConquest] = useState(null);
   const [gifts, setGifts] = useState({});
-  const [suitor, setSuitor] = useState(soft.suitors[0] || null);
+  const [suitor, setSuitor] = useState((soft && soft.suitors[0]) || null);
   const [fold, setFold] = useState({});
+  if (!soft) return null;
   const toggle = (k) => setFold((f) => ({...f, [k]: !f[k]}));
   const cmd = (kind) => (view.events || []).find((e) => e.kind === kind);
   const has = soft.reserve.length > 0 || soft.marry || soft.conquer || soft.extravagance;
@@ -5040,6 +5041,24 @@ function SoftPanel({view, lang, send, openChar}) {
   );
 }
 
+/**
+ * Ends the turn by itself once nothing is left to do on the main step.
+ * Its own component so TurnView's early returns (income / keep) never
+ * change the number of hooks React sees.
+ */
+function TurnAutoEnd({shouldAutoEnd, autoEndKey, doneRef, onEnd}) {
+  useEffect(() => {
+    if (!shouldAutoEnd) {
+      doneRef.current = '';
+      return;
+    }
+    if (doneRef.current === autoEndKey) return;
+    doneRef.current = autoEndKey;
+    onEnd();
+  }, [shouldAutoEnd, autoEndKey]);
+  return null;
+}
+
 function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
   const tv = view.turn;
   const c = charOf(tv.card);
@@ -5139,16 +5158,9 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
   // first build the next card may still be affordable, or lab/smithy may refill).
   const builderStillBuilding = tv.card === 'builder' && tv.buildLeft > 0;
   const shouldAutoEnd = tv.step === 'main' && !canBuildAny && !canUseAbility && !canUseExtras && !builderStillBuilding;
-  useEffect(() => {
-    const key = `${view.round}-${tv.card}-${tv.step}-${tv.buildLeft}-${tv.usesLeft}-${view.gold}-${view.hand.length}-${view.city.length}`;
-    if (!shouldAutoEnd) {
-      autoEnded.current = '';
-      return;
-    }
-    if (autoEnded.current === key) return;
-    autoEnded.current = key;
-    act({action: 'end'});
-  }, [shouldAutoEnd, view.round, tv.card, tv.step, tv.buildLeft, tv.usesLeft, view.gold, view.hand.length, view.city.length]);
+  // (The auto-end effect lives in <TurnAutoEnd>: a hook here, after the income /
+  // keep early returns, changed the hook count on every coin or card pick and crashed the phone.)
+  const autoEndKey = `${view.round}-${tv.card}-${tv.step}-${tv.buildLeft}-${tv.usesLeft}-${view.gold}-${view.hand.length}-${view.city.length}`;
   const panel = (title, children) => (
     <FoldCard
       open={abilityOpen}
@@ -5275,6 +5287,7 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
   const buildables = tv.buildLeft > 0 ? handCards.filter((h) => h.ok) : [];
   return (
     <>
+      <TurnAutoEnd shouldAutoEnd={shouldAutoEnd} autoEndKey={autoEndKey} doneRef={autoEnded} onEnd={() => act({action: 'end'})} />
       {header}
       {buildables.length > 0 && (
         <div className={styles.buildFirst} data-need="1">

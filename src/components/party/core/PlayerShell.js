@@ -12,7 +12,7 @@ import {L, st} from './strings';
 import RulesSheet from './RulesSheet';
 import {playSfx, playSfxBurst, usePartySfx} from './sfx';
 import useBlockSwipeBack from './useBlockSwipeBack';
-import {usePreloadImages} from './preload';
+import {usePartyOfflineShell, usePreloadImages} from './preload';
 import styles from './party.module.css';
 
 function classRoster(id) {
@@ -50,7 +50,31 @@ const NAME_MAX = 16;
  */
 const OUTBOX_KEY = 'party-outbox-v1';
 const OUTBOX_RETRY_MS = 3000;
-const OUTBOX_TTL_MS = 3 * 60 * 1000;
+// Long enough for a phone to sit out a dead patch of Wi-Fi; games reject moves that went stale (e.g. Sultan's round tag).
+const OUTBOX_TTL_MS = 15 * 60 * 1000;
+/** The last screen the host sent, so a reload (or a page the phone evicted) shows it at once, even offline. */
+const SCREEN_KEY = 'party-screen-v1';
+const SCREEN_TTL_MS = 30 * 60 * 1000;
+
+function readScreen(seat) {
+  if (!seat) return null;
+  try {
+    const box = JSON.parse(window.sessionStorage.getItem(SCREEN_KEY) || 'null');
+    if (!box || box.code !== seat.code || box.playerId !== seat.playerId || Date.now() - box.at > SCREEN_TTL_MS) return null;
+    return box;
+  } catch {
+    return null;
+  }
+}
+
+function writeScreen(seat, env, at) {
+  try {
+    if (!seat || !env) window.sessionStorage.removeItem(SCREEN_KEY);
+    else window.sessionStorage.setItem(SCREEN_KEY, JSON.stringify({code: seat.code, playerId: seat.playerId, env, at}));
+  } catch {
+    // blocked or full storage: the screen just isn't kept
+  }
+}
 
 function newCid() {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -145,8 +169,10 @@ export default function PlayerShell({mod}) {
   const [lang, setLang] = useLang();
   const [status, setStatus] = useState('connecting');
   const [base, setBase] = useState('');
-  const [env, setEnv] = useState(null);
-  const [receivedAt, setReceivedAt] = useState(0);
+  const screenRef = useRef(undefined);
+  if (screenRef.current === undefined) screenRef.current = typeof window === 'undefined' ? null : readScreen(initialSeat);
+  const [env, setEnv] = useState(() => (screenRef.current ? screenRef.current.env : null));
+  const [receivedAt, setReceivedAt] = useState(() => (screenRef.current ? screenRef.current.at : 0));
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [joining, setJoining] = useState(false);
@@ -181,6 +207,7 @@ export default function PlayerShell({mod}) {
     rememberSeat(null);
     setOutbox([]);
     setEnv(null);
+    writeScreen(null);
     setJoining(false);
     setError(message);
   }
@@ -270,6 +297,7 @@ export default function PlayerShell({mod}) {
         setSending(false);
         setEnv(msg);
         setReceivedAt(Date.now());
+        writeScreen(seatRef.current, msg, Date.now());
         break;
       }
       case 'host_left':
@@ -353,6 +381,7 @@ export default function PlayerShell({mod}) {
 
   // Card art downloads in the background from the join screen on.
   usePreloadImages(mod.preload);
+  usePartyOfflineShell();
 
   const formCode = form.code.trim().toUpperCase();
   useEffect(() => {
@@ -549,7 +578,7 @@ export default function PlayerShell({mod}) {
       )}
 
       {error && <p className={styles.error}>{st(lang, error, {n: 64})}</p>}
-      {offline && <p className={styles.notice}>{st(lang, 'reconnectingSaved')}</p>}
+      {offline && <p className={styles.notice}>{st(lang, env && env.phase !== 'lobby' && env.data ? 'offlinePlay' : 'reconnectingSaved')}</p>}
       {notice && !offline && <p className={styles.notice}>{st(lang, notice)}</p>}
 
       {!seat && (

@@ -79,3 +79,20 @@ export function usePreloadImages(paths) {
     return preloadImages(paths.map((p) => withBaseUrl(`/img/party/${p}`)));
   }, [key]);
 }
+
+/**
+ * Offline shell (static/party-sw.js, scope /party/ only): game pages, their
+ * bundles and the card art stay on the phone, so a reload on dead Wi-Fi
+ * still opens the game. Production builds only — a dev server's bundles
+ * change on every save and must not be cached.
+ */
+export function usePartyOfflineShell() {
+  const {withBaseUrl} = useBaseUrlUtils();
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production') return;
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const register = () => navigator.serviceWorker.register(withBaseUrl('/party-sw.js'), {scope: withBaseUrl('/party/')}).catch(() => {});
+    if (document.readyState === 'complete') register();
+    else window.addEventListener('load', register, {once: true});
+  }, []);
+}
