@@ -37,6 +37,8 @@ import {
   challenge,
   pyrrhicRefuseCost,
   refuseCostForFrame,
+  dateRefuseCostForFrame,
+  marriageRefuseCost,
   canChallengeEarly,
   activeSeats,
   REWARD,
@@ -66,6 +68,8 @@ import {
   canPractice,
   startPractice,
   answerPractice,
+  PRACTICE_MAX,
+  COMMAND_ROUNDS,
 } from './rules';
 
 export {districtLetter} from './rules';
@@ -128,12 +132,13 @@ const tg = makeT({
     pickThis: 'Pick this character',
     keepThis: 'Keep this card',
     buildThis: 'Build this district',
-    tapBuild: 'Tap a building card in your hand, then choose Build',
+    tapBuild: 'Build — tap a highlighted district',
     type: 'Type',
     cost: 'Cost',
     number: 'Number',
     frame: 'Tier',
     gold: '{n} coins',
+    goldGainTurn: '+{n} this turn',
     ability: 'Ability',
     abilityLeft: 'Ability ({n} left)',
     nameNumber: 'Name a number',
@@ -170,7 +175,8 @@ const tg = makeT({
     inspReward: 'Reward on success',
     inspDeadline: 'Deadline',
     inspDone: 'Done ✓',
-    commandDeadlineWarn: '{n} days to accomplish, or you will be executed',
+    commandDeadlineRule: 'Finish within {n} rounds (or be executed)',
+    commandDeadlineWarn: '{n} rounds left (or be executed)',
     inspOwner: 'District',
     commandOwner: 'Owner',
     playerHistory: 'History',
@@ -197,11 +203,12 @@ const tg = makeT({
     noAlly: 'No ally',
     allyFee: 'Join for {n} coins',
     allySitOut: 'Sit out',
-    p_ally_fee: '{name} asks for your help in Conquest. Set your fee — you join automatically if they can pay.',
+    p_ally_fee: '{name} asks for your help in Conquest. Set your fee.',
     p_def_ally_pick: '{name} is attacking your city. Ask someone to help defend? They set their own fee.',
-    p_def_ally_fee: '{name} asks you to help defend. Set your fee — you join automatically if they can pay.',
+    p_def_ally_fee: '{name} asks you to help defend. Set your fee.',
     offer: 'Offer the ally {n} coins',
     extravagance: 'Extravagance: give away {n} coins',
+    extravaganceKing: 'King doubles Charisma: {base} → {n}',
     splitEven: 'Split evenly',
     give: 'Give',
     toGive: '{n} left to give',
@@ -244,7 +251,7 @@ const tg = makeT({
     p_champion: 'Choose your champion',
     refuseDuel: 'Refuse duel (−{n} coins)',
     refuseDuelNeed: 'Need {n} coins to refuse',
-    p_date: '{name} asks for a date: {mine} + {other}. Agree (free), or refuse (they pay you 1 coin)?',
+    p_date: '{name} asks for a date: {mine} + {other}. Agree (free), or refuse (they pay you {n} coins)?',
     p_ally: '{name} asks you to lend your characters for a Conquest, for {n} coins.',
     yes: 'Yes',
     no: 'No',
@@ -290,10 +297,12 @@ const tg = makeT({
     practice: 'Practice',
     practiceClose: 'Close practice',
     practiceTitle: 'Practice math',
-    practiceRule: 'Practice free while you wait — score high and you might get coins!',
-    practiceScore: 'Practice score: {n}',
+    practiceRule: 'Up to 10 free questions while you wait — rank pays coins; all 10 correct adds +1.',
+    practiceScore: 'Practice: {n} right · {asked}/{max}',
+    practiceDone: 'Done for this round',
     practiceRewardPlus: '+{n}',
     practiceRewardRank: 'Rank {rank} in practice',
+    practiceRewardPerfect: 'Perfect 10 — bonus coin!',
     practiceRewardOk: 'Got it',
     newsTitle: 'News',
     newsCommand: 'Your command',
@@ -328,13 +337,16 @@ const tg = makeT({
     arena_marriage: 'Date',
     arena_conquest: 'Battle at the walls',
     arena_extravagance: 'Gifts in the plaza',
+    arena_lucky: 'Fortune roll',
+    fortuneKeep: 'Best of two',
+    fortuneDoubles: 'Doubles — add them!',
     arenaGave: 'gave {n} coins',
     militaryBonus: '+{n} Military',
     militaryBonusHint: 'Each Military district adds +1 to defense',
     log_built: 'built {x}',
     log_destroyed: 'destroyed {who}’s {x}',
     log_robbed: 'robbed {who}: +{n}',
-    log_robin: 'Robin Hood: {score} poor souls gain {n} each',
+    log_robin: 'poorest half: {score} gain {n} each',
     log_king_ruin: 'emptied their coffers (−{n})',
     log_silenced: 'was silenced',
     log_swap: 'swapped hands with {who}',
@@ -345,6 +357,7 @@ const tg = makeT({
     log_shield: 'raised the Priest’s shield',
     log_married: '{x} and {y} are a couple now',
     log_date_failed: '{x}’s date with {y} failed',
+    log_date_refused: 'refused {who}’s date (+{n})',
     log_conquer: 'marched on {who}’s {x}',
     log_conquered: 'conquered {who}’s {x}',
     log_held: 'held {x}',
@@ -396,12 +409,13 @@ const tg = makeT({
     pickThis: '选择这个角色',
     keepThis: '留下这张牌',
     buildThis: '建造这个区域',
-    tapBuild: '点选手牌里的建筑牌，再选择建造',
+    tapBuild: '建造——点高亮的区域牌',
     type: '类型',
     cost: '费用',
     number: '号码',
     frame: '品阶',
     gold: '{n} 金币',
+    goldGainTurn: '+{n} 本回合',
     ability: '能力',
     abilityLeft: '能力（还可用 {n} 次）',
     nameNumber: '叫出一个号码',
@@ -438,7 +452,8 @@ const tg = makeT({
     inspReward: '成功奖励',
     inspDeadline: '截止',
     inspDone: '已完成 ✓',
-    commandDeadlineWarn: '还剩 {n} 天完成，否则你将被处决',
+    commandDeadlineRule: '{n} 轮内完成（否则被处决）',
+    commandDeadlineWarn: '还剩 {n} 轮（否则被处决）',
     inspOwner: '区域',
     commandOwner: '持有者',
     playerHistory: '履历',
@@ -465,11 +480,12 @@ const tg = makeT({
     noAlly: '不要盟友',
     allyFee: '出战，要价 {n} 金币',
     allySitOut: '不出战',
-    p_ally_fee: '{name}请你协助征服。设定你的报酬——对方付得起则自动加盟。',
+    p_ally_fee: '{name}请你协助征服。设定你的报酬。',
     p_def_ally_pick: '{name}正在进攻你的城。要请人协防吗？对方自己开价。',
-    p_def_ally_fee: '{name}请你协助防守。设定你的报酬——对方付得起则自动加盟。',
+    p_def_ally_fee: '{name}请你协助防守。设定你的报酬。',
     offer: '给盟友 {n} 金币',
     extravagance: '丰裕：送出 {n} 金币',
+    extravaganceKing: '王加倍魅力：{base} → {n}',
     splitEven: '平均分配',
     give: '送',
     toGive: '还剩 {n} 金币要送',
@@ -512,7 +528,7 @@ const tg = makeT({
     p_champion: '选择你的冠军',
     refuseDuel: '拒绝决斗（−{n} 金币）',
     refuseDuelNeed: '拒绝需要 {n} 金币',
-    p_date: '{name}要约约会：{mine} + {other}。同意（免费），还是拒绝（对方付你 1 金币）？',
+    p_date: '{name}要约约会：{mine} + {other}。同意（免费），还是拒绝（对方付你 {n} 金币）？',
     p_ally: '{name}请你借出角色参与征服，报酬 {n} 金币。',
     yes: '是',
     no: '否',
@@ -558,10 +574,12 @@ const tg = makeT({
     practice: '练习',
     practiceClose: '关闭练习',
     practiceTitle: '数学练习',
-    practiceRule: '等待时免费练习——得分高，可能拿金币！',
-    practiceScore: '练习分：{n}',
+    practiceRule: '等待时最多 10 题——名次给金币；全对再 +1。',
+    practiceScore: '练习：对 {n} · {asked}/{max}',
+    practiceDone: '本轮练习已完成',
     practiceRewardPlus: '+{n}',
     practiceRewardRank: '练习第 {rank} 名',
+    practiceRewardPerfect: '十题全对——额外一枚金币！',
     practiceRewardOk: '好的',
     newsTitle: '消息',
     newsCommand: '你的敕令',
@@ -596,13 +614,16 @@ const tg = makeT({
     arena_marriage: '约会',
     arena_conquest: '城下之战',
     arena_extravagance: '广场赠礼',
+    arena_lucky: '幸运掷骰',
+    fortuneKeep: '取较高',
+    fortuneDoubles: '同点相加！',
     arenaGave: '送出 {n} 金币',
     militaryBonus: '军事 +{n}',
     militaryBonusHint: '防守方每个军事区防御 +1',
     log_built: '建造了{x}',
     log_destroyed: '摧毁了{who}的{x}',
     log_robbed: '洗劫了{who}：+{n}',
-    log_robin: '罗宾汉：{score} 名更穷的玩家各得 {n}',
+    log_robin: '较穷半数：{score} 人各得 {n}',
     log_king_ruin: '倾尽私囊（−{n}）',
     log_silenced: '被静音了',
     log_swap: '和{who}交换了手牌',
@@ -613,6 +634,7 @@ const tg = makeT({
     log_shield: '举起了教的护盾',
     log_married: '{x}和{y}在一起了',
     log_date_failed: '{x}与{y}的约会失败了',
+    log_date_refused: '拒绝了{who}的约会（+{n}）',
     log_conquer: '进军{who}的{x}',
     log_conquered: '征服了{who}的{x}',
     log_held: '守住了{x}',
@@ -789,17 +811,18 @@ function commandAbility(key, frame, lang) {
   const zh = lang === 'zh';
   const reward = REWARD[frame] != null ? REWARD[frame] : REWARD.brown;
   const refuse = refuseCostForFrame(frame || 'brown');
+  const deadline = tg(lang, 'commandDeadlineRule', {n: COMMAND_ROUNDS});
+  let body = '';
   if (key === 'pyrrhic') {
-    return zh
+    body = zh
       ? `答题/拍卖或回合开始前：挑战一名玩家。对方可花 ${refuse} 金币拒绝，金币归你。若接受：下注 1–5 金币，各选冠军，双方掷骰 + 战斗力。输方角色被处决。成功 +${reward} 金币。被挑战方若也持有惨烈，且决斗场上有足够品阶的角色，其敕令一并打破。`
       : `During math/auction or before the turns: challenge a player. They may refuse for ${refuse} coins; that gold goes to you. If they accept: bet 1–5 coins, pick champions, both roll die + Combat. The loser’s character is executed. Success: +${reward} coins. A challenged player who also holds Pyrrhic breaks theirs too if a character in the duel meets their tier.`;
-  }
-  if (key === 'marriage') {
-    return zh
-      ? `你的回合：两个已揭示角色（至少一个是你的）各掷骰 + 魅力。你更高则他们在一起，之后必须一起被选；竞拍时一对算同一标的。成功 +${reward} 金币。`
-      : `Your turn: two revealed characters (one yours) each roll die + Charisma. If yours is higher, they are a couple and are always picked together — couples count as one lot when bidding. Success: +${reward} coins.`;
-  }
-  if (key === 'conquest') {
+  } else if (key === 'marriage') {
+    const dateRefuse = dateRefuseCostForFrame(frame || 'brown');
+    body = zh
+      ? `你的回合：两个已揭示角色（至少一个是你的）各掷骰 + 魅力。你更高则他们在一起，之后必须一起被选；竞拍时一对算同一标的。对方可拒绝约会，你付其 ${dateRefuse} 金币（约会仍进行）。成功 +${reward} 金币。`
+      : `Your turn: two revealed characters (one yours) each roll die + Charisma. If yours is higher, they are a couple and are always picked together — couples count as one lot when bidding. They may refuse the invite: you pay them ${dateRefuse} coins (the date still happens). Success: +${reward} coins.`;
+  } else if (key === 'conquest') {
     const band =
       frame === 'gold'
         ? zh
@@ -816,17 +839,18 @@ function commandAbility(key, frame, lang) {
             : zh
               ? '价值 1–2'
               : 'value 1–2';
-    return zh
+    body = zh
       ? `你的回合：进攻一个${band}的区域（回合结束时结算）。可请盟友（对方自订报酬，付得起则自动加盟）；防守方也可同样请人协防。双方掷骰：骰子 + 战斗力（+ 盟友）对比 骰子 + 战斗力（+ 协防）+ 区域价值 + 防守方每个军事区 +1。成功 +${reward} 金币。`
       : `Your turn: attack a district of ${band} (resolved at round end). You may ask an ally (they set their fee; join is automatic if you can pay); the defender may hire help the same way. Both sides roll: die + Combat (+ ally) vs die + Combat (+ hire) + the district’s value + 1 per Military district in the defender’s city. Success: +${reward} coins.`;
+  } else if (key === 'extravagance') {
+    body = zh
+      ? `你的回合：从银行拿等同于你角色魅力总和的金币，分给其他玩家。成功 +${reward} 金币。`
+      : `Your turn: take coins equal to your characters’ Charisma from the bank and hand them to other players. Success: +${reward} coins.`;
+  } else {
+    const ev = EVENTS[key];
+    body = ev ? L(ev.ab, lang) : '';
   }
-  if (key === 'extravagance') {
-    return zh
-      ? `你的回合：从银行拿等同于你角色魅力总和的金币，分给其他玩家。持有王则总数加倍（苏丹狂令下发动时你也会失去自己全部金币）。成功 +${reward} 金币。`
-      : `Your turn: take coins equal to your characters’ Charisma from the bank and hand them to other players. Holding the King doubles the total (in Sultan’s Madness you also lose all your own coins). Success: +${reward} coins.`;
-  }
-  const ev = EVENTS[key];
-  return ev ? L(ev.ab, lang) : '';
+  return body ? `${body} ${deadline}` : deadline;
 }
 
 /** Character ability text; Madness-only command-break notes when `madness` is set. */
@@ -860,12 +884,14 @@ function CommandInspect({item, lang, onClose}) {
   if (reward != null) rows.push([tg(lang, 'inspReward'), `+${reward}`]);
   if (item.done || item.failed) rows.push([tg(lang, 'inspDone'), '']);
   const ability = commandAbility(item.key, frame, lang);
+  const leftRounds =
+    item.roundsLeft != null
+      ? item.roundsLeft
+      : item.due != null && item.round != null
+        ? Math.max(0, item.due - item.round + 1)
+        : COMMAND_ROUNDS;
   const commandWarn =
-    !item.failed && !item.done && item.roundsLeft != null
-      ? tg(lang, 'roundsLeft', {n: item.roundsLeft})
-      : !item.failed && !item.done && item.due != null && item.round != null
-        ? tg(lang, 'roundsLeft', {n: Math.max(0, item.due - item.round + 1)})
-        : null;
+    !item.failed && !item.done ? tg(lang, 'commandDeadlineWarn', {n: leftRounds}) : null;
   return (
     <div className={styles.inspectScrim} role="dialog" aria-modal="true" aria-label={L(ev, lang)} onClick={onClose}>
       <div className={styles.inspectPanel} onClick={(e) => e.stopPropagation()}>
@@ -1424,6 +1450,7 @@ const sultan = {
       statsOn,
       madness: s.st.mode === 'madness' || s.st.mode === 'says',
       gold: s.gold[id],
+      goldGain: (s.turnGain && s.turnGain[id]) || 0,
       crown: s.crown === id,
       lastRound: s.lastRound,
       calling: s.phase === 'call' && t ? t.num : null,
@@ -1511,6 +1538,8 @@ const sultan = {
           .map((k) => ({key: k, owner: name(ownerOf(s, k)), mine: s.hold[id].includes(k)})),
         targets: foes.flatMap((p) => p.city.filter((c) => c.ok).map((c) => ({...c, ownerId: p.id, owner: `${p.letter} · ${p.name}`}))),
         charisma: extravaganceTotal(s, id),
+        charismaBase: (s.hold[id] || []).reduce((n, k) => n + charismaOf(s, k), 0),
+        kingDouble: (s.hold[id] || []).includes('king'),
       };
     }
     if (s.dice) {
@@ -1518,6 +1547,7 @@ const sultan = {
       const cardFor = (key) => {
         if (s.dice.after === 'duel' && s.duel) return key === 'a' ? s.duel.champA : key === 'b' ? s.duel.champB : null;
         if (s.dice.after === 'marriage') return key === 'a' ? meta.mine : key === 'b' ? meta.other : null;
+        if (s.dice.after === 'gamble') return key === 'a' ? 'lucky' : null;
         return null;
       };
       const cardsFor = (key) => {
@@ -1640,7 +1670,12 @@ const sultan = {
         mine: p.mine,
         other: p.other,
         what: p.eff ? p.eff.kind : null,
-        refuseCost: p.kind === 'raise' ? pyrrhicRefuseCost(s, challengerId) : null,
+        refuseCost:
+          p.kind === 'raise'
+            ? pyrrhicRefuseCost(s, challengerId)
+            : p.kind === 'date'
+              ? marriageRefuseCost(s, challengerId)
+              : null,
       };
       if (p.kind === 'champion') v.prompt.cards = s.hold[id];
       if (p.kind === 'ally') {
@@ -1708,17 +1743,25 @@ const sultan = {
             );
         })(),
         charisma: extravaganceTotal(s, id),
+        charismaBase: (s.hold[id] || []).reduce((n, k) => n + charismaOf(s, k), 0),
+        kingDouble: (s.hold[id] || []).includes('king'),
         neighbours: neighbours(s, id).map((p) => ({id: p, name: `${letterOf(s, p)} · ${name(p)}`})),
       };
     }
     if (canPractice(s, id)) {
-      const p = (s.practice && s.practice[id]) || {score: 0, q: null, last: null};
+      const p = (s.practice && s.practice[id]) || {score: 0, asked: 0, q: null, last: null};
+      const asked = p.asked || 0;
+      const done = asked >= PRACTICE_MAX;
       v.practice = {
         can: true,
         score: p.score || 0,
-        question: p.q
-          ? {pool: p.q.pool, lines: p.q.lines, hint: p.q.hint, figure: p.q.figure || null}
-          : null,
+        asked,
+        max: PRACTICE_MAX,
+        done,
+        question:
+          !done && p.q
+            ? {pool: p.q.pool, lines: p.q.lines, hint: p.q.hint, figure: p.q.figure || null}
+            : null,
         last: p.last
           ? {
               ok: p.last.ok,
@@ -1742,7 +1785,7 @@ const sultan = {
     } else if (s.pendingPyrrhic && s.pendingPyrrhic.a === id) {
       v.pyrrhicQueued = {target: name(s.pendingPyrrhic.b)};
     }
-    // News: practice payout (if any) + unbroken Sultan command with time left.
+    // News: practice payout, open command, and/or an arena result you were in.
     const rawCmd = s.commands && s.commands[id];
     const openCmd =
       rawCmd && !rawCmd.done && !rawCmd.failed
@@ -1754,11 +1797,13 @@ const sultan = {
             roundsLeft: Math.max(0, rawCmd.due - s.round + 1),
           }
         : null;
-    if ((payout && payout.n > 0) || openCmd) {
+    const arena = arenaNewsForPlayer(s, id, name);
+    if ((payout && payout.n > 0) || openCmd || arena) {
       v.news = {
         round: (payout && payout.round) || s.round,
         practice: payout && payout.n > 0 ? payout : null,
         command: openCmd,
+        arena,
         canChallenge: Boolean(v.pyrrhicEarly && openCmd && openCmd.kind === 'pyrrhic'),
         challengeTargets: (v.pyrrhicEarly && v.pyrrhicEarly.targets) || [],
         challengeQueued: v.pyrrhicQueued || null,
@@ -1826,6 +1871,73 @@ const EVENT_SHOW_MS = 3000;
 
 const armyOf = (s, id) => (id && s.hold[id] ? s.hold[id].filter((k) => s.revealed[k]) : []);
 
+/** True when this seat fought, dated, marched, hired, or received extravagance gifts. */
+function involvedInArenaRoll(roll, id) {
+  if (!roll || !id) return false;
+  if (roll.a && (roll.a.who === id || roll.a.ally === id)) return true;
+  if (roll.b && (roll.b.who === id || roll.b.ally === id)) return true;
+  if (roll.gifts && Object.prototype.hasOwnProperty.call(roll.gifts, id)) return true;
+  return false;
+}
+
+function packArenaSide(x, s, nameFn) {
+  if (!x || !x.who) return null;
+  return {
+    who: x.who,
+    name: nameFn(x.who),
+    letter: letterOf(s, x.who),
+    card: x.card || null,
+    cards: x.cards || null,
+    allyCards: x.allyCards || null,
+    ally: x.ally || null,
+    allyName: x.ally ? nameFn(x.ally) : null,
+    allyLetter: x.ally ? letterOf(s, x.ally) : null,
+    total: x.total,
+    military: x.military || 0,
+  };
+}
+
+/**
+ * Settled arena result for the phone news modal — only while the host is
+ * showing it, and only if this player was involved.
+ */
+function arenaNewsForPlayer(s, id, nameFn) {
+  const roll = s.rolls && s.rolls[0];
+  if (!roll || !s.resultUntil) return null;
+  if (!['pyrrhic', 'marriage', 'conquest', 'extravagance'].includes(roll.kind)) return null;
+  if (!involvedInArenaRoll(roll, id)) return null;
+  return {
+    kind: roll.kind,
+    at: roll.at || 0,
+    ok: roll.ok,
+    won: roll.won,
+    lost: roll.lost || null,
+    card: roll.card || null,
+    a: packArenaSide(roll.a, s, nameFn),
+    b: packArenaSide(roll.b, s, nameFn),
+    gifts: roll.gifts
+      ? Object.entries(roll.gifts)
+          .filter(([, n]) => n > 0)
+          .map(([p, n]) => ({id: p, name: nameFn(p), letter: letterOf(s, p), n}))
+      : null,
+    command: roll.command || null,
+    total: roll.a && roll.a.total,
+  };
+}
+
+function arenaResultLine(arena, lang) {
+  if (!arena) return '';
+  if (arena.kind === 'conquest') {
+    const x = arena.card && DISTRICT[arena.card] ? L(DISTRICT[arena.card], lang) : '';
+    const who = arena.a ? `${arena.a.letter} · ${arena.a.name}` : '';
+    return arena.won ? `🏴 ${tg(lang, 'm_won', {x, who})}` : `🛡️ ${tg(lang, 'm_held', {x})}`;
+  }
+  if (arena.kind === 'marriage') return arena.ok ? `💍 ${tg(lang, 'm_married')}` : `💔 ${tg(lang, 'm_jilted')}`;
+  if (arena.kind === 'pyrrhic' && arena.lost) return `☠️ ${tg(lang, 'm_lost', {x: charName(arena.lost, lang)})}`;
+  if (arena.kind === 'extravagance') return tg(lang, 'arenaGave', {n: arena.total || 0});
+  return '';
+}
+
 function currentEvent(s) {
   const roll = s.rolls && s.rolls[0];
   const conquest = s.phase === 'conquest' && s.conquests && s.conquests[s.conquestAt];
@@ -1871,6 +1983,15 @@ function currentEvent(s) {
         b: {who: ownerOf(s, other), card: other},
       };
     }
+    if (s.dice.after === 'gamble') {
+      const who = (s.dice.meta && s.dice.meta.gambler) || (s.dice.sides.a && s.dice.sides.a.who);
+      return {
+        kind: 'lucky',
+        pending: true,
+        dice: s.dice,
+        a: {who, card: 'lucky'},
+      };
+    }
   }
   if (s.duel) {
     return {
@@ -1900,10 +2021,40 @@ function currentEvent(s) {
       card: s.cards[conquest.uid],
     };
   }
-  if (roll && ['pyrrhic', 'marriage', 'conquest', 'extravagance'].includes(roll.kind) && roll.at && Date.now() - roll.at < EVENT_SHOW_MS) {
+  if (roll && ['pyrrhic', 'marriage', 'conquest', 'extravagance', 'lucky'].includes(roll.kind) && roll.at && Date.now() - roll.at < EVENT_SHOW_MS) {
     return {...roll, pending: false};
   }
   return null;
+}
+
+/** Madness Lucky / Twins: show both faces; highlight the kept die (or both when summed). */
+function FortuneDicePair({fortune, face = null, launched, bonus = 0, base = null, mine = false, onLaunch, label, hint}) {
+  if (!fortune || !fortune.faces || fortune.faces.length < 2 || face == null) {
+    return <Dice3D face={face} launched={launched} bonus={bonus} base={base} mine={mine} onLaunch={onLaunch} label={label} hint={hint} />;
+  }
+  const [f0, f1] = fortune.faces;
+  const summed = Boolean(fortune.doubles || fortune.twinsSum);
+  return (
+    <div className={styles.fortuneDice} data-doubles={summed || undefined}>
+      {label && <p className={styles.dice3dLabel}>{label}</p>}
+      <div className={styles.fortuneDiceRow}>
+        {[0, 1].map((i) => {
+          const best = summed || fortune.best === i;
+          return (
+            <span key={i} className={styles.fortuneDieSlot} data-best={best ? '1' : undefined} data-dim={!best ? '1' : undefined}>
+              <Dice3D face={fortune.faces[i]} launched={launched} bonus={0} />
+            </span>
+          );
+        })}
+      </div>
+      {bonus > 0 && <span className={styles.dice3dBonus}>+{bonus}</span>}
+      <p className={styles.fortuneDiceSum}>
+        {summed ? `${f0}+${f1}=${face}` : `→ ${face}`}
+        {bonus > 0 ? ` +${bonus}` : ''}
+        {base != null ? ` +${base}` : ''}
+      </p>
+    </div>
+  );
 }
 
 function EventModal({s, g, lang, name}) {
@@ -1959,6 +2110,7 @@ function EventModal({s, g, lang, name}) {
     if (kind === 'conquest') result = ev.won ? `🏴 ${tg(lang, 'm_won', {x: L(DISTRICT[ev.card], lang), who: `${letterOf(s, ev.a.who)} · ${name(ev.a.who)}`})}` : `🛡️ ${tg(lang, 'm_held', {x: L(DISTRICT[ev.card], lang)})}`;
     if (kind === 'marriage') result = ev.ok ? `💍 ${tg(lang, 'm_married')}` : `💔 ${tg(lang, 'm_jilted')}`;
     if (kind === 'pyrrhic' && ev.lost) result = `☠️ ${tg(lang, 'm_lost', {x: charName(ev.lost, lang)})}`;
+    if (kind === 'lucky' && ev.a && ev.a.total != null) result = tg(lang, 'log_gamble', {n: ev.a.total});
   }
   const gifts = kind === 'extravagance' && ev.gifts ? Object.entries(ev.gifts) : [];
   const command = ev.command;
@@ -1996,16 +2148,27 @@ function EventModal({s, g, lang, name}) {
                     ? army(ev.a?.cards) + army(ev.a?.allyCards)
                     : army(ev.b?.cards) + army(ev.b?.allyCards) + wall + military;
               }
+              const fortune = sideDie.fortune || (ev[key] && ev[key].fortune) || null;
               return (
                 <div key={key} className={styles.diceDuelCol}>
                   {card && <CharCard k={card} lang={lang} size={40} />}
-                  <Dice3D face={sideDie.face} launched={sideDie.launched} bonus={sideDie.bonus} base={base} label={letterOf(s, sideDie.who)} />
+                  <FortuneDicePair
+                    fortune={fortune}
+                    face={sideDie.face}
+                    launched={sideDie.launched}
+                    bonus={sideDie.bonus}
+                    base={base}
+                    label={letterOf(s, sideDie.who)}
+                  />
                 </div>
               );
             })}
           </div>
         )}
         {pending && ev.dice && !ev.dice.revealed && <p className={shell.muted}>{tg(lang, 'rollWait')}</p>}
+        {pending && ev.dice && ev.dice.revealed && Object.values(ev.dice.sides || {}).some((x) => x.fortune && x.fortune.doubles) && (
+          <p className={shell.muted}>{tg(lang, 'fortuneDoubles')}</p>
+        )}
         <div className={styles.modalStage}>
           {side(ev.a, 'a')}
           <span className={styles.modalCenter}>
@@ -2049,6 +2212,9 @@ function EventModal({s, g, lang, name}) {
           </span>
         )}
         {kind === 'extravagance' && <p className={styles.modalResult}>{tg(lang, 'arenaGave', {n: ev.a.total})}</p>}
+        {kind === 'lucky' && !pending && ev.a && ev.a.fortune && ev.a.fortune.faces && (
+          <FortuneDicePair fortune={ev.a.fortune} face={ev.a.die} launched bonus={ev.a.bonus || 0} />
+        )}
         {result && <p className={styles.modalResult}>{result}</p>}
         {kind === 'conquest' && (ev.b?.military || 0) > 0 && (
           <p className={styles.militaryBonusLine} title={tg(lang, 'militaryBonusHint')}>
@@ -2371,9 +2537,15 @@ function PlayerCard({s, g, id, lang, active, hot, onInspect, onKick}) {
         <CoinStack n={s.gold[id] || 0} animateJoin size="sm" persistKey={`host-${id}`} />
       </span>
       <span className={styles.pCornerRight}>
-        {(s.practice && s.practice[id] && s.practice[id].score > 0) && (
-          <span className={styles.pPractice} title={tg(lang, 'practiceScore', {n: s.practice[id].score})}>
-            ✏{s.practice[id].score}
+        {(s.practice && s.practice[id] && (s.practice[id].asked || 0) > 0) && (
+          <span
+            className={styles.pPractice}
+            title={tg(lang, 'practiceScore', {
+              n: s.practice[id].score,
+              asked: s.practice[id].asked || 0,
+              max: PRACTICE_MAX,
+            })}>
+            ✏{s.practice[id].score}/{s.practice[id].asked || 0}
           </span>
         )}
         <span className={styles.pHand}>🃏{s.hand[id].length}</span>
@@ -2685,16 +2857,28 @@ function SultanPhone({view, lang, send}) {
   const newsKey = news
     ? `news-${news.round}-p${news.practice ? `${news.practice.rank}-${news.practice.n}` : '0'}-c${news.command ? `${news.command.kind}-${news.command.roundsLeft}` : '0'}`
     : '';
+  const arenaKey = news && news.arena ? `arena-${news.arena.kind}-${news.arena.at}` : '';
   const [newsDoneFor, setNewsDoneFor] = useState('');
+  const [arenaDoneFor, setArenaDoneFor] = useState('');
   const [newsChallengeOpen, setNewsChallengeOpen] = useState(false);
-  const showNews = Boolean(news && newsKey && newsDoneFor !== newsKey && (news.practice || news.command));
+  const showMetaNews = Boolean(news && newsKey && newsDoneFor !== newsKey && (news.practice || news.command));
+  const showArenaNews = Boolean(news && arenaKey && arenaDoneFor !== arenaKey);
+  const showNews = showMetaNews || showArenaNews;
   const finishNews = useCallback(() => {
     setNewsChallengeOpen(false);
-    setNewsDoneFor(newsKey);
-  }, [newsKey]);
+    if (showMetaNews) setNewsDoneFor(newsKey);
+    if (showArenaNews) setArenaDoneFor(arenaKey);
+  }, [showMetaNews, showArenaNews, newsKey, arenaKey]);
   useEffect(() => {
     if (!showNews) setNewsChallengeOpen(false);
   }, [showNews]);
+  // Match host arena timing: auto-dismiss the result when the show window ends.
+  useEffect(() => {
+    if (!showArenaNews || !news || !news.arena) return undefined;
+    const left = Math.max(0, (news.arena.at || 0) + EVENT_SHOW_MS - Date.now());
+    const t = window.setTimeout(() => setArenaDoneFor(arenaKey), left + 50);
+    return () => window.clearTimeout(t);
+  }, [showArenaNews, arenaKey, news && news.arena && news.arena.at]);
   useEffect(() => {
     if (!showNews || inspect || newsChallengeOpen) return undefined;
     const onKey = (e) => {
@@ -2777,11 +2961,62 @@ function SultanPhone({view, lang, send}) {
         }
       />
     ) : null;
+  const newsArena = showArenaNews && news.arena ? news.arena : null;
+  const newsArenaResult = newsArena ? arenaResultLine(newsArena, lang) : '';
+  const newsArenaSide = (side, which) => {
+    if (!side) return null;
+    const keys = side.card ? [side.card] : [...(side.cards || []), ...(side.allyCards || [])];
+    const lost = newsArena.kind === 'pyrrhic' && side.card && newsArena.lost === side.card;
+    const aWins =
+      newsArena.kind === 'marriage'
+        ? Boolean(newsArena.ok)
+        : newsArena.kind === 'conquest'
+          ? Boolean(newsArena.won)
+          : Boolean(newsArena.a && newsArena.b && newsArena.a.total > newsArena.b.total);
+    const win = newsArena.kind !== 'extravagance' && (which === 'a' ? aWins : !aWins);
+    return (
+      <div className={styles.newsArenaSide} data-side={which} data-lost={lost || undefined} data-win={win || undefined}>
+        <div className={styles.newsArenaCards}>
+          {keys.slice(0, 4).map((k) => (
+            <CharCard key={k} k={k} lang={lang} size={keys.length > 1 ? 40 : 64} stats={view.statsOn} />
+          ))}
+        </div>
+        <span className={styles.newsArenaWho}>
+          <b>{side.letter}</b> {side.name}
+          {side.allyLetter ? ` + ${side.allyLetter}` : ''}
+        </span>
+        {side.total != null && newsArena.kind !== 'extravagance' && <span className={styles.newsArenaTotal}>{side.total}</span>}
+      </div>
+    );
+  };
   const newsModal = showNews ? (
     <div className={styles.practiceRewardScrim} role="dialog" aria-label={tg(lang, 'newsTitle')} onClick={finishNews}>
       <div className={styles.practiceRewardCard} onClick={(e) => e.stopPropagation()}>
-        <p className={styles.newsTitle}>{tg(lang, 'newsTitle')}</p>
-        {news.command && (
+        <p className={styles.newsTitle}>{newsArena ? tg(lang, `arena_${newsArena.kind}`) : tg(lang, 'newsTitle')}</p>
+        {newsArena && (
+          <div className={styles.newsArenaBlock}>
+            {newsArena.kind === 'extravagance' ? (
+              <>
+                {newsArenaSide(newsArena.a, 'a')}
+                <ul className={styles.newsArenaGifts}>
+                  {(newsArena.gifts || []).map((g) => (
+                    <li key={g.id}>
+                      <b>{g.letter}</b> {g.name} +{g.n}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <div className={styles.newsArenaRow}>
+                {newsArenaSide(newsArena.a, 'a')}
+                <span className={styles.newsArenaVs}>vs</span>
+                {newsArenaSide(newsArena.b, 'b')}
+              </div>
+            )}
+            {newsArenaResult && <p className={styles.newsArenaResult}>{newsArenaResult}</p>}
+          </div>
+        )}
+        {showMetaNews && news.command && (
           <div className={styles.newsCommandBlock}>
             <p className={styles.newsGotLabel}>{tg(lang, 'newsCommand')}</p>
             <button
@@ -2791,7 +3026,7 @@ function SultanPhone({view, lang, send}) {
               onClick={() => openEvent(news.command)}>
               <EventCard ev={news.command} lang={lang} size={88} dueBadge={news.command.roundsLeft} />
             </button>
-            <p className={styles.newsCommandHint}>{tg(lang, 'roundsLeft', {n: news.command.roundsLeft})}</p>
+            <p className={styles.newsCommandHint}>{tg(lang, 'commandDeadlineWarn', {n: news.command.roundsLeft})}</p>
             {news.challengeQueued && <p className={styles.newsCommandHint}>{tg(lang, 'challengeQueued')}</p>}
             {news.canChallenge && news.challengeTargets && news.challengeTargets.length > 0 && (
               newsChallengeOpen ? (
@@ -2820,7 +3055,7 @@ function SultanPhone({view, lang, send}) {
             )}
           </div>
         )}
-        {news.practice && (
+        {showMetaNews && news.practice && (
           <>
             <p className={styles.practiceRewardPlus}>
               {tg(lang, 'practiceRewardPlus', {n: news.practice.n})}
@@ -2829,6 +3064,7 @@ function SultanPhone({view, lang, send}) {
               </span>
             </p>
             <p className={styles.practiceRewardRank}>{tg(lang, 'practiceRewardRank', {rank: news.practice.rank})}</p>
+            {news.practice.perfect && <p className={styles.practiceRewardRank}>{tg(lang, 'practiceRewardPerfect')}</p>}
           </>
         )}
         <button type="button" className="button" onClick={finishNews}>
@@ -2846,6 +3082,11 @@ function SultanPhone({view, lang, send}) {
         </p>
         <div className={styles.myTreasure}>
           <CoinStack n={view.gold} animateJoin size="sm" persistKey={view.me ? `treasure-${view.me}` : null} />
+          {view.goldGain > 0 && (
+            <span className={styles.goldGainThisTurn} title={tg(lang, 'goldGainTurn', {n: view.goldGain})}>
+              {tg(lang, 'goldGainTurn', {n: view.goldGain})}
+            </span>
+          )}
         </div>
       </div>
       {view.out && <p className={styles.last}>{tg(lang, 'youAreOut')}</p>}
@@ -3024,7 +3265,9 @@ function SultanPhone({view, lang, send}) {
         ) : (
           <button type="button" className={`button button--lg button--block ${styles.practiceBtn}`} onClick={() => setPracticeOpen(true)}>
             {tg(lang, 'practice')}
-            {view.practice.score > 0 ? ` · ${view.practice.score}` : ''}
+            {view.practice.asked > 0
+              ? ` · ${view.practice.score}/${view.practice.max || PRACTICE_MAX}`
+              : ''}
           </button>
         )
       ) : null;
@@ -3066,7 +3309,7 @@ function SultanPhone({view, lang, send}) {
     return (
       <>
         {view.prompt && <PromptCard view={view} lang={lang} send={send} openChar={openChar} />}
-        <TurnView view={view} lang={lang} send={send} openChar={openChar} openEvent={openEvent} />
+        <TurnView view={view} lang={lang} send={send} openChar={openChar} openDistrict={openDistrict} openEvent={openEvent} />
         {status}
         {newsModal}
         {revealModal}
@@ -3084,7 +3327,9 @@ function SultanPhone({view, lang, send}) {
       ) : (
         <button type="button" className={`button button--lg button--block ${styles.practiceBtn}`} onClick={() => setPracticeOpen(true)}>
           {tg(lang, 'practice')}
-          {view.practice.score > 0 ? ` · ${view.practice.score}` : ''}
+          {view.practice.asked > 0
+            ? ` · ${view.practice.score}/${view.practice.max || PRACTICE_MAX}`
+            : ''}
         </button>
       )
     ) : null;
@@ -3301,7 +3546,8 @@ function DiceDuelView({view, lang, send}) {
       <div className={styles.diceDuelRow}>
         {sides.map((side) => (
           <div key={side.key || `${side.letter}-${side.card || ''}`} className={styles.diceDuelCol}>
-            <Dice3D
+            <FortuneDicePair
+              fortune={side.fortune}
               face={side.face}
               launched={side.launched}
               bonus={side.bonus}
@@ -3328,6 +3574,7 @@ function DiceDuelView({view, lang, send}) {
                 {tg(lang, 'militaryBonus', {n: d.militaryBonus})}
               </span>
             )}
+            {d.revealed && side.fortune && side.fortune.doubles && <p className={shell.muted}>{tg(lang, 'fortuneDoubles')}</p>}
           </div>
         ))}
       </div>
@@ -3377,7 +3624,7 @@ function fillQuizLines(lines, ans, lang = 'en') {
 function PracticePanel({view, lang, send, onClose}) {
   const practice = view.practice;
   useEffect(() => {
-    if (!practice || !practice.can || practice.question) return;
+    if (!practice || !practice.can || practice.done || practice.question) return;
     send({action: 'practice', start: true});
   }, [practice, send]);
   if (!practice || !practice.can) return null;
@@ -3392,7 +3639,13 @@ function PracticePanel({view, lang, send, onClose}) {
         </button>
       </div>
       <p className={shell.muted}>{tg(lang, 'practiceRule')}</p>
-      <p className={styles.practiceScore}>{tg(lang, 'practiceScore', {n: practice.score})}</p>
+      <p className={styles.practiceScore}>
+        {tg(lang, 'practiceScore', {
+          n: practice.score,
+          asked: practice.asked || 0,
+          max: practice.max || PRACTICE_MAX,
+        })}
+      </p>
       {last && (
         <div className={styles.practiceLast} data-ok={last.ok ? '1' : '0'}>
           {last.ok ? (
@@ -3413,7 +3666,19 @@ function PracticePanel({view, lang, send, onClose}) {
           )}
         </div>
       )}
-      {q && <MathPad key={`${practice.score}-${last ? last.a : 'start'}`} question={q} lang={lang} onAnswer={(value) => send({action: 'practice', value})} okLabel="OK" />}
+      {practice.done ? (
+        <p className={shell.muted}>{tg(lang, 'practiceDone')}</p>
+      ) : (
+        q && (
+          <MathPad
+            key={`${practice.asked}-${practice.score}-${last ? last.a : 'start'}`}
+            question={q}
+            lang={lang}
+            onAnswer={(value) => send({action: 'practice', value})}
+            okLabel="OK"
+          />
+        )
+      )}
     </div>
   );
 }
@@ -3756,7 +4021,14 @@ function PromptCard({view, lang, send, openChar}) {
               <CharCard k={p.other} lang={lang} size={60} stats />
             </button>
           </div>
-          <p>{tg(lang, 'p_date', {name: p.from, mine: charName(p.mine, lang), other: charName(p.other, lang)})}</p>
+          <p>
+            {tg(lang, 'p_date', {
+              name: p.from,
+              mine: charName(p.mine, lang),
+              other: charName(p.other, lang),
+              n: p.refuseCost || 2,
+            })}
+          </p>
           {yesNo(tg(lang, 'agree'), tg(lang, 'refuse'))}
         </>
       )}
@@ -3877,17 +4149,37 @@ function ConquerAllyStep({pick, targets, players, me, lang, onChange, onBack, on
   );
 }
 
-function ExtravaganceMenu({charisma, players, me, gifts, setGifts, lang, onSend}) {
-  const total = Object.values(gifts).reduce((a, b) => a + b, 0);
+function ExtravaganceMenu({charisma, charismaBase, kingDouble, players, me, gifts, setGifts, lang, onSend}) {
+  const total = Object.values(gifts).reduce((a, b) => a + (b || 0), 0);
+  const left = Math.max(0, charisma - total);
   const others = players.filter((p) => p.id !== me);
+  const sent = useRef(false);
+  useEffect(() => {
+    sent.current = false;
+  }, [charisma, me]);
+  useEffect(() => {
+    if (sent.current || charisma < 1 || total !== charisma || !others.length) return;
+    sent.current = true;
+    onSend(gifts);
+  }, [total, charisma, gifts, others.length, onSend]);
   return (
-    <>
+    <div className={styles.extravaganceMenu}>
       <p className={shell.muted}>{tg(lang, 'extravagance', {n: charisma})}</p>
+      {kingDouble && (
+        <p className={styles.extravaganceKingHint}>
+          {tg(lang, 'extravaganceKing', {base: charismaBase != null ? charismaBase : Math.floor(charisma / 2), n: charisma})}
+        </p>
+      )}
+      <div className={styles.extravagancePool}>
+        <span>{tg(lang, 'toGive', {n: left})}</span>
+        <CoinStack n={left} animateJoin size="sm" persistKey={me ? `extra-left-${me}` : null} />
+      </div>
       <button
         type="button"
         className="button button--secondary button--block"
+        disabled={left < 1 || !others.length}
         onClick={() => {
-          if (!others.length) return;
+          if (!others.length || charisma < 1) return;
           const base = Math.floor(charisma / others.length);
           const rem = charisma - base * others.length;
           const next = {};
@@ -3898,17 +4190,25 @@ function ExtravaganceMenu({charisma, players, me, gifts, setGifts, lang, onSend}
         }}>
         {tg(lang, 'splitEven')}
       </button>
-      <div className={shell.choiceGrid}>
-        {others.map((p) => (
-          <button key={p.id} type="button" className="button button--sm" disabled={total >= charisma} onClick={() => setGifts((g) => ({...g, [p.id]: (g[p.id] || 0) + 1}))}>
-            {tg(lang, 'give')} → {p.name} ({gifts[p.id] || 0})
-          </button>
-        ))}
+      <div className={styles.extravaganceGiveGrid}>
+        {others.map((p) => {
+          const n = gifts[p.id] || 0;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className={styles.extravaganceGiveBtn}
+              disabled={left < 1}
+              onClick={() => setGifts((g) => ({...g, [p.id]: (g[p.id] || 0) + 1}))}>
+              <span className={styles.extravaganceGiveName}>
+                {tg(lang, 'give')} → {p.name}
+              </span>
+              <CoinStack n={n} animateJoin size="sm" persistKey={me ? `extra-gift-${me}-${p.id}` : null} />
+            </button>
+          );
+        })}
       </div>
-      <button type="button" className="button" disabled={total !== charisma} onClick={() => onSend(gifts)}>
-        {charisma - total > 0 ? tg(lang, 'toGive', {n: charisma - total}) : tg(lang, 'extravagance', {n: charisma})}
-      </button>
-    </>
+    </div>
   );
 }
 
@@ -4082,11 +4382,17 @@ function SoftPanel({view, lang, send, openChar}) {
             onToggle={() => toggle('extravagance')}
             need
             card={<EventCard ev={cmd('extravagance') || {kind: 'extravagance', frame: 'gold'}} lang={lang} size={52} />}
-            title={tg(lang, 'extravagance', {n: soft.charisma})}
+            title={
+              soft.kingDouble
+                ? tg(lang, 'extravaganceKing', {base: soft.charismaBase, n: soft.charisma})
+                : tg(lang, 'extravagance', {n: soft.charisma})
+            }
             openLabel={openL}
             closeLabel={closeL}>
             <ExtravaganceMenu
               charisma={soft.charisma}
+              charismaBase={soft.charismaBase}
+              kingDouble={soft.kingDouble}
               players={view.players}
               me={view.me}
               gifts={gifts}
@@ -4101,16 +4407,16 @@ function SoftPanel({view, lang, send, openChar}) {
   );
 }
 
-function TurnView({view, lang, send, openChar, openEvent}) {
+function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
   const tv = view.turn;
   const c = charOf(tv.card);
   const act = (msg) => send({...msg, card: tv.card});
   const hasTwins = view.mine.some((x) => x.key === 'twins');
   const liveAbility =
-    tv.card === 'lucky' && hasTwins
+    tv.card === 'lucky' && hasTwins && !view.madness
       ? lang === 'zh'
-        ? '付 1 金币：掷两次骰，获得结果之和减 2。'
-        : 'Pay 1 coin: roll twice, gain the total minus 2.'
+        ? '付 1 金币：掷两次骰，获得结果之和减 1。限时内点掷可 +1。'
+        : 'Pay 1 coin: roll twice and sum, then −1. Tap early for +1.'
       : charAbility(tv.card, lang, Boolean(view.madness));
   const [guessTarget, setGuessTarget] = useState(null);
   const [redraw, setRedraw] = useState([]);
@@ -4140,12 +4446,13 @@ function TurnView({view, lang, send, openChar, openEvent}) {
     return (
       <>
         {header}
-        <div className={styles.incomePick}>
-          <button type="button" className={`button button--lg ${styles.incomePickBtn}`} onClick={() => act({action: 'gold'})}>
+        <p className={styles.choiceFirstHint}>{tg(lang, 'income')}</p>
+        <div className={styles.incomePick} data-need="1">
+          <button type="button" className={`button button--lg button--primary ${styles.incomePickBtn}`} onClick={() => act({action: 'gold'})}>
             <span className={styles.incomePickIcon}>{coin}</span>
             <span className={styles.incomePickText}>{tg(lang, 'takeGold')}</span>
           </button>
-          <button type="button" className={`button button--lg ${styles.incomePickBtn}`} onClick={() => act({action: 'cards'})}>
+          <button type="button" className={`button button--lg button--primary ${styles.incomePickBtn}`} onClick={() => act({action: 'cards'})}>
             <span className={styles.incomePickIcon}>🃏</span>
             <span className={styles.incomePickText}>{tg(lang, 'takeCards')}</span>
           </button>
@@ -4157,12 +4464,12 @@ function TurnView({view, lang, send, openChar, openEvent}) {
     return (
       <>
         <p className={shell.bigText}>{tg(lang, 'keepOne')}</p>
-        <div className={styles.keepPick}>
+        <div className={styles.keepPick} data-need="1">
           {tv.drawn.map((d) => (
             <button
               key={d.uid}
               type="button"
-              className={`${styles.cardButton} ${styles.keepPickCard}`}
+              className={`${styles.cardButton} ${styles.keepPickCard} ${styles.choiceFirstBtn}`}
               onClick={() => act({action: 'keep', uid: d.uid})}>
               <DistrictCard k={d.key} lang={lang} size={180} />
             </button>
@@ -4323,15 +4630,40 @@ function TurnView({view, lang, send, openChar, openEvent}) {
       );
     return null;
   };
+  const buildables = tv.buildLeft > 0 ? view.hand.filter((h) => h.ok) : [];
   return (
     <>
       {header}
+      {buildables.length > 0 && (
+        <div className={styles.buildFirst} data-need="1">
+          <p className={styles.choiceFirstHint}>{tg(lang, 'tapBuild')}</p>
+          <div className={styles.buildFirstRow}>
+            {buildables.map((h) => (
+              <button
+                key={h.uid}
+                type="button"
+                className={`${styles.cardButton} ${styles.buildable} ${styles.choiceFirstBtn}`}
+                aria-pressed="true"
+                onClick={() =>
+                  openDistrict(h.key, {
+                    gold: view.gold,
+                    action: {
+                      label: tg(lang, 'buildThis'),
+                      onClick: () => act({action: 'build', uid: h.uid}),
+                    },
+                  })
+                }>
+                <DistrictCard k={h.key} lang={lang} size={70} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {tv.stealFrom &&
         panel(
           tg(lang, 'stealPick'),
           <DistrictTargetList items={tv.stealFrom} lang={lang} onPick={(x) => act({action: 'steal', uid: x.uid})} />,
         )}
-      {tv.buildLeft > 0 && view.hand.some((h) => h.ok) && <p className={shell.muted}>{tg(lang, 'tapBuild')}</p>}
       {tv.usesLeft > 1 && <p className={shell.kicker}>{tg(lang, 'abilityLeft', {n: tv.usesLeft})}</p>}
       {ability()}
       {tv.smithy && (
@@ -4424,11 +4756,17 @@ function TurnView({view, lang, send, openChar, openEvent}) {
               onToggle={() => toggle('extravagance')}
               need
               card={<EventCard ev={ev('extravagance')} lang={lang} size={52} dueBadge={ev('extravagance').roundsLeft} />}
-              title={tg(lang, 'extravagance', {n: tv.charisma})}
+              title={
+                tv.kingDouble
+                  ? tg(lang, 'extravaganceKing', {base: tv.charismaBase, n: tv.charisma})
+                  : tg(lang, 'extravagance', {n: tv.charisma})
+              }
               openLabel={openL}
               closeLabel={closeL}>
               <ExtravaganceMenu
                 charisma={tv.charisma}
+                charismaBase={tv.charismaBase}
+                kingDouble={tv.kingDouble}
                 players={view.players}
                 me={view.me}
                 gifts={gifts}

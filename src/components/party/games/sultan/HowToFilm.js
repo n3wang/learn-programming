@@ -71,8 +71,22 @@ function caption(scene, lang, goal) {
   return zh ? '区域价值，五种 +3，最先完成 +4，再加上独特奖励。' : 'District values, +3 for five types, +4 for finishing first, plus Unique bonuses.';
 }
 
+/** 1-based howTo step index for the scene currently on screen (matches the rules `<ol>`). */
+function howToStepFor(scene, settings = {}) {
+  const madness = settings.mode === 'madness' || settings.mode === 'says';
+  const commands = madness || settings.events === 'on';
+  if (scene === 'city') return 1;
+  if (scene === 'pick' || scene === 'math' || scene === 'secret' || scene === 'pay' || scene === 'citizen' || scene === 'gold') {
+    return 2;
+  }
+  if (scene === 'turn') return 3;
+  if (scene === 'dup') return 4;
+  if (scene === 'score') return commands ? 8 : 5;
+  return 1;
+}
+
 /** Looping how-to, drawn with the game's own buildings, characters and tokens. */
-export default function HowToFilm({lang = 'en', settings = {}}) {
+export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
   const madness = settings.mode === 'madness' || settings.mode === 'says';
   const auction = settings.select === 'auction';
   const kind = auction ? (settings.math === 'off' ? 'gold' : 'math') : 'pick';
@@ -103,6 +117,12 @@ export default function HowToFilm({lang = 'en', settings = {}}) {
       ? {scene: 'math', n: 2}
       : {scene: 'city', n: goal}
     : plan[tick % plan.length];
+  const howToStep = howToStepFor(step.scene, settings);
+
+  useEffect(() => {
+    if (typeof onStep === 'function') onStep(howToStep);
+  }, [howToStep, onStep]);
+
   const city = built.slice(0, step.scene === 'city' ? step.n : built.length).map((key, i) => ({uid: `${key}-${i}`, key}));
   const sum = built.reduce((n, key) => n + DISTRICT[key].cost, 0);
   const types = new Set(built.map((key) => DISTRICT[key].type));
@@ -253,7 +273,12 @@ export default function HowToFilm({lang = 'en', settings = {}}) {
           </ul>
         ) : null}
       </div>
-      <p className={styles.filmCaption}>{caption(step.scene, lang, goal)}</p>
+      <p className={styles.filmCaption}>
+        <span className={styles.filmCaptionNum} aria-hidden="true">
+          {howToStep}
+        </span>
+        <span>{caption(step.scene, lang, goal)}</span>
+      </p>
     </div>
   );
 }

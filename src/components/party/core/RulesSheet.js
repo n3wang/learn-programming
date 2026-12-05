@@ -108,16 +108,19 @@ export default function RulesSheet({mod, lang, compact = false, settings = null,
     else groups.push({group: row.group || '', rows: [row]});
   }
   const [peek, setPeek] = useState(null);
+  const [filmStep, setFilmStep] = useState(null);
   const Film = mod.howFilm;
   const HelpTop = mod.HelpTop;
 
   return (
     <div className={styles.rules} data-compact={compact}>
       {HelpTop ? <HelpTop lang={lang} settings={settings || {}} view={view} compact={compact} /> : null}
-      {Film ? <Film lang={lang} settings={settings || {}} /> : null}
+      {Film ? <Film lang={lang} settings={settings || {}} onStep={setFilmStep} /> : null}
       <ol className={styles.rulesSteps}>
         {steps.map((step, i) => (
-          <li key={i}>{step}</li>
+          <li key={i} data-active={filmStep === i + 1 ? 'true' : undefined}>
+            {step}
+          </li>
         ))}
       </ol>
       {sections.map((section) => (

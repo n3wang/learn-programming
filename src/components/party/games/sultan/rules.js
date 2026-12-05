@@ -120,23 +120,24 @@ function finishResultShow(s, ctx) {
 }
 
 /**
- * Contested rolls (marriage / conquest / pyrrhic): two sides `a` and `b`,
- * each with a `who` (player id). Same player may own both (dating your own
- * pair) — keys stay distinct so each character still gets its own die.
- * Tap before the 5s deadline → +1 attention; auto-launch otherwise.
+ * Contested rolls (marriage / conquest / pyrrhic) or Lucky gamble: sides each
+ * have a `who`. Same player may own both (dating your own pair) — keys stay
+ * distinct. Tap before the 5s deadline → +1 attention; auto-launch otherwise.
+ * Madness + Lucky: that side rolls twice — keep the higher, or sum if doubles.
  */
 function beginDice(s, ctx, spec) {
   const [whoA, whoB] = spec.rollers || [];
-  if (!whoA || !whoB) return;
+  if (!whoA) return;
   holdDeadline(s, ctx);
+  const sides = {
+    a: {who: whoA, launched: false, bonus: 0, face: null, fortune: null},
+  };
+  if (whoB) sides.b = {who: whoB, launched: false, bonus: 0, face: null, fortune: null};
   s.dice = {
     kind: spec.kind,
     meta: spec.meta || {},
     after: spec.after,
-    sides: {
-      a: {who: whoA, launched: false, bonus: 0, face: null},
-      b: {who: whoB, launched: false, bonus: 0, face: null},
-    },
+    sides,
     deadline: ctx.now + duration(ctx, DICE_S),
     revealed: false,
   };
@@ -171,16 +172,71 @@ function forceLaunchRemaining(s, ctx) {
   return true;
 }
 
+/** Madness Lucky: two faces — keep the higher, or add them when they match. */
+function fortuneRoll(ctx) {
+  const d1 = roll(ctx);
+  const d2 = roll(ctx);
+  const doubles = d1 === d2;
+  return {
+    faces: [d1, d2],
+    face: doubles ? d1 + d2 : Math.max(d1, d2),
+    doubles,
+    best: doubles ? null : d1 >= d2 ? 0 : 1,
+  };
+}
+
+/** True when this contested side should use Lucky’s Madness fortune roll. */
+function sideUsesFortune(s, d, key) {
+  if (!madnessMode(s) || !d) return false;
+  if (d.after === 'gamble') return true;
+  if (d.after === 'marriage') {
+    const card = key === 'a' ? d.meta && d.meta.mine : d.meta && d.meta.other;
+    return card === 'lucky';
+  }
+  if (d.after === 'duel' && s.duel) {
+    const card = key === 'a' ? s.duel.champA : s.duel.champB;
+    return card === 'lucky';
+  }
+  if (d.after === 'conquest') {
+    const c = s.conquests && d.meta && s.conquests[d.meta.index];
+    if (!c) return false;
+    const who = key === 'a' ? c.attacker : c.defender;
+    return Boolean(who && (s.hold[who] || []).includes('lucky'));
+  }
+  return false;
+}
+
+function assignSideFace(s, ctx, d, key) {
+  const side = d.sides[key];
+  if (!side) return;
+  if (sideUsesFortune(s, d, key)) {
+    const f = fortuneRoll(ctx);
+    side.face = f.face;
+    side.fortune = f;
+    return;
+  }
+  // Classic Lucky + Twins on own gamble: two dice summed into the face.
+  if (d.after === 'gamble' && d.meta && d.meta.twins) {
+    const d1 = roll(ctx);
+    const d2 = roll(ctx);
+    side.face = d1 + d2;
+    side.fortune = {faces: [d1, d2], face: d1 + d2, doubles: false, best: null, twinsSum: true};
+    return;
+  }
+  side.face = roll(ctx);
+  side.fortune = null;
+}
+
 function settleDice(s, ctx) {
   const d = s.dice;
   if (!d || d.revealed) return;
-  for (const side of Object.values(d.sides)) side.face = roll(ctx);
+  for (const key of Object.keys(d.sides)) assignSideFace(s, ctx, d, key);
   d.revealed = true;
   d.revealAt = ctx.now;
-  // Short settle window only — do not keep the long pre-roll deadline or the
-  // table sits idle after both sides already threw.
-  s.deadline = d.revealAt + 1300;
-  // Leave faces on state ~1.2s so phones can play the 3D settle, then applyDiceOutcome via tick.
+  // Fortune pair needs a beat longer so the host can read both faces.
+  const fortune = Object.values(d.sides).some((side) => side.fortune && side.fortune.faces);
+  s.deadline = d.revealAt + (fortune ? 1800 : 1300);
+  // Leave faces on state so phones can play the 3D settle, then applyDiceOutcome via tick.
 }
 
 function sideTotal(s, key, base) {
@@ -189,9 +245,49 @@ function sideTotal(s, key, base) {
   return (side.face || 0) + (side.bonus || 0) + (base || 0);
 }
 
+function packDieSide(side, extra = {}) {
+  if (!side) return null;
+  return {
+    ...extra,
+    die: side.face,
+    bonus: side.bonus,
+    fortune: side.fortune || null,
+  };
+}
+
+function resumeAfterGambleDice(s, ctx) {
+  const held = s.heldMs || 0;
+  s.heldMs = null;
+  s.dice = null;
+  if (held > 0) s.deadline = ctx.now + held;
+  else s.deadline = 0;
+}
+
 function applyDiceOutcome(s, ctx) {
   const d = s.dice;
-  if (!d || !d.sides || !d.sides.a || !d.sides.b) {
+  if (!d || !d.sides || !d.sides.a) {
+    s.dice = null;
+    return;
+  }
+  if (d.after === 'gamble') {
+    const id = d.meta && d.meta.gambler;
+    const side = d.sides.a;
+    const won = Math.max(0, (side.face || 0) + (side.bonus || 0) - 1);
+    if (id) {
+      gainGold(s, id, won);
+      s.rolls = [
+        {
+          kind: 'lucky',
+          a: packDieSide(side, {who: id, card: 'lucky', total: won}),
+          at: ctx.now,
+        },
+      ];
+      log(s, {kind: 'gamble', actor: id, n: won});
+    }
+    resumeAfterGambleDice(s, ctx);
+    return;
+  }
+  if (!d.sides.b) {
     s.dice = null;
     return;
   }
@@ -204,8 +300,8 @@ function applyDiceOutcome(s, ctx) {
     let b = sideTotal(s, 'b', chaOther);
     // Fresh faces only if the totals tied after bonuses (keep tap bonuses).
     while (a === b) {
-      d.sides.a.face = roll(ctx);
-      d.sides.b.face = roll(ctx);
+      assignSideFace(s, ctx, d, 'a');
+      assignSideFace(s, ctx, d, 'b');
       a = sideTotal(s, 'a', chaMine);
       b = sideTotal(s, 'b', chaOther);
     }
@@ -213,8 +309,8 @@ function applyDiceOutcome(s, ctx) {
       {
         kind: 'marriage',
         command: commandSnap(s, suitor, 'marriage'),
-        a: {who: suitor, card: mine, die: d.sides.a.face, bonus: d.sides.a.bonus, total: a},
-        b: {who: otherOwner, card: other, die: d.sides.b.face, bonus: d.sides.b.bonus, total: b},
+        a: packDieSide(d.sides.a, {who: suitor, card: mine, total: a}),
+        b: packDieSide(d.sides.b, {who: otherOwner, card: other, total: b}),
         ok: a > b,
         at: ctx.now,
       },
@@ -223,7 +319,7 @@ function applyDiceOutcome(s, ctx) {
       linkMarriage(s, mine, other);
       cue(s, 'married');
       log(s, {kind: 'married', actor: suitor, card: mine, other});
-      completeCommand(s, ctx, 'marriage', suitor);
+      autoBreakCommand(s, ctx, suitor, 'marriage');
       // Invitee with a marriage command: if either dating character meets their tier, theirs breaks too.
       if (otherOwner && otherOwner !== suitor) maybeBreakCommand(s, ctx, otherOwner, 'marriage', [mine, other]);
     } else log(s, {kind: 'date_failed', actor: suitor, card: mine, other});
@@ -246,26 +342,22 @@ function applyDiceOutcome(s, ctx) {
       {
         kind: 'conquest',
         command: commandSnap(s, c.attacker, 'conquest'),
-        a: {
+        a: packDieSide(d.sides.a, {
           who: c.attacker,
           ally: c.ally,
           cards: (s.hold[c.attacker] || []).filter((k) => s.revealed[k]),
           allyCards: c.ally ? (s.hold[c.ally] || []).filter((k) => s.revealed[k]) : [],
-          die: d.sides.a.face,
-          bonus: d.sides.a.bonus,
           total: attack,
-        },
-        b: {
+        }),
+        b: packDieSide(d.sides.b, {
           who: c.defender,
           ally: c.defAlly,
           cards: (s.hold[c.defender] || []).filter((k) => s.revealed[k]),
           allyCards: c.defAlly ? (s.hold[c.defAlly] || []).filter((k) => s.revealed[k]) : [],
-          die: d.sides.b.face,
-          bonus: d.sides.b.bonus,
           wall,
           military,
           total: defend,
-        },
+        }),
         card: s.cards[c.uid],
         won: attack > defend && !blocksDup(s, c.attacker, s.cards[c.uid]),
         at: ctx.now,
@@ -273,10 +365,14 @@ function applyDiceOutcome(s, ctx) {
     ];
     s.dice = null;
     if (attack > defend && !blocksDup(s, c.attacker, s.cards[c.uid])) {
-      moveDistrict(s, c.defender, c.attacker, c.uid);
+      // Value (incl. Scholar invest) before ownership changes — ally tier check uses it too.
+      const uid = c.uid;
+      moveDistrict(s, c.defender, c.attacker, uid);
       cue(s, 'conquered');
-      log(s, {kind: 'conquered', actor: c.attacker, target: c.defender, card: s.cards[c.uid]});
-      completeCommand(s, ctx, 'conquest', c.attacker);
+      log(s, {kind: 'conquered', actor: c.attacker, target: c.defender, card: s.cards[uid]});
+      autoBreakCommand(s, ctx, c.attacker, 'conquest');
+      // Attack ally: same district can break their Conquest if its value covers their tier.
+      if (c.ally) maybeBreakConquestByDistrict(s, ctx, c.ally, uid);
     } else log(s, {kind: 'held', actor: c.defender, target: c.attacker, card: s.cards[c.uid]});
     beginResultShow(s, ctx, 'nextConquest');
     return;
@@ -293,28 +389,28 @@ function applyDiceOutcome(s, ctx) {
     let ra = sideTotal(s, 'a', combatA);
     let rb = sideTotal(s, 'b', combatB);
     while (ra === rb) {
-      d.sides.a.face = roll(ctx);
-      d.sides.b.face = roll(ctx);
+      assignSideFace(s, ctx, d, 'a');
+      assignSideFace(s, ctx, d, 'b');
       ra = sideTotal(s, 'a', combatA);
       rb = sideTotal(s, 'b', combatB);
     }
     const [win, loseCard, lose] = ra > rb ? [a, champB, b] : [b, champA, a];
     s.gold[a] -= bet;
     s.gold[b] -= bet;
-    s.gold[win] += bet * 2;
+    gainGold(s, win, bet * 2);
     s.rolls = [
       {
         kind: 'pyrrhic',
         command: commandSnap(s, a, 'pyrrhic'),
-        a: {who: a, card: champA, die: d.sides.a.face, bonus: d.sides.a.bonus, total: ra},
-        b: {who: b, card: champB, die: d.sides.b.face, bonus: d.sides.b.bonus, total: rb},
+        a: packDieSide(d.sides.a, {who: a, card: champA, total: ra}),
+        b: packDieSide(d.sides.b, {who: b, card: champB, total: rb}),
         lost: loseCard,
         at: ctx.now,
       },
     ];
     if (lose && loseCard) removeCard(s, lose, loseCard);
     log(s, {kind: 'duel', actor: win, target: lose, card: loseCard, n: bet * 2});
-    completeCommand(s, ctx, 'pyrrhic', a);
+    autoBreakCommand(s, ctx, a, 'pyrrhic');
     // Challenged player with a Pyrrhic: if a champion on the field meets their tier, theirs breaks too.
     maybeBreakCommand(s, ctx, b, 'pyrrhic', [champA, champB].filter(Boolean));
     cue(s, 'duel_end');
@@ -348,6 +444,19 @@ export function extravaganceTotal(s, id) {
   return (s.hold[id] || []).includes('king') ? base * 2 : base;
 }
 
+/** Coins gained this character-call (income, effects, gifts) — shown as +N beside the purse. */
+function resetTurnGains(s) {
+  s.turnGain = Object.fromEntries((s.seats || []).map((id) => [id, 0]));
+}
+
+function gainGold(s, id, n) {
+  const amt = Math.max(0, Math.floor(Number(n) || 0));
+  if (!amt || !id) return;
+  s.gold[id] = (s.gold[id] || 0) + amt;
+  if (!s.turnGain) s.turnGain = {};
+  s.turnGain[id] = (s.turnGain[id] || 0) + amt;
+}
+
 /**
  * Madness + King: after handing out Extravagance gifts, the issuer loses every coin
  * they still hold (command reward is paid afterward by completeCommand).
@@ -361,9 +470,8 @@ function extravaganceKingRuin(s, id) {
 }
 
 /**
- * Madness Thief: after a successful rob of `n` coins, the poorest half
- * (rounded down) of the other players each gain `n` — never the victim you
- * stole from (nor yourself). Also breaks the thief’s Extravagance (any tier).
+ * Madness Thief: after a successful rob of `n` coins, the poorest half of
+ * the other players (excluding the victim) each gain `n`. Auto-breaks Extravagance.
  */
 function applyRobinHood(s, ctx, thief, victim, n) {
   if (!madnessMode(s) || !thief || n <= 0) return;
@@ -372,9 +480,9 @@ function applyRobinHood(s, ctx, thief, victim, n) {
     .sort((a, b) => (s.gold[a] || 0) - (s.gold[b] || 0) || String(a).localeCompare(String(b)));
   const k = Math.floor(others.length / 2);
   const recipients = others.slice(0, k);
-  for (const p of recipients) s.gold[p] = (s.gold[p] || 0) + n;
+  for (const p of recipients) gainGold(s, p, n);
   if (recipients.length) log(s, {kind: 'robin', actor: thief, n, score: recipients.length});
-  if (commandFor(s, thief, 'extravagance')) completeCommand(s, ctx, 'extravagance', thief);
+  autoBreakCommand(s, ctx, thief, 'extravagance');
 }
 
 /** Soft / turn Extravagance: bank gifts → optional King ruin → break the card. */
@@ -386,7 +494,7 @@ function resolveExtravagance(s, ctx, id, gifts) {
   );
   if (sum !== total) return false;
   for (const [p, v] of Object.entries(gifts || {})) {
-    if (p !== id && s.seats.includes(p)) s.gold[p] += Math.max(0, Math.floor(Number(v) || 0));
+    if (p !== id && s.seats.includes(p)) gainGold(s, p, v);
   }
   log(s, {kind: 'extravagance', actor: id, n: total});
   extravaganceKingRuin(s, id);
@@ -401,7 +509,7 @@ function resolveExtravagance(s, ctx, id, gifts) {
     },
   ];
   cue(s, 'extravagance');
-  completeCommand(s, ctx, 'extravagance', id);
+  autoBreakCommand(s, ctx, id, 'extravagance');
   beginResultShow(s, ctx, 'resume');
   return true;
 }
@@ -579,14 +687,22 @@ function roundPool(s) {
   return pool;
 }
 
+/** Max free practice questions per player per round. */
+export const PRACTICE_MAX = 10;
+
+function blankPractice() {
+  return {score: 0, asked: 0, q: null, last: null};
+}
+
 function resetPractice(s) {
-  s.practice = Object.fromEntries(s.seats.map((id) => [id, {score: 0, q: null, last: null}]));
+  s.practice = Object.fromEntries(s.seats.map((id) => [id, blankPractice()]));
 }
 
 /**
- * Idle-phone math: while you are not the one who must act, solve free problems.
- * At round end, practicers are ranked by score; place p (1-based) among n
- * practicers earns max(0, min(n, 5) - p + 1) coins (1st capped at 5).
+ * Idle-phone math: while you are not the one who must act, solve up to
+ * PRACTICE_MAX free problems. At round end, practicers are ranked by score;
+ * place p (1-based) among n practicers earns max(0, min(n, 5) - p + 1) coins
+ * (1st capped at 5). A perfect PRACTICE_MAX/PRACTICE_MAX adds +1 coin.
  */
 export function canPractice(s, id) {
   if (!s.st || s.over || !s.seats.includes(id) || isOut(s, id)) return false;
@@ -604,15 +720,18 @@ export function canPractice(s, id) {
 
 function ensurePractice(s, id) {
   if (!s.practice) resetPractice(s);
-  if (!s.practice[id]) s.practice[id] = {score: 0, q: null, last: null};
+  if (!s.practice[id]) s.practice[id] = blankPractice();
+  if (s.practice[id].asked == null) s.practice[id].asked = 0;
   return s.practice[id];
 }
+
+const practiceDone = (p) => (p.asked || 0) >= PRACTICE_MAX;
 
 /** Open practice (or keep the current problem). Returns true when a new question was dealt. */
 export function startPractice(s, ctx, id) {
   if (!canPractice(s, id)) return false;
   const p = ensurePractice(s, id);
-  if (p.q) return false;
+  if (practiceDone(p) || p.q) return false;
   p.q = makeQuestion(s.st.mathPools, ctx.rng);
   p.last = null;
   return true;
@@ -634,10 +753,11 @@ function pushMathMiss(s, id, q, given) {
   ];
 }
 
-/** One free practice answer; right answers raise this round’s practice score. */
+/** One free practice answer; right answers raise this round’s practice score. Caps at PRACTICE_MAX. */
 export function answerPractice(s, ctx, id, value) {
   if (!canPractice(s, id)) return false;
   const p = ensurePractice(s, id);
+  if (practiceDone(p)) return false;
   if (!p.q) p.q = makeQuestion(s.st.mathPools, ctx.rng);
   const ok = checkAnswer(p.q, value);
   p.last = {
@@ -647,9 +767,10 @@ export function answerPractice(s, ctx, id, value) {
     lines: p.q.lines,
     pool: p.q.pool,
   };
+  p.asked = (p.asked || 0) + 1;
   if (ok) p.score += 1;
   else pushMathMiss(s, id, p.q, value);
-  p.q = makeQuestion(s.st.mathPools, ctx.rng);
+  p.q = practiceDone(p) ? null : makeQuestion(s.st.mathPools, ctx.rng);
   return true;
 }
 
@@ -665,23 +786,29 @@ function payPractice(s) {
   if (!n) return;
   const cap = Math.min(n, 5);
   ranked.forEach((id, i) => {
-    const reward = Math.max(0, cap - i);
+    let reward = Math.max(0, cap - i);
+    const p = s.practice[id];
+    const perfect = (p.asked || 0) >= PRACTICE_MAX && p.score >= PRACTICE_MAX;
+    if (perfect) reward += 1;
     if (reward < 1) return;
-    s.gold[id] += reward;
+    gainGold(s, id, reward);
     s.practicePayout[id] = {
       n: reward,
       rank: i + 1,
       of: n,
-      score: s.practice[id].score,
+      score: p.score,
+      asked: p.asked || 0,
+      perfect,
       round: s.round,
     };
-    log(s, {kind: 'practice', actor: id, n: reward, score: s.practice[id].score});
+    log(s, {kind: 'practice', actor: id, n: reward, score: p.score});
   });
 }
 
 function startRound(s, ctx) {
   s.round += 1;
   resetPractice(s);
+  resetTurnGains(s);
   s.hold = Object.fromEntries(s.seats.map((id) => [id, []]));
   s.owner = {};
   s.revealed = {};
@@ -806,7 +933,7 @@ export function joinLate(s, ctx, id) {
     s.auction.quiz[id] = newQuiz(s, ctx);
     s.auction.earned[id] = quizGift(s);
   }
-  if (s.practice) s.practice[id] = {score: 0, q: null, last: null};
+  if (s.practice) s.practice[id] = blankPractice();
   log(s, {kind: 'joined', actor: id});
   return true;
 }
@@ -879,8 +1006,11 @@ function resolveAuction(s, ctx) {
   }
   // Bank the purse: unspent (and losing) bid coins become treasure; winners’ payments leave.
   for (const id of s.seats) {
-    if (mathOn) s.gold[id] += (a.earned[id] || 0) - paid[id];
-    else s.gold[id] -= paid[id];
+    if (mathOn) {
+      const banked = (a.earned[id] || 0) - paid[id];
+      if (banked > 0) gainGold(s, id, banked);
+      else if (banked < 0) s.gold[id] = (s.gold[id] || 0) + banked;
+    } else s.gold[id] -= paid[id];
   }
   // Nothing won (or a pick to spare): first a random leftover character,
   // handed out from the crown going right; once those run out, a Citizen
@@ -1009,12 +1139,14 @@ function afterDraft(s, ctx) {
 // to the pool. Pulled into someone else's duel or date with the same kind: if
 // any character in play meets your tier, yours succeeds too. Shortcuts: the
 // General’s destroy / Official’s buy break Conquest by district value
-// (1–2 Stone, 3+ Bronze, 4+ Silver, 5+ Gold); a correct Fighter guess breaks
-// Pyrrhic (any tier); both Bandits silencing a number breaks Pyrrhic if that
-// number’s character tier is high enough. Each card must succeed within COMMAND_ROUNDS
-// rounds. Classic: miss it and that player is out. Sultan's Madness (co-op):
-// miss any and everyone loses; empty the finite pool to win. Pool size scales
-// with the table (see commandTierCounts). One redraw / game.
+// (1–2 Stone, 3+ Bronze, 4+ Silver, 5+ Gold); joining a successful Conquest as
+// attack ally breaks yours the same way if the district covers your tier; a
+// correct Fighter guess breaks Pyrrhic (any tier); both Bandits silencing a
+// number breaks Pyrrhic if that number’s character tier is high enough. Each
+// card must succeed within COMMAND_ROUNDS rounds. Classic: miss it and that
+// player is out. Sultan's Madness (co-op): miss any and everyone loses; empty
+// the finite pool to win. Pool size scales with the table (see commandTierCounts).
+// One redraw / game.
 
 const TIER = {brown: 0, green: 1, blue: 2, gold: 3};
 export const REWARD = {brown: 4, green: 8, blue: 12, gold: 16};
@@ -1028,6 +1160,17 @@ export function pyrrhicRefuseCost(s, challengerId) {
   const m = s.commands && s.commands[challengerId];
   const frame = m && m.kind === 'pyrrhic' ? m.frame : 'brown';
   return refuseCostForFrame(frame);
+}
+
+/** Coins the suitor pays the invitee on a refused date: base 2, +2 per tier above Stone (4 / 6 / 8). */
+export function dateRefuseCostForFrame(frame) {
+  return 2 + 2 * (TIER[frame] || 0);
+}
+
+export function marriageRefuseCost(s, suitorId) {
+  const m = s.commands && s.commands[suitorId];
+  const frame = m && m.kind === 'marriage' ? m.frame : 'brown';
+  return dateRefuseCostForFrame(frame);
 }
 export const COMMAND_ROUNDS = 4;
 /** Issue fresh commands only on these rounds (1-indexed): 1, 5, 9… */
@@ -1072,10 +1215,8 @@ export function conquestValueMeetsFrame(value, frame) {
 /** Break your Conquest if the district’s value covers its tier (unblocked destroy/buy). */
 function maybeBreakConquestByDistrict(s, ctx, who, uid) {
   const conquest = commandFor(s, who, 'conquest');
-  if (!conquest) return;
-  if (TIER[conquest.frame] <= conquestTierCapFromValue(valueOf(s, uid))) {
-    completeCommand(s, ctx, 'conquest', who);
-  }
+  if (!conquest || !conquestValueMeetsFrame(valueOf(s, uid), conquest.frame)) return;
+  autoBreakCommand(s, ctx, who, 'conquest');
 }
 
 /** Districts you may march on with your open Conquest (dup rule + value tier). */
@@ -1180,11 +1321,22 @@ export function redrawCommand(s, ctx, id) {
 function completeCommand(s, ctx, kind, who) {
   const m = commandFor(s, who, kind);
   if (!m) return;
-  s.gold[who] += m.reward;
+  gainGold(s, who, m.reward);
   m.done = true;
   log(s, {kind: 'command', actor: who, card: kind, n: m.reward});
   if (isMadness(s)) s.says.broken = [...s.says.broken, {kind: m.kind, frame: m.frame, by: who}];
   else s.commandBroken = [...(s.commandBroken || []), {kind: m.kind, frame: m.frame, by: who}];
+}
+
+/**
+ * Ability shortcut: on effect success, if `who` holds an open command of `kind`,
+ * break it automatically (no-op when they don’t). Used by Fighter / Bandit /
+ * Thief / General / Official and other character shortcuts.
+ */
+function autoBreakCommand(s, ctx, who, kind) {
+  if (!who || !commandFor(s, who, kind)) return false;
+  completeCommand(s, ctx, kind, who);
+  return true;
 }
 
 /**
@@ -1196,8 +1348,7 @@ function maybeBreakCommand(s, ctx, who, kind, agents) {
   if (!who || isOut(s, who)) return false;
   const m = commandFor(s, who, kind);
   if (!m || !(agents || []).some((k) => k && meetsTier(k, m.frame))) return false;
-  completeCommand(s, ctx, kind, who);
-  return true;
+  return autoBreakCommand(s, ctx, who, kind);
 }
 
 /** Snapshot of the command that started an arena show (survives after the command is done). */
@@ -1492,11 +1643,13 @@ function applyEffect(s, ctx, eff) {
       const mine = s.hand[eff.actor];
       s.hand[eff.actor] = s.hand[eff.target];
       s.hand[eff.target] = mine;
-      // Also swap secret commands (silent): if they have none, you give yours and end up with none.
-      if (!s.commands) s.commands = {};
-      const myCommand = s.commands[eff.actor] || null;
-      s.commands[eff.actor] = s.commands[eff.target] || null;
-      s.commands[eff.target] = myCommand;
+      // Madness: also trade open Sultan’s commands (none ↔ card is fine).
+      if (madnessMode(s)) {
+        if (!s.commands) s.commands = {};
+        const myCommand = s.commands[eff.actor] || null;
+        s.commands[eff.actor] = s.commands[eff.target] || null;
+        s.commands[eff.target] = myCommand;
+      }
       log(s, {kind: 'swap', actor: eff.actor, target: eff.target});
       return undefined;
     }
@@ -1516,7 +1669,7 @@ function applyEffect(s, ctx, eff) {
       // Official: a successful (unblocked) buy breaks Conquest by the district’s value tier.
       maybeBreakConquestByDistrict(s, ctx, eff.actor, eff.uid);
       s.gold[eff.actor] -= eff.price;
-      s.gold[eff.target] += eff.price;
+      gainGold(s, eff.target, eff.price);
       moveDistrict(s, eff.target, eff.actor, eff.uid);
       log(s, {kind: 'bought', actor: eff.actor, target: eff.target, card: s.cards[eff.uid]});
       return undefined;
@@ -1560,7 +1713,7 @@ export function answer(s, ctx, id, msg) {
         if ((s.gold[id] || 0) < cost) return false;
         s.gold[id] -= cost;
         const issuer = p.from || s.duel.a;
-        if (issuer) s.gold[issuer] = (s.gold[issuer] || 0) + cost;
+        if (issuer) gainGold(s, issuer, cost);
         log(s, {kind: 'duel_refused', actor: id, target: issuer, n: cost});
         s.duel = null;
         return startCalling(s, ctx) || true;
@@ -1587,14 +1740,21 @@ export function answer(s, ctx, id, msg) {
       finishDuel(s, ctx);
       return true;
     }
-    case 'date':
-      // Agreeing is free; refusing (or no answer) costs the suitor 1 coin. The date happens either way.
-      if (!msg.yes && s.gold[p.from] > 0) {
-        s.gold[p.from] -= 1;
-        s.gold[id] += 1;
+    case 'date': {
+      // Agreeing is free; refusing (or timeout) makes the suitor pay by Marriage tier.
+      // Base 2, +2 per tier above Stone. The date still happens either way.
+      if (!msg.yes) {
+        const cost = marriageRefuseCost(s, p.from);
+        const paid = Math.min(cost, Math.max(0, s.gold[p.from] || 0));
+        if (paid > 0) {
+          s.gold[p.from] -= paid;
+          gainGold(s, id, paid);
+          log(s, {kind: 'date_refused', actor: id, target: p.from, n: paid});
+        }
       }
       finishDate(s, ctx, p.from, p.mine, p.other);
       return true;
+    }
     case 'ally': {
       // Hired help: you name the fee; if the payer can afford it you join automatically.
       const c = s.conquests[p.index];
@@ -1604,7 +1764,7 @@ export function answer(s, ctx, id, msg) {
       const payer = side === 'defend' ? c.defender : c.attacker;
       if (fee > 0 && (s.gold[payer] || 0) >= fee) {
         s.gold[payer] -= fee;
-        s.gold[id] += fee;
+        gainGold(s, id, fee);
         if (side === 'defend') {
           c.defAlly = id;
           c.defOffer = fee;
@@ -1684,7 +1844,7 @@ function callNext(s, ctx) {
       const boss = ownerOf(s, 'banditA');
       if (boss && bandits.every((b) => ownerOf(s, b) === boss) && boss !== id && s.gold[id] > 0) {
         s.gold[id] -= 1;
-        s.gold[boss] += 1;
+        gainGold(s, boss, 1);
       }
       continue;
     }
@@ -1711,13 +1871,15 @@ const nobleChars = (s, id) => s.hold[id].filter((k) => NOBLE_CHARS.includes(k)).
 function startTurn(s, ctx, key) {
   const id = ownerOf(s, key);
   const x = times(s, id);
+  // New character call: refresh “+N this turn” for everyone, then apply income.
+  resetTurnGains(s);
   s.turn.step[key] = 'income';
   s.turn.uses[key] = 0;
   // Robbed: the thief takes what the owner holds as the turn starts.
   const thief = s.robbed[numberOf(key)];
   if (thief && thief !== id && s.gold[id] > 0) {
     const taken = s.gold[id];
-    s.gold[thief] += taken;
+    gainGold(s, thief, taken);
     s.gold[id] = 0;
     log(s, {kind: 'robbed', actor: thief, target: id, n: taken});
     cue(s, 'robbed');
@@ -1726,31 +1888,39 @@ function startTurn(s, ctx, key) {
   const base = key.startsWith('citizen') ? 'citizen' : key;
   switch (base) {
     case 'citizen':
-      s.gold[id] += x;
+      gainGold(s, id, x);
       break;
     case 'king':
       if (s.crown !== id) cue(s, 'crown_moves');
       s.crown = id;
-      s.gold[id] += x * typeCount(s, id, 'noble');
+      gainGold(s, id, x * typeCount(s, id, 'noble'));
       break;
     case 'princess':
-      s.gold[id] += x * s.hold[id].length;
+      gainGold(s, id, x * s.hold[id].length);
       break;
     case 'official':
-      if (nobleChars(s, id)) s.gold[id] += x;
-      for (const p of neighbours(s, id)) if (nobleChars(s, p)) s.gold[p] += x;
+      if (nobleChars(s, id)) gainGold(s, id, x);
+      for (const p of neighbours(s, id)) if (nobleChars(s, p)) gainGold(s, p, x);
       break;
     case 'merchant':
-      s.gold[id] += x * (1 + [id, ...neighbours(s, id)].reduce((n, p) => n + nobleChars(s, p), 0) + typeCount(s, id, 'trade'));
+      gainGold(
+        s,
+        id,
+        x * (1 + [id, ...neighbours(s, id)].reduce((n, p) => n + nobleChars(s, p), 0) + typeCount(s, id, 'trade')),
+      );
       break;
     case 'priest':
-      s.gold[id] += x * typeCount(s, id, 'religious');
+      gainGold(s, id, x * typeCount(s, id, 'religious'));
       break;
     case 'general':
-      s.gold[id] += x * typeCount(s, id, 'military');
+      gainGold(s, id, x * typeCount(s, id, 'military'));
       break;
     case 'scholar':
-      s.gold[id] += s.city[id].reduce((n, u) => n + (s.invest[u] || 0), 0);
+      gainGold(
+        s,
+        id,
+        s.city[id].reduce((n, u) => n + (s.invest[u] || 0), 0),
+      );
       break;
     case 'builder':
       s.hand[id].push(...draw(s, 2 * x));
@@ -1838,7 +2008,7 @@ export function turnAction(s, ctx, id, msg) {
   switch (msg.action) {
     case 'gold':
       if (step !== 'income') return false;
-      s.gold[id] += 2;
+      gainGold(s, id, 2);
       t.step[key] = 'main';
       return true;
     case 'cards': {
@@ -1879,10 +2049,12 @@ export function turnAction(s, ctx, id, msg) {
         if (!['banditA', 'banditB'].includes(key) || !nameableNumbers(s, key).includes(msg.number)) return false;
         s.silenced = [...s.silenced, msg.number];
         log(s, {kind: 'named', actor: id, number: msg.number, verb: 'silence'});
-        // Madness: both Bandits required — silence breaks Pyrrhic if the number’s tier covers it.
+        // Both Bandits: silence auto-breaks Pyrrhic when the number’s tier covers the card.
         const bothBandits = ['banditA', 'banditB'].every((b) => ownerOf(s, b) === id);
         const pyrrhic = bothBandits && commandFor(s, id, 'pyrrhic');
-        if (pyrrhic && maxTierForNumber(msg.number) >= TIER[pyrrhic.frame]) completeCommand(s, ctx, 'pyrrhic', id);
+        if (pyrrhic && maxTierForNumber(msg.number) >= TIER[pyrrhic.frame]) {
+          autoBreakCommand(s, ctx, id, 'pyrrhic');
+        }
         return true;
       });
     case 'rob':
@@ -1898,8 +2070,8 @@ export function turnAction(s, ctx, id, msg) {
         const right = s.hold[msg.target].includes(msg.guess) && !s.revealed[msg.guess];
         log(s, {kind: 'guess', actor: id, target: msg.target, card: msg.guess, right});
         if (right && s.city[msg.target].length) targetPlayer(s, ctx, {kind: 'steal', actor: id, target: msg.target, card: key});
-        // Fighter: a correct guess breaks your Pyrrhic command (any tier, including Gold).
-        if (right && commandFor(s, id, 'pyrrhic')) completeCommand(s, ctx, 'pyrrhic', id);
+        // Fighter: a correct guess auto-breaks Pyrrhic (any tier).
+        if (right) autoBreakCommand(s, ctx, id, 'pyrrhic');
         return true;
       });
     case 'steal': {
@@ -1951,13 +2123,14 @@ export function turnAction(s, ctx, id, msg) {
       });
     case 'gamble':
       return ability(() => {
-        if (key !== 'lucky' || s.gold[id] < 1) return false;
+        if (key !== 'lucky' || s.gold[id] < 1 || s.dice) return false;
         s.gold[id] -= 1;
-        const dice = s.hold[id].includes('twins') ? [roll(ctx), roll(ctx)] : [roll(ctx)];
-        const won = dice.reduce((a, b) => a + b, 0) - 1;
-        s.gold[id] += won;
-        s.rolls = [{kind: 'lucky', a: {who: id, card: key, dice, total: won}, at: ctx.now}];
-        log(s, {kind: 'gamble', actor: id, n: won});
+        beginDice(s, ctx, {
+          kind: 'lucky',
+          after: 'gamble',
+          rollers: [id],
+          meta: {gambler: id, twins: (s.hold[id] || []).includes('twins') && !madnessMode(s)},
+        });
         return true;
       });
     case 'smithy':
@@ -1971,7 +2144,7 @@ export function turnAction(s, ctx, id, msg) {
       t.lab[key] = true;
       s.hand[id] = s.hand[id].filter((u) => u !== msg.uid);
       s.deck.push(msg.uid);
-      s.gold[id] += 2;
+      gainGold(s, id, 2);
       return true;
     case 'marry': {
       const ev = commandFor(s, id, 'marriage');
@@ -2201,7 +2374,10 @@ export function timeout(s, ctx) {
       if (ctx.now < s.dice.deadline) return false;
       return forceLaunchRemaining(s, ctx);
     }
-    if (ctx.now < (s.dice.revealAt || 0) + 1200) return false;
+    {
+      const fortune = Object.values(s.dice.sides || {}).some((side) => side.fortune && side.fortune.faces);
+      if (ctx.now < (s.dice.revealAt || 0) + (fortune ? 1700 : 1200)) return false;
+    }
     applyDiceOutcome(s, ctx);
     return true;
   }
@@ -2247,7 +2423,7 @@ export function timeout(s, ctx) {
     for (const key of s.turn.cards) {
       if (s.turn.done[key]) continue;
       const id = ownerOf(s, key);
-      if (s.turn.step[key] === 'income') s.gold[id] += 2;
+      if (s.turn.step[key] === 'income') gainGold(s, id, 2);
       if (s.turn.step[key] === 'keep') {
         const drawn = s.turn.drawn[key] || [];
         if (drawn.length) {
