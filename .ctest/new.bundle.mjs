@@ -23718,10 +23718,10 @@ var sultan = {
     if (!s.over) return /* @__PURE__ */ jsx23(SultanBoard, { s, g, lang, hostAct });
     return /* @__PURE__ */ jsx23(SultanFinal, { g, s, lang });
   },
-  PhoneView({ view, lang, send, pending }) {
+  PhoneView({ view, lang, send, pending, msLeft }) {
     const local = useMemo2(() => localView(view, pending), [view, pending && pending.map((m) => m.cid).join("|")]);
     const sendRound = useCallback((msg) => send({ ...msg, round: view.round }), [send, view.round]);
-    return /* @__PURE__ */ jsx23(SultanPhone, { view: local, lang, send: sendRound });
+    return /* @__PURE__ */ jsx23(SultanPhone, { view: local, lang, send: sendRound, msLeft });
   }
 };
 var EVENT_SHOW_MS = 3e3;
@@ -24499,7 +24499,7 @@ function IdleStudyBar({ view, lang, send, practiceOpen, setPracticeOpen, civilOp
     )
   ] });
 }
-function SultanPhone({ view, lang, send }) {
+function SultanPhone({ view, lang, send, msLeft = null }) {
   const [inspect, setInspect] = useState9(null);
   const [practiceOpen, setPracticeOpen] = useState9(false);
   const [civilOpen, setCivilOpen] = useState9(false);
@@ -24906,7 +24906,7 @@ function SultanPhone({ view, lang, send }) {
       }
     ) : null;
     return /* @__PURE__ */ jsxs11(Fragment8, { children: [
-      /* @__PURE__ */ jsx23(BidView, { view, lang, send, openChar, openEvent }),
+      /* @__PURE__ */ jsx23(BidView, { view, lang, send, openChar, openEvent, msLeft }),
       /* @__PURE__ */ jsx23(EarlyPyrrhicBar, { view, lang, send }),
       bidStudy,
       status,
@@ -25438,18 +25438,61 @@ function normalizeCoupleBids(raw, groups) {
   }
   return next;
 }
-function BidView({ view, lang, send, openChar, openEvent }) {
+var BID_DRAFT_KEY = "sultan-bid-draft-v1";
+var BID_AUTOSEND_MS = 8e3;
+var bidKey = (bids) => JSON.stringify(Object.entries(bids || {}).filter(([, n]) => n > 0).sort());
+function readBidDraft(tag) {
+  try {
+    const d = JSON.parse(window.sessionStorage.getItem(BID_DRAFT_KEY) || "null");
+    return d && d.tag === tag ? d.bids : null;
+  } catch {
+    return null;
+  }
+}
+function writeBidDraft(tag, bids) {
+  try {
+    window.sessionStorage.setItem(BID_DRAFT_KEY, JSON.stringify({ tag, bids }));
+  } catch {
+  }
+}
+function BidView({ view, lang, send, openChar, openEvent, msLeft = null }) {
   const { cap: cap2, lots, placed } = view.bid;
-  const groups = React23.useMemo(() => groupBidLots(lots), [lots]);
-  const [bids, setBids] = useState9(() => normalizeCoupleBids(placed || {}, groupBidLots(lots)));
+  const lotsKey = (lots || []).map((l) => `${l.key}:${(l.bundle || []).join("+")}:${[].concat(l.married || []).join("+")}`).join("|");
+  const groups = React23.useMemo(() => groupBidLots(lots), [lotsKey]);
+  const tag = `${view.me}-${view.round}-${lotsKey}`;
+  const placedNorm = normalizeCoupleBids(placed || {}, groups);
+  const placedKey = bidKey(placedNorm);
+  const [bids, setBidsState] = useState9(() => readBidDraft(tag) || placedNorm);
+  const setBids = (update) => setBidsState((b) => {
+    const next = typeof update === "function" ? update(b) : update;
+    writeBidDraft(tag, next);
+    return next;
+  });
   const { fly, layer } = useCoinFlights();
   const purseRef = useRef5(null);
   const spent = Object.values(bids).reduce((a, b) => a + b, 0);
   const left = Math.max(0, cap2 - spent);
   const command = view.events && view.events[0];
+  const lastTag = useRef5(tag);
   useEffect9(() => {
-    setBids(normalizeCoupleBids(placed || {}, groups));
-  }, [placed, groups]);
+    if (lastTag.current === tag) return;
+    lastTag.current = tag;
+    setBids(readBidDraft(tag) || normalizeCoupleBids(placed || {}, groups));
+  }, [tag]);
+  const lastPlaced = useRef5(placedKey);
+  useEffect9(() => {
+    if (lastPlaced.current === placedKey) return;
+    lastPlaced.current = placedKey;
+    if (placed) setBids((b) => bidKey(b) === placedKey ? b : normalizeCoupleBids(placed, groups));
+  }, [placedKey]);
+  const autoSent = useRef5("");
+  useEffect9(() => {
+    if (msLeft == null || msLeft <= 0 || msLeft > BID_AUTOSEND_MS) return;
+    const draft = bidKey(bids);
+    if (!spent || draft === placedKey || autoSent.current === draft) return;
+    autoSent.current = draft;
+    send({ action: "bid", bids: normalizeCoupleBids(bids, groups) });
+  }, [msLeft != null && msLeft <= BID_AUTOSEND_MS, bidKey(bids), placedKey]);
   const add = (primary, keys, e) => {
     if (left < 1) return;
     const tile = e.currentTarget.closest(`.${sultan_default.bidTile}`);
@@ -25460,8 +25503,7 @@ function BidView({ view, lang, send, openChar, openEvent }) {
       return next;
     });
   };
-  const placedNorm = normalizeCoupleBids(placed || {}, groups);
-  const same = JSON.stringify(Object.entries(bids).sort()) === JSON.stringify(Object.entries(placedNorm).sort());
+  const same = bidKey(bids) === placedKey;
   return /* @__PURE__ */ jsxs11(Fragment8, { children: [
     /* @__PURE__ */ jsx23("div", { className: party_default.card, children: /* @__PURE__ */ jsxs11("div", { className: sultan_default.bidHead, children: [
       /* @__PURE__ */ jsxs11("div", { className: sultan_default.bidHeadMain, children: [

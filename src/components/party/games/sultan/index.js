@@ -2182,11 +2182,11 @@ const sultan = {
     return <SultanFinal g={g} s={s} lang={lang} />;
   },
 
-  PhoneView({view, lang, send, pending}) {
+  PhoneView({view, lang, send, pending, msLeft}) {
     const local = useMemo(() => localView(view, pending), [view, pending && pending.map((m) => m.cid).join('|')]);
     // Every move carries its round, so a stale offline move is never applied (or drawn) later.
     const sendRound = useCallback((msg) => send({...msg, round: view.round}), [send, view.round]);
-    return <SultanPhone view={local} lang={lang} send={sendRound} />;
+    return <SultanPhone view={local} lang={lang} send={sendRound} msLeft={msLeft} />;
   },
 };
 
@@ -3245,7 +3245,7 @@ function IdleStudyBar({view, lang, send, practiceOpen, setPracticeOpen, civilOpe
   );
 }
 
-function SultanPhone({view, lang, send}) {
+function SultanPhone({view, lang, send, msLeft = null}) {
   const [inspect, setInspect] = useState(null);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [civilOpen, setCivilOpen] = useState(false);
@@ -3746,7 +3746,7 @@ function SultanPhone({view, lang, send}) {
       ) : null;
     return (
       <>
-        <BidView view={view} lang={lang} send={send} openChar={openChar} openEvent={openEvent} />
+        <BidView view={view} lang={lang} send={send} openChar={openChar} openEvent={openEvent} msLeft={msLeft} />
         <EarlyPyrrhicBar view={view} lang={lang} send={send} />
         {bidStudy}
         {status}
@@ -4441,18 +4441,77 @@ function normalizeCoupleBids(raw, groups) {
  * coin from the purse onto that card. Married lots stack and share one +.
  * Confirm when ready; change until close.
  */
-function BidView({view, lang, send, openChar, openEvent}) {
+/** Bid draft kept on the phone: a reload or a reconnect mid-auction keeps the coins you stacked. */
+const BID_DRAFT_KEY = 'sultan-bid-draft-v1';
+const BID_AUTOSEND_MS = 8000;
+const bidKey = (bids) => JSON.stringify(Object.entries(bids || {}).filter(([, n]) => n > 0).sort());
+
+function readBidDraft(tag) {
+  try {
+    const d = JSON.parse(window.sessionStorage.getItem(BID_DRAFT_KEY) || 'null');
+    return d && d.tag === tag ? d.bids : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBidDraft(tag, bids) {
+  try {
+    window.sessionStorage.setItem(BID_DRAFT_KEY, JSON.stringify({tag, bids}));
+  } catch {
+    // blocked storage
+  }
+}
+
+/**
+ * Bidding is local: + stacks coins on this phone only. Nothing goes out until
+ * "Place bids" (or, if the clock is about to run out with unsent coins, the
+ * phone sends them itself). The draft is only replaced when the confirmed bid
+ * really changes or a new auction starts, never by an unrelated host update.
+ */
+function BidView({view, lang, send, openChar, openEvent, msLeft = null}) {
   const {cap, lots, placed} = view.bid;
-  const groups = React.useMemo(() => groupBidLots(lots), [lots]);
-  const [bids, setBids] = useState(() => normalizeCoupleBids(placed || {}, groupBidLots(lots)));
+  // The host sends a new copy of the lots with every update: key on content, not identity.
+  const lotsKey = (lots || []).map((l) => `${l.key}:${(l.bundle || []).join('+')}:${[].concat(l.married || []).join('+')}`).join('|');
+  const groups = React.useMemo(() => groupBidLots(lots), [lotsKey]);
+  const tag = `${view.me}-${view.round}-${lotsKey}`;
+  const placedNorm = normalizeCoupleBids(placed || {}, groups);
+  const placedKey = bidKey(placedNorm);
+  const [bids, setBidsState] = useState(() => readBidDraft(tag) || placedNorm);
+  const setBids = (update) =>
+    setBidsState((b) => {
+      const next = typeof update === 'function' ? update(b) : update;
+      writeBidDraft(tag, next);
+      return next;
+    });
   const {fly, layer} = useCoinFlights();
   const purseRef = useRef(null);
   const spent = Object.values(bids).reduce((a, b) => a + b, 0);
   const left = Math.max(0, cap - spent);
   const command = view.events && view.events[0];
+  // A new auction: start from what the host has (or this phone's saved draft).
+  const lastTag = useRef(tag);
   useEffect(() => {
-    setBids(normalizeCoupleBids(placed || {}, groups));
-  }, [placed, groups]);
+    if (lastTag.current === tag) return;
+    lastTag.current = tag;
+    setBids(readBidDraft(tag) || normalizeCoupleBids(placed || {}, groups));
+  }, [tag]);
+  // The confirmed bid changed (e.g. sent from before a reload): show it, unless it is what we already have.
+  const lastPlaced = useRef(placedKey);
+  useEffect(() => {
+    if (lastPlaced.current === placedKey) return;
+    lastPlaced.current = placedKey;
+    if (placed) setBids((b) => (bidKey(b) === placedKey ? b : normalizeCoupleBids(placed, groups)));
+  }, [placedKey]);
+  // Coins stacked but never sent, and the clock is nearly out: send them so they still count.
+  const autoSent = useRef('');
+  useEffect(() => {
+    if (msLeft == null || msLeft <= 0 || msLeft > BID_AUTOSEND_MS) return;
+    const draft = bidKey(bids);
+    if (!spent || draft === placedKey || autoSent.current === draft) return;
+    autoSent.current = draft;
+    send({action: 'bid', bids: normalizeCoupleBids(bids, groups)});
+  }, [msLeft != null && msLeft <= BID_AUTOSEND_MS, bidKey(bids), placedKey]);
   const add = (primary, keys, e) => {
     if (left < 1) return;
     const tile = e.currentTarget.closest(`.${styles.bidTile}`);
@@ -4463,8 +4522,7 @@ function BidView({view, lang, send, openChar, openEvent}) {
       return next;
     });
   };
-  const placedNorm = normalizeCoupleBids(placed || {}, groups);
-  const same = JSON.stringify(Object.entries(bids).sort()) === JSON.stringify(Object.entries(placedNorm).sort());
+  const same = bidKey(bids) === placedKey;
   return (
     <>
       <div className={shell.card}>

@@ -764,7 +764,7 @@ export default function PlayerShell({mod}) {
             {env.phase !== 'lobby' && env.data && pendingMoves.length > 0 && (
               <p className={styles.syncBadge}>{st(lang, 'syncing', {n: pendingMoves.length})}</p>
             )}
-            {env.phase !== 'lobby' && env.data && <PhoneView view={env.data} envelope={env} lang={lang} send={sendInput} pending={pendingMoves} />}
+            {env.phase !== 'lobby' && env.data && <PhoneView view={env.data} envelope={env} lang={lang} send={sendInput} pending={pendingMoves} msLeft={msLeft} />}
           </div>
 
           <div className={styles.phoneDock}>

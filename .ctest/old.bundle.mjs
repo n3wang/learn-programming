@@ -25766,11 +25766,11 @@ function ReservePickList({ items, lang, onPick }) {
 }
 function SoftPanel({ view, lang, send, openChar }) {
   const soft = view.soft;
-  if (!soft) return null;
   const [conquest, setConquest] = useState9(null);
   const [gifts, setGifts] = useState9({});
-  const [suitor, setSuitor] = useState9(soft.suitors[0] || null);
+  const [suitor, setSuitor] = useState9(soft && soft.suitors[0] || null);
   const [fold, setFold] = useState9({});
+  if (!soft) return null;
   const toggle = (k) => setFold((f) => ({ ...f, [k]: !f[k] }));
   const cmd = (kind) => (view.events || []).find((e) => e.kind === kind);
   const has2 = soft.reserve.length > 0 || soft.marry || soft.conquer || soft.extravagance;
@@ -25913,6 +25913,18 @@ function SoftPanel({ view, lang, send, openChar }) {
     ] })
   ] });
 }
+function TurnAutoEnd({ shouldAutoEnd, autoEndKey, doneRef, onEnd }) {
+  useEffect9(() => {
+    if (!shouldAutoEnd) {
+      doneRef.current = "";
+      return;
+    }
+    if (doneRef.current === autoEndKey) return;
+    doneRef.current = autoEndKey;
+    onEnd();
+  }, [shouldAutoEnd, autoEndKey]);
+  return null;
+}
 function TurnView({ view, lang, send, openChar, openDistrict, openEvent }) {
   const tv = view.turn;
   const c = charOf(tv.card);
@@ -25994,16 +26006,7 @@ function TurnView({ view, lang, send, openChar, openDistrict, openEvent }) {
   const canUseExtras = Boolean(tv.smithy || tv.lab || ev("marriage") && tv.dates.length > 0 && !tv.waiting || ev("conquest") && tv.targets.length > 0 || ev("extravagance"));
   const builderStillBuilding = tv.card === "builder" && tv.buildLeft > 0;
   const shouldAutoEnd = tv.step === "main" && !canBuildAny && !canUseAbility && !canUseExtras && !builderStillBuilding;
-  useEffect9(() => {
-    const key = `${view.round}-${tv.card}-${tv.step}-${tv.buildLeft}-${tv.usesLeft}-${view.gold}-${view.hand.length}-${view.city.length}`;
-    if (!shouldAutoEnd) {
-      autoEnded.current = "";
-      return;
-    }
-    if (autoEnded.current === key) return;
-    autoEnded.current = key;
-    act({ action: "end" });
-  }, [shouldAutoEnd, view.round, tv.card, tv.step, tv.buildLeft, tv.usesLeft, view.gold, view.hand.length, view.city.length]);
+  const autoEndKey = `${view.round}-${tv.card}-${tv.step}-${tv.buildLeft}-${tv.usesLeft}-${view.gold}-${view.hand.length}-${view.city.length}`;
   const panel = (title, children) => /* @__PURE__ */ jsx23(
     FoldCard,
     {
@@ -26113,6 +26116,7 @@ function TurnView({ view, lang, send, openChar, openDistrict, openEvent }) {
   };
   const buildables = tv.buildLeft > 0 ? handCards.filter((h) => h.ok) : [];
   return /* @__PURE__ */ jsxs11(Fragment8, { children: [
+    /* @__PURE__ */ jsx23(TurnAutoEnd, { shouldAutoEnd, autoEndKey, doneRef: autoEnded, onEnd: () => act({ action: "end" }) }),
     header,
     buildables.length > 0 && /* @__PURE__ */ jsxs11("div", { className: sultan_default.buildFirst, "data-need": "1", children: [
       /* @__PURE__ */ jsx23("p", { className: sultan_default.choiceFirstHint, children: tg(lang, "tapBuild") }),
