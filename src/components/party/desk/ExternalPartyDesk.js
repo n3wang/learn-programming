@@ -82,9 +82,9 @@ export default function ExternalPartyDesk({mod}) {
 
   return (
     <HtmlClassNameProvider className="party-host-page">
-      <div className={`${styles.shell} ${styles.host} ${desk.theme}`} lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+      <div className={`${styles.shell} ${styles.host} ${desk.theme}`} lang={lang === 'zh' ? 'zh-Hans' : lang === 'es' ? 'es' : 'en'}>
         <Head>
-          <title>{`${L(mod.title, lang)} — ${lang === 'zh' ? '主持' : 'Host'}`}</title>
+          <title>{`${L(mod.title, lang)} — ${lang === 'zh' ? '主持' : lang === 'es' ? 'Anfitrión' : 'Host'}`}</title>
         </Head>
         <header className={styles.hostHeader}>
           <GamePicker gameId={mod.id} lang={lang} />

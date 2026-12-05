@@ -16,9 +16,10 @@ import {
 } from './logic';
 import {AtLeastNumber, Avatar, AvatarPicker, Coin, CoinPile, ConnectionBadge, Countdown, RevealNote, boardDensity, readJson, writeJson} from './ui';
 import {noteFromResult} from '@site/src/data/party/notes';
-import {LangSwitch, t, useLang} from './strings';
+import {LangSwitch, htmlLang, t, useLang} from './strings';
 import {generateName, isGeneratedName} from './names';
 import {playSfx, usePartySfx} from '@site/src/components/party/core/sfx';
+import useBlockSwipeBack from '@site/src/components/party/core/useBlockSwipeBack';
 import Sprite from '@site/src/components/party/core/Sprite';
 import CubeStack from './CubeStack';
 import styles from './styles.module.css';
@@ -149,6 +150,7 @@ export default function PlayerController() {
   const pendingRef = useRef(null);
   const viewRef = useRef(null);
   const [seat, setSeat] = useState(initialSeat);
+  useBlockSwipeBack(Boolean(seat));
   const [lang, setLang] = useLang();
   const [status, setStatus] = useState('connecting');
   const [base, setBase] = useState('');
@@ -458,7 +460,7 @@ export default function PlayerController() {
   const shown = view && localized(view.question, lang);
 
   return (
-    <div className={`${styles.phone} ${seat && view ? styles.phoneApp : ''}`} lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+    <div className={`${styles.phone} ${seat && view ? styles.phoneApp : ''}`} lang={htmlLang(lang)}>
       <header className={styles.phoneHeader}>
         <strong className={styles.brand}>{t(lang, 'brand')}</strong>
         {seat && (

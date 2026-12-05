@@ -6,8 +6,8 @@ import {L} from './strings';
 /**
  * Big-screen voice. A cue plays `static/audio/party/<game>/<id>.<lang>.mp3`
  * when that file exists; until then the browser's speech engine reads the
- * line (a placeholder voice), and the subtitle always shows. Phones never
- * play voice, so no phone gives away a secret.
+ * line (a placeholder voice). Subtitles only show while voice is on. Phones
+ * never play voice, so no phone gives away a secret.
  */
 const LANG_TAG = {zh: 'zh-CN', en: 'en-US'};
 
@@ -26,8 +26,21 @@ export function useVoice({gameId, lines, state, lang, enabled, cueSfx}) {
   const queueRef = useRef([]);
   const busyRef = useRef(false);
   const timerRef = useRef(null);
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+
+  function clearQueue() {
+    queueRef.current = [];
+    busyRef.current = false;
+    window.clearTimeout(timerRef.current);
+    setSubtitle(null);
+  }
 
   function playNext() {
+    if (!enabledRef.current) {
+      clearQueue();
+      return;
+    }
     const item = queueRef.current.shift();
     if (!item) {
       busyRef.current = false;
@@ -42,7 +55,6 @@ export function useVoice({gameId, lines, state, lang, enabled, cueSfx}) {
       setSubtitle(null);
       playNext();
     }, readMs);
-    if (!enabled) return;
     const fallback = () => speak(item.text, lang);
     playUrl(`/audio/party/${gameId}/${item.id}.${lang}.mp3`, {onError: fallback});
   }
@@ -62,19 +74,25 @@ export function useVoice({gameId, lines, state, lang, enabled, cueSfx}) {
         const sound = cueSfx(c.id);
         if (sound) playSfx(sound);
       } else playCueSfx(c.id);
+      if (!enabledRef.current) continue;
       const line = lines && lines[c.id];
       if (!line) continue;
       queueRef.current.push({id: c.id, text: fillVars(L(line, lang), c.vars || {}, lang)});
     }
     // A fast game (or test mode) must not fall behind: keep only the newest lines.
     if (queueRef.current.length > 2) queueRef.current = queueRef.current.slice(-2);
-    if (!busyRef.current) playNext();
+    if (enabledRef.current && !busyRef.current) playNext();
   }, [lastSeq]);
 
   // A fresh game starts its cue count again.
   useEffect(() => {
     if (lastSeq === 0) playedRef.current = 0;
   }, [lastSeq]);
+
+  // Voice off: drop the caption and any queued lines.
+  useEffect(() => {
+    if (!enabled) clearQueue();
+  }, [enabled]);
 
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
   return subtitle;

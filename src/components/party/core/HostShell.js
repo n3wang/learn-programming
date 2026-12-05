@@ -595,9 +595,9 @@ export default function HostShell({mod}) {
   return (
     // The host is a big-screen app: this class hides the site navbar and footer here only.
     <HtmlClassNameProvider className="party-host-page">
-    <div className={`${styles.shell} ${styles.host} ${mod.themeClass || ''}`} data-night={Boolean(mod.night && g.phase !== 'lobby' && g.state && mod.night(g.state))} lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+    <div className={`${styles.shell} ${styles.host} ${mod.themeClass || ''}`} data-night={Boolean(mod.night && g.phase !== 'lobby' && g.state && mod.night(g.state))} lang={lang === 'zh' ? 'zh-Hans' : lang === 'es' ? 'es' : 'en'}>
       <Head>
-        <title>{`${L(mod.title, lang)} — ${lang === 'zh' ? '主持' : 'Host'}`}</title>
+        <title>{`${L(mod.title, lang)} — ${lang === 'zh' ? '主持' : lang === 'es' ? 'Anfitrión' : 'Host'}`}</title>
       </Head>
       <header className={styles.hostHeader}>
         <GamePicker gameId={mod.id} lang={lang} />
@@ -771,15 +771,29 @@ export default function HostShell({mod}) {
       {g.phase !== 'lobby' && g.state && (
         <div className={styles.stage}>
           <div className={styles.stageMain}>
-            {msLeft > 0 && (
-              <button
-                type="button"
-                className={styles.stageTimer}
-                onClick={skipTimer}
-                title={st(lang, 'skipTimer')}
-                aria-label={st(lang, 'skipTimer')}>
-                <Countdown msLeft={msLeft} lang={lang} />
-              </button>
+            {(typeof mod.hostHud === 'function' || msLeft > 0) && (
+              <div className={styles.stageHud}>
+                {typeof mod.hostHud === 'function' &&
+                  (() => {
+                    const hud = mod.hostHud(g.state, lang, g);
+                    if (hud == null || hud === false) return null;
+                    // Strings stay in the chip; React nodes own their own layout (e.g. miniatures + round).
+                    if (typeof hud === 'string' || typeof hud === 'number') {
+                      return <span className={styles.stageHudMeta}>{hud}</span>;
+                    }
+                    return hud;
+                  })()}
+                {msLeft > 0 && (
+                  <button
+                    type="button"
+                    className={styles.stageTimer}
+                    onClick={skipTimer}
+                    title={st(lang, 'skipTimer')}
+                    aria-label={st(lang, 'skipTimer')}>
+                    <Countdown msLeft={msLeft} lang={lang} />
+                  </button>
+                )}
+              </div>
             )}
             <HostView g={g} state={g.state} lang={lang} ctx={ctx()} hostAct={hostAct} />
             <div className={styles.buttonRow}>

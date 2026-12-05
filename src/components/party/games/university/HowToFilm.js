@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import Sprite from '../../core/Sprite';
+import {L} from '../../core/strings';
 import {ROLES, ROOMS} from './data';
 import styles from './university.module.css';
 
@@ -36,13 +37,36 @@ function richText(text) {
   return <>{out}</>;
 }
 
+const CAPTIONS = {
+  goal: {
+    en: 'Expel every [evil|Demon King] and [good|Good] wins. [evil|Evil] wins at half.',
+    zh: '开除所有[evil|魔王]，[good|善良]就赢。[evil|邪恶]占到一半也赢。',
+    es: 'Expulsa a cada [evil|Rey Demonio] y [good|el bien] gana. [evil|El mal] gana al llegar a la mitad.',
+  },
+  hw: {
+    en: '[night|Night] is math. Right: +1 [know|Knowledge] and +1 [grade|Grade]. Wrong: −0.5 [grade|Grade] only.',
+    zh: '[night|夜晚]做数学。答对 +1 [know|知识]和 +1 [grade|成绩]。答错只扣 0.5 [grade|成绩]。',
+    es: 'De [night|noche] hay mates. Bien: +1 [know|Conocimiento] y +1 [grade|Nota]. Mal: solo −0,5 [grade|Nota].',
+  },
+  day: {
+    en: '[day|Day]: change [room|rooms], learn a skill, mark a suspect. The class [day|expels] one. A tie expels nobody.',
+    zh: '[day|白天]换[room|房间]、学技能，再标出怀疑对象。全班[day|开除]一人。平票则无人出局。',
+    es: '[day|Día]: cambia de [room|habitación], aprende una habilidad, marca un sospechoso. La clase [day|expulsa] a uno. Empate, nadie cae.',
+  },
+  see: {
+    en: '[evil|Demons] see the [evil|Demon King]. The King does not see them. A [good|Professor] learns good or evil in the [room|room].',
+    zh: '[evil|魔]看得到[evil|魔王]。魔王看不到魔。[good|教授]只知道同[room|房]是善还是恶。',
+    es: 'Los [evil|Demonios] ven al [evil|Rey Demonio]. El Rey no los ve. Un [good|Profesor] sabe si hay bien o mal en la [room|habitación].',
+  },
+  jr: {
+    en: 'The dead keep earning [know|Knowledge]. Spend it to graduate [jr|Jr]: new face, Knowledge resets, [grade|Grade] stays.',
+    zh: '出局后仍可攒[know|知识]。花掉就[jr|毕业]成 Jr：换头像，知识归零，[grade|成绩]留下。',
+    es: 'Los caídos siguen ganando [know|Conocimiento]. Gástalo para graduarte [jr|Jr]: cara nueva, Conocimiento a cero, la [grade|Nota] se queda.',
+  },
+};
+
 function caption(scene, lang) {
-  const zh = lang === 'zh';
-  if (scene === 'goal') return zh ? '开除所有[evil|魔王]，[good|善良]就赢。[evil|邪恶]占到一半也赢。' : 'Expel every [evil|Demon King] and [good|Good] wins. [evil|Evil] wins at half.';
-  if (scene === 'hw') return zh ? '[night|夜晚]做数学。答对 +1 [know|知识]和 +1 [grade|成绩]。答错只扣 0.5 [grade|成绩]。' : '[night|Night] is math. Right: +1 [know|Knowledge] and +1 [grade|Grade]. Wrong: −0.5 [grade|Grade] only.';
-  if (scene === 'day') return zh ? '[day|白天]换[room|房间]、学技能，再标出怀疑对象。全班[day|开除]一人。平票则无人出局。' : '[day|Day]: change [room|rooms], learn a skill, mark a suspect. The class [day|expels] one. A tie expels nobody.';
-  if (scene === 'see') return zh ? '[evil|魔]看得到[evil|魔王]。魔王看不到魔。[good|教授]只知道同[room|房]是善还是恶。' : '[evil|Demons] see the [evil|Demon King]. The King does not see them. A [good|Professor] learns good or evil in the [room|room].';
-  return zh ? '出局后仍可攒[know|知识]。花掉就[jr|毕业]成 Jr：换头像，知识归零，[grade|成绩]留下。' : 'The dead keep earning [know|Knowledge]. Spend it to graduate [jr|Jr]: new face, Knowledge resets, [grade|Grade] stays.';
+  return L(CAPTIONS[scene] || CAPTIONS.jr, lang);
 }
 
 function Role({id, dim, label}) {
@@ -84,11 +108,19 @@ export default function HowToFilm({lang = 'en'}) {
             <span className={styles.filmSum}>{step.n === 2 ? '6 + 7 = 12' : step.n >= 1 ? '6 + 7 = 13' : '6 + 7'}</span>
             {step.n === 1 ? (
               <span className={styles.filmChips}>
-                <span className={styles.filmChip} data-kw="know">+1</span>
-                <span className={styles.filmChip} data-kw="grade">+1</span>
+                <span className={styles.filmChip} data-kw="know">
+                  +1
+                </span>
+                <span className={styles.filmChip} data-kw="grade">
+                  +1
+                </span>
               </span>
             ) : null}
-            {step.n === 2 ? <span className={styles.filmChip} data-kw="grade">−0.5</span> : null}
+            {step.n === 2 ? (
+              <span className={styles.filmChip} data-kw="grade">
+                −0.5
+              </span>
+            ) : null}
           </div>
         ) : null}
         {step.scene === 'day' ? (
@@ -137,7 +169,9 @@ export default function HowToFilm({lang = 'en'}) {
                 <Role id="professor" />
                 <span className={styles.filmArrow}>→</span>
                 <Role id="student" />
-                <span className={styles.filmChip} data-kw="good">{lang === 'zh' ? '善' : 'good'}</span>
+                <span className={styles.filmChip} data-kw="good">
+                  {L({en: 'good', zh: '善', es: 'bueno'}, lang)}
+                </span>
               </>
             ) : null}
           </div>
@@ -145,14 +179,24 @@ export default function HowToFilm({lang = 'en'}) {
         {step.scene === 'jr' ? (
           <div className={styles.filmRow}>
             <Role id={step.n >= 2 ? 'professor' : 'student'} label={step.n >= 2 ? 'Jr' : ''} dim={step.n === 0} />
-            {step.n === 0 ? <span className={styles.filmChip} data-kw="know">+1</span> : null}
+            {step.n === 0 ? (
+              <span className={styles.filmChip} data-kw="know">
+                +1
+              </span>
+            ) : null}
             {step.n === 1 ? (
               <span className={styles.filmChips}>
-                <span className={styles.filmChip} data-kw="know">−3</span>
+                <span className={styles.filmChip} data-kw="know">
+                  −3
+                </span>
                 <span className={styles.filmArrow}>→</span>
               </span>
             ) : null}
-            {step.n >= 2 ? <span className={styles.filmChip} data-kw="grade">4</span> : null}
+            {step.n >= 2 ? (
+              <span className={styles.filmChip} data-kw="grade">
+                4
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>

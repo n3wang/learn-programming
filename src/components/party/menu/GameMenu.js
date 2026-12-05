@@ -5,13 +5,31 @@ import {LangSwitch, useLang} from '@site/src/components/BetsAndWagers/strings';
 import {MENU} from '../registry';
 import {L, st} from '../core/strings';
 import {GameLogo} from '../core/GamePicker';
+import MenuCoverSultan from './MenuCoverSultan';
+import MenuCoverUniversity from './MenuCoverUniversity';
 import styles from '../core/party.module.css';
 
 /**
- * Democracy Inc. gets a full-bleed cover.webp. Every other game keeps the
- * tinted frame with a centered logo (old menu look).
+ * Democracy Inc. gets a full-bleed cover.webp. Sultan / University get looping
+ * art. Every other game keeps the tinted frame with a centered logo.
  */
 function Cover({game}) {
+  const label = typeof game.title === 'string' ? game.title : game.title?.en || game.id;
+  if (game.id === 'sultan') {
+    return (
+      <div className={styles.menuCover} role="img" aria-label={label}>
+        <MenuCoverSultan tint={game.coverTint} />
+      </div>
+    );
+  }
+  if (game.id === 'university') {
+    return (
+      <div className={styles.menuCover} role="img" aria-label={label}>
+        <MenuCoverUniversity tint={game.coverTint} />
+      </div>
+    );
+  }
+
   const isBleed = game.id === 'lifesim';
   const coverSrc = useBaseUrl(`/img/party/${game.id}/cover.webp`);
   const [bg, setBg] = useState(isBleed ? coverSrc : '');
@@ -50,7 +68,7 @@ function Cover({game}) {
         backgroundImage: bg ? `url(${bg})` : undefined,
       }}
       role="img"
-      aria-label={typeof game.title === 'string' ? game.title : game.title?.en || game.id}>
+      aria-label={label}>
       {failed ? <GameLogo game={game} size={150} /> : null}
     </div>
   );
@@ -60,7 +78,7 @@ function Cover({game}) {
 export default function GameMenu() {
   const [lang, setLang] = useLang();
   return (
-    <div className={`${styles.shell} ${styles.menu}`} lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+    <div className={`${styles.shell} ${styles.menu}`} lang={lang === 'zh' ? 'zh-Hans' : lang === 'es' ? 'es' : 'en'}>
       <header className={styles.hostHeader}>
         <h1 style={{margin: 0}}>{st(lang, 'menuTitle')}</h1>
         <span className={styles.headerRight}>

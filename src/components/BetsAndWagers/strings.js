@@ -1,5 +1,5 @@
 /**
- * Bets & Wagers interface text in English and Simplified Chinese.
+ * Bets & Wagers interface text in English, Spanish, and Simplified Chinese.
  *
  * The host screen and every phone pick their own language, so a mixed class
  * can play together: questions travel in both languages and each screen shows
@@ -10,14 +10,21 @@
 import React, {useEffect, useState} from 'react';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 
-export const LANGS = ['en', 'zh'];
+export const LANGS = ['en', 'es', 'zh'];
+export const LANG_LABELS = {en: 'English', es: 'Español', zh: '中文'};
 const LANG_KEY = 'bw-lang-v1';
+
+/** BCP 47 tag for `lang` on UI chrome (options, screen root). */
+export function htmlLang(lang) {
+  return lang === 'zh' ? 'zh-Hans' : lang;
+}
 
 const STRINGS = {
   en: {
     brand: 'Math and Wagers',
     switchTo: '中文',
     switchLabel: 'Switch to Chinese',
+    language: 'Language',
     connected: 'Connected',
     connecting: 'Connecting',
     offline: 'Offline, retrying',
@@ -61,8 +68,8 @@ const STRINGS = {
     chips: '{n} coins',
     chip: '{n} coin',
     addTime: '+15 s',
-    endTimer: 'End timer now',
-    nextQuestion: 'Next question',
+    endTimer: 'End timer now (F)',
+    nextQuestion: 'Next question (F)',
     finalScores: 'Final coins',
     scores: 'Coins',
     reconnecting: '(reconnecting)',
@@ -151,10 +158,146 @@ const STRINGS = {
     points: '{n} coins',
     gameOver: 'Game over',
   },
+  es: {
+    brand: 'Mates y apuestas',
+    switchTo: '中文',
+    switchLabel: 'Cambiar al chino',
+    language: 'Idioma',
+    connected: 'Conectado',
+    connecting: 'Conectando',
+    offline: 'Sin conexión, reintentando',
+    local: 'local',
+    room: 'Sala',
+    fullScreen: 'Pantalla completa',
+    joinOnPhone: 'Únete con tu móvil',
+    qrFor: 'Código QR para {url}',
+    openingRoom: 'Abriendo una sala…',
+    copyLink: 'Copiar enlace',
+    copied: 'Copiado',
+    players: 'Jugadores',
+    nobodyYet: 'Aún no hay nadie. Escanea el código para unirte.',
+    topics: 'Temas',
+    rounds: 'Rondas',
+    names: 'Nombres',
+    lockedNames: 'Solo nombres generados',
+    freeNames: 'Los alumnos escriben el suyo',
+    startGame: 'Empezar partida',
+    needPlayers: 'Hacen falta al menos {n} jugadores. Añade bots para completar.',
+    addBot: 'Añadir un bot',
+    addBots: 'Añadir {n} bots',
+    bot: 'Bot',
+    removeName: 'Quitar a {name}',
+    removePlayer: 'Quitar jugador',
+    removeConfirm: '¿Quitar a {name} de la partida?',
+    questionOf: '{topic} · Pregunta {n} de {total}',
+    typeGuess: 'Escribe tu respuesta en el móvil',
+    placeBets: 'Coloca tus monedas.',
+    placeCoins: 'Pon una moneda en la respuesta que creas correcta.',
+    why: 'Por qué: {hint}',
+    curiousNote: '¿Sabías que…?',
+    dragHint: 'Arrastra una moneda a una tarjeta o tócala.',
+    numpadDelete: 'Borrar',
+    numpadPoint: 'Coma decimal',
+    answer: 'Respuesta: ',
+    coins: '{n} monedas',
+    coin: '{n} moneda',
+    chips: '{n} monedas',
+    chip: '{n} moneda',
+    addTime: '+15 s',
+    endTimer: 'Terminar tiempo ya (F)',
+    nextQuestion: 'Siguiente pregunta (F)',
+    finalScores: 'Monedas finales',
+    scores: 'Monedas',
+    reconnecting: '(reconectando)',
+    topThree: 'Top tres',
+    pts: '{n} monedas',
+    playAgain: 'Jugar otra vez',
+    newRoom: 'Nueva sala',
+    newPlayers: 'Jugadores nuevos',
+    menu: 'Menú',
+    menuConfirm: '¿Volver al menú? Esta partida se cerrará.',
+    allGames: '← Todos los juegos',
+    replacedTitle: 'Esta sala está abierta en otra ventana',
+    replacedBody: 'Solo una pantalla puede dirigir el juego. Sigue allí o recupera la sala aquí.',
+    useThisWindow: 'Usar esta ventana',
+    imageCredit: 'Imagen: {credit}',
+    dragToTurn: 'Arrastra para girar la pila. Arrastra abajo para ver desde arriba.',
+    smallerThanAll: 'Menor que todas',
+    seconds: '{n}s',
+    roomCode: 'Código de sala',
+    nickname: 'Apodo',
+    yourName: 'Tu nombre',
+    nameHint: '{n}/{max} · tiene que ser distinto al de los demás',
+    joinParty: 'Unirme',
+    joining: 'Uniéndote…',
+    connectingButton: 'Conectando…',
+    joiningRoom: 'Entrando en la sala {code}…',
+    reconnectingSaved: 'Reconectando… tu sitio y monedas están guardados.',
+    queuedAnswer: 'Tu respuesta se enviará en cuanto vuelvas.',
+    hostAway: 'La pantalla grande se desconectó. Espera, seguirá donde lo dejó.',
+    youreIn: '¡Ya estás dentro!',
+    waitingStart: 'Busca tu nombre en la pantalla grande. Esperando a que empiece el anfitrión ({n} por ahora).',
+    roundOf: '{topic} · {n} de {total}',
+    progress: '{done} de {total} confirmados',
+    leaveParty: 'Salir',
+    headerExit: 'Salir',
+    leaveConfirm: '¿Salir de la partida? Tus monedas en la pantalla grande hasta que el anfitrión te quite.',
+    firstAnswers: 'El tablero muestra las primeras {n} respuestas distintas (gana quien bloquee antes).',
+    errRoomNotFound: 'No hay partida con ese código. Mira el código en la pantalla grande.',
+    errRoomFull: 'Esa partida está llena ({n} jugadores).',
+    errNameTaken: 'Ese nombre ya lo usa alguien. Añade una letra o elige otro.',
+    errKicked: 'El anfitrión te sacó de la partida. Pregunta a tu profe antes de volver.',
+    errClosed: 'El anfitrión cerró la partida. ¡Gracias por jugar!',
+    errSeatTaken: 'Estás jugando en otra pestaña o dispositivo.',
+    errCode: 'El código de sala son las 4 letras de la pantalla grande.',
+    errName: 'Elige un apodo que tu profe reconozca.',
+    errStillConnecting: 'Aún conectando al servidor. Prueba otra vez en un momento.',
+    playHere: 'Jugar como {name} en este dispositivo',
+    newName: 'Otro nombre',
+    namesLockedNote: 'Tu profe elige nombres de una lista segura. Toca los dados para otro.',
+    takenAvatar: 'Avatar {n} (alguien lo usa)',
+    reactions: 'Enviar reacción',
+    react_laugh: 'Risa',
+    react_sad: 'Triste',
+    react_confused: 'Confundido',
+    react_wow: 'Sorprendido',
+    react_thumbs: 'Pulgar arriba',
+    react_party: 'Celebrar',
+    reactedBy: '{name} reaccionó {emoji}',
+    chooseAvatar: 'Elige tu avatar',
+    changeAvatar: 'Cambiar avatar',
+    avatarN: 'Avatar {n}',
+    done: 'Listo',
+    joinAsOther: 'Entrar con otro nombre',
+    answerIn: 'Respuesta en {unit}',
+    digits: '{n}/{max} dígitos',
+    lockGuess: 'Bloquear respuesta',
+    changeGuess: 'Cambiar respuesta',
+    locked: 'Bloqueado: {value}',
+    chipsLeft: '{n} monedas restantes',
+    chipLeft: '{n} moneda restante',
+    chipsNote: 'A1 se reutiliza y no se pierde. Las monedas del banco sí se pueden perder.',
+    maxOnSlot: 'máx. {n} en una respuesta',
+    a1Label: 'A1',
+    oneCoinOnly: 'Opción múltiple: solo una moneda.',
+    yours: 'tuyas',
+    addChip: 'Añadir moneda',
+    removeChip: 'Quitar una moneda',
+    clearBets: 'Quitar todas las monedas aquí',
+    allIn: 'Todo (hasta {n} monedas)',
+    lockBets: 'Bloquear apuestas ({n})',
+    updateBets: 'Actualizar apuestas',
+    betsLocked: 'Apuestas bloqueadas',
+    answerWas: 'La respuesta era',
+    winningSlot: 'Casilla ganadora: {label} ({odds} a 1)',
+    points: '{n} monedas',
+    gameOver: 'Fin del juego',
+  },
   zh: {
     brand: '数学与竞猜',
     switchTo: 'English',
     switchLabel: '切换到英文',
+    language: '语言',
     connected: '已连接',
     connecting: '连接中',
     offline: '离线，正在重试',
@@ -196,8 +339,8 @@ const STRINGS = {
     chips: '{n} 枚硬币',
     chip: '{n} 枚硬币',
     addTime: '+15 秒',
-    endTimer: '立即结束计时',
-    nextQuestion: '下一题',
+    endTimer: '立即结束计时 (F)',
+    nextQuestion: '下一题 (F)',
     finalScores: '最终硬币',
     scores: '硬币',
     reconnecting: '（重新连接中）',
@@ -318,7 +461,9 @@ export function useLang() {
     }
     if (LANGS.includes(saved)) setLangState(saved);
     else if (i18n?.currentLocale?.startsWith('zh')) setLangState('zh');
+    else if (i18n?.currentLocale?.startsWith('es')) setLangState('es');
     else if (typeof navigator !== 'undefined' && /^zh\b/i.test(navigator.language || '')) setLangState('zh');
+    else if (typeof navigator !== 'undefined' && /^es\b/i.test(navigator.language || '')) setLangState('es');
   }, [i18n?.currentLocale]);
   const setLang = (next) => {
     setLangState(next);
@@ -331,17 +476,20 @@ export function useLang() {
   return [lang, setLang];
 }
 
-/** The 中文 / English switch shown in each header. */
+/** Language picker shown in each header. */
 export function LangSwitch({lang, setLang, className}) {
-  const other = lang === 'zh' ? 'en' : 'zh';
   return (
-    <button
-      type="button"
+    <select
       className={`button button--sm button--secondary ${className || ''}`}
-      onClick={() => setLang(other)}
-      aria-label={t(lang, 'switchLabel')}
-      lang={other === 'zh' ? 'zh-Hans' : 'en'}>
-      {t(lang, 'switchTo')}
-    </button>
+      value={lang}
+      onChange={(e) => setLang(e.target.value)}
+      aria-label={t(lang, 'language')}
+      lang={htmlLang(lang)}>
+      {LANGS.map((code) => (
+        <option key={code} value={code} lang={htmlLang(code)}>
+          {LANG_LABELS[code]}
+        </option>
+      ))}
+    </select>
   );
 }

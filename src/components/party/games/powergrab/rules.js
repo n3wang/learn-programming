@@ -14,12 +14,12 @@ import {cue, duration, log, shuffle} from '../../core/partyCore';
 export const ROLES = {
   // Names and tints follow the card art (assets/party/sheets/coup-roles.webp);
   // the ids stay as they were so saved games and sprite paths keep working.
-  quartermaster: {emoji: '👑', tint: '#9b59b6', en: 'Duke', zh: '公爵'},
-  phantom: {emoji: '🗡️', tint: '#3f3fb0', en: 'Assassin', zh: '刺客'},
-  smuggler: {emoji: '⚓', tint: '#1fa7e0', en: 'Captain', zh: '队长'},
-  envoy: {emoji: '🕊️', tint: '#1fae5a', en: 'Ambassador', zh: '大使'},
-  warden: {emoji: '🛡️', tint: '#e8418c', en: 'Contessa', zh: '女伯爵'},
-  inspector: {emoji: '🔍', tint: '#f28c28', en: 'Inquisitor', zh: '审判官'},
+  quartermaster: {emoji: '👑', tint: '#9b59b6', en: 'Duke', zh: '公爵', es: 'Duque'},
+  phantom: {emoji: '🗡️', tint: '#3f3fb0', en: 'Assassin', zh: '刺客', es: 'Asesino'},
+  smuggler: {emoji: '⚓', tint: '#1fa7e0', en: 'Captain', zh: '队长', es: 'Capitán'},
+  envoy: {emoji: '🕊️', tint: '#1fae5a', en: 'Ambassador', zh: '大使', es: 'Embajador'},
+  warden: {emoji: '🛡️', tint: '#e8418c', en: 'Contessa', zh: '女伯爵', es: 'Condesa'},
+  inspector: {emoji: '🔍', tint: '#f28c28', en: 'Inquisitor', zh: '审判官', es: 'Inquisidor'},
 };
 
 export const ACTIONS = {

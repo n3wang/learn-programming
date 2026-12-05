@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Python Blocks</title>
+  <link rel="stylesheet" href="codemirror/codemirror.css" />
+  <link rel="stylesheet" href="codemirror/fullscreen.css" />
+  <link rel="stylesheet" href="codemirror/show-hint.css" />
+  <link rel="stylesheet" href="block_mirror.css" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #fff;
+      font-family: system-ui, sans-serif;
+    }
+    #toolbar {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 6px 8px;
+      border-bottom: 1px solid #ddd;
+      background: #f6f7f8;
+    }
+    #toolbar button {
+      border: 1px solid #ccc;
+      background: #fff;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #toolbar button.active {
+      background: #1b6ef3;
+      border-color: #1b6ef3;
+      color: #fff;
+    }
+    #toolbar .actions {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+    }
+    #toolbar button.run {
+      background: #1a7f37;
+      border-color: #1a7f37;
+      color: #fff;
+    }
+    #toolbar button.check {
+      background: #0969da;
+      border-color: #0969da;
+      color: #fff;
+    }
+    #toolbar button.run:disabled,
+    #toolbar button.check:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    #toolbar button.check[hidden] {
+      display: none;
+    }
+    #toolbar .hint {
+      font-size: 11px;
+      color: #666;
+    }
+    #editor {
+      height: calc(100% - 37px);
+      min-height: 280px;
+    }
+    #editor .block-mirror,
+    #editor .blocklyWidgetDiv,
+    #editor .blocklySvg {
+      max-width: 100%;
+    }
+    .block-mirror-toolbar { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <button type="button" data-mode="block" id="mode-block">Blocks</button>
+    <button type="button" data-mode="split" id="mode-split" class="active">Split</button>
+    <button type="button" data-mode="text" id="mode-text">Text</button>
+    <span class="hint">Blocks ↔ Python</span>
+    <span class="actions">
+      <button type="button" class="run" id="run-btn" title="Run and show stdout/stderr">▶ Run</button>
+      <button type="button" class="check" id="check-btn" hidden title="Grade against tests">✓ Check</button>
+    </span>
+  </div>
+  <div id="editor"></div>
+
+  <script src="blockly/blockly_compressed.js"></script>
+  <script src="blockly/blocks_compressed.js"></script>
+  <script src="blockly/python_compressed.js"></script>
+  <script src="blockly/en.js"></script>
+  <script src="codemirror/codemirror.js"></script>
+  <script src="codemirror/show-hint.js"></script>
+  <script src="codemirror/fullscreen.js"></script>
+  <script src="codemirror/python.js"></script>
+  <script src="skulpt_parser.js"></script>
+  <script src="block_mirror.js"></script>
+  <script>
+    (function () {
+      var editor = null;
+      var ready = false;
+      var pendingCode = null;
+      var params = new URLSearchParams(window.location.search);
+      var editorId = params.get('id') || '';
+
+      function post(type, payload) {
+        parent.postMessage(
+          Object.assign(
+            {source: 'python-blocks', type: type, editorId: editorId},
+            payload || {}
+          ),
+          '*'
+        );
+      }
+
+      function setModeButtons(mode) {
+        document.querySelectorAll('#toolbar button[data-mode]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-mode') === mode);
+        });
+      }
+
+      function init() {
+        // BlockMirror expects a numeric height and appends "px" itself.
+        function editorHeightNum() {
+          var el = document.getElementById('editor');
+          var h = el ? el.clientHeight : 0;
+          return Math.max(280, h || Math.floor(window.innerHeight - 40));
+        }
+
+        editor = new BlockMirror({
+          container: document.getElementById('editor'),
+          blocklyMediaPath: 'https://cdn.jsdelivr.net/npm/blockly@11.2.1/media/',
+          viewMode: 'split',
+          skipSkulpt: false,
+          height: editorHeightNum(),
+        });
+
+        editor.addChangeListener(function () {
+          post('change', {code: editor.getCode()});
+        });
+
+        document.querySelectorAll('#toolbar button[data-mode]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var mode = btn.getAttribute('data-mode');
+            editor.setMode(mode);
+            setModeButtons(mode);
+            post('mode', {mode: mode});
+          });
+        });
+
+        document.getElementById('run-btn').addEventListener('click', function () {
+          post('run', {code: editor.getCode(), mode: 'run'});
+        });
+        document.getElementById('check-btn').addEventListener('click', function () {
+          post('run', {code: editor.getCode(), mode: 'check'});
+        });
+
+        window.addEventListener('resize', function () {
+          try {
+            if (editor && editor.configuration) {
+              editor.configuration.height = editorHeightNum();
+            }
+            if (editor && typeof editor.resized === 'function') {
+              editor.resized();
+            } else if (editor && editor.blockEditor && editor.blockEditor.workspace) {
+              Blockly.svgResize(editor.blockEditor.workspace);
+            }
+          } catch (e) { /* ignore */ }
+        });
+
+        ready = true;
+        window.__pythonBlocksEditor = editor;
+        if (pendingCode != null) {
+          editor.setCode(pendingCode);
+          pendingCode = null;
+        }
+        post('ready', {code: editor.getCode()});
+        setTimeout(function () {
+          try {
+            if (editor && editor.blockEditor && editor.blockEditor.workspace) {
+              Blockly.svgResize(editor.blockEditor.workspace);
+            }
+          } catch (e) { /* ignore */ }
+        }, 50);
+      }
+
+      window.addEventListener('message', function (event) {
+        var data = event.data;
+        if (!data || data.target !== 'python-blocks') return;
+        // Ignore parent messages meant for a different editor instance.
+        if (data.editorId && editorId && data.editorId !== editorId) return;
+
+        if (data.type === 'setCode') {
+          if (!ready) {
+            pendingCode = data.code || '';
+            return;
+          }
+          editor.setCode(data.code || '');
+          post('change', {code: editor.getCode()});
+          return;
+        }
+
+        if (data.type === 'getCode') {
+          post('code', {
+            requestId: data.requestId,
+            code: ready ? editor.getCode() : (pendingCode || ''),
+          });
+          return;
+        }
+
+        if (data.type === 'setMode' && ready) {
+          editor.setMode(data.mode || 'split');
+          setModeButtons(data.mode || 'split');
+          return;
+        }
+
+        if (data.type === 'setHasTests') {
+          var checkBtn = document.getElementById('check-btn');
+          if (checkBtn) checkBtn.hidden = !data.hasTests;
+          return;
+        }
+
+        if (data.type === 'setRunning') {
+          var busy = !!data.running;
+          var runBtn = document.getElementById('run-btn');
+          var checkBtn2 = document.getElementById('check-btn');
+          if (runBtn) {
+            runBtn.disabled = busy;
+            runBtn.textContent =
+              busy && data.active === 'run' ? 'Running…' : '▶ Run';
+          }
+          if (checkBtn2) {
+            checkBtn2.disabled = busy;
+            checkBtn2.textContent =
+              busy && data.active === 'check' ? 'Checking…' : '✓ Check';
+          }
+        }
+      });
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>

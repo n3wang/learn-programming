@@ -71,6 +71,64 @@ const STRINGS = {
     autopilotOffShort: 'Autopilot off',
     saveName: 'Save name',
   },
+  es: {
+    menuTitle: 'Juegos de fiesta',
+    menuLead: 'Elige un juego para la pantalla grande. Todos se unen con el móvil usando el código de sala.',
+    host: 'Presentar este juego',
+    openExternal: 'Abrir el juego',
+    scanToPlay: 'Escanea para jugar',
+    prototype: 'Prototipo',
+    playersRange: '{min}–{max} jugadores',
+    minutes: '~{n} min',
+    backToMenu: '← Todos los juegos',
+    startGame: 'Empezar',
+    needPlayers: 'Hace falta al menos {n} jugadores. Añade bots para completar.',
+    tooMany: 'Como máximo {n} asientos; el resto observa.',
+    addBot: 'Añadir un bot',
+    addBots: 'Añadir 3 bots',
+    fillBots: 'Completar hasta {n}',
+    removeBots: 'Quitar bots',
+    clearOffline: 'Quitar desconectados',
+    clearRoom: 'Vaciar sala',
+    players: 'Jugadores',
+    names: 'Nombres',
+    lockedNames: 'Solo nombres generados',
+    freeNames: 'Los alumnos escriben el suyo',
+    classNamesHint: 'En el móvil eligen un nombre de {class}. Si se repite, será Nombre 2.',
+    pickClassName: 'Elige tu nombre',
+    settings: 'Ajustes',
+    joinOnPhone: 'Únete con el móvil',
+    copyLink: 'Copiar enlace',
+    copied: 'Copiado',
+    playAgain: 'Jugar otra vez',
+    toLobby: 'Volver al vestíbulo',
+    endGame: 'Terminar partida',
+    endConfirm: '¿Terminar esta partida y volver al vestíbulo?',
+    voiceOn: 'Voz: sí',
+    voiceOff: 'Voz: no',
+    skipTimer: 'Clic o F para acabar el temporizador antes',
+    fullScreen: 'Pantalla completa',
+    testMode: 'MODO PRUEBA · temporizadores ×0,2',
+    inspect: 'Inspector de asientos',
+    inspectHint: 'Juega por cualquier asiento desde aquí.',
+    youreIn: '¡Estás dentro!',
+    waitingStart: 'Esperando a que el anfitrión empiece… {n} jugadores por ahora.',
+    seat: 'Asiento {n}',
+    you: 'tú',
+    bot: 'bot',
+    offline: 'desconectado',
+    gameOver: 'Fin de partida',
+    wrongGame: 'Esta sala juega otro juego, abriendo…',
+    send: 'Enviar',
+    sent: 'Enviado ✓',
+    waiting: 'Esperando a los demás…',
+    done: 'Listo',
+    howToPlay: 'Cómo se juega',
+    close: 'Cerrar',
+    yourMove: '¡Tu turno!',
+    sending: 'Enviando…',
+    saveName: 'Guardar nombre',
+  },
   zh: {
     menuTitle: '派对游戏',
     menuLead: '选一个游戏投到大屏幕上。大家用手机输入房间码加入。',
@@ -145,11 +203,11 @@ export function st(lang, key, vars = {}) {
   return text.replace(/\{(\w+)\}/g, (_, name) => (vars[name] != null ? String(vars[name]) : `{${name}}`));
 }
 
-/** Pick the screen language from a {en, zh} pair (a plain string passes through). */
+/** Pick the screen language from a {en, zh, es, …} pair (a plain string passes through). */
 export function L(pair, lang) {
   if (pair == null) return '';
   if (typeof pair === 'string') return pair;
-  return (lang === 'zh' ? pair.zh : pair.en) ?? pair.en ?? '';
+  return pair[lang] ?? pair.en ?? pair.zh ?? '';
 }
 
 /** A per-game string table: returns tg(lang, key, vars). */

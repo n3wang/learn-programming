@@ -313,13 +313,31 @@ export function mustPickRoleFirst(s, id) {
 /** Grade lost per wrong homework answer (Knowledge is not reduced). */
 export const WRONG_GRADE_PENALTY = 0.5;
 
+/** Host float: wrong homework over that player's dorm (prompt + given + answer). */
+function pushMathMiss(s, id, miss) {
+  if (!miss || miss.a == null) return;
+  s.mathMissSeq = (s.mathMissSeq || 0) + 1;
+  s.mathMiss = [
+    ...(s.mathMiss || []).slice(-15),
+    {
+      seq: s.mathMissSeq,
+      id,
+      room: s.room[id] || null,
+      lines: miss.lines || [],
+      given: miss.given == null ? '' : String(miss.given),
+      a: String(miss.a),
+    },
+  ];
+}
+
 /**
  * Homework / practice: the phone reports running totals of correct and wrong
  * answers for this session. Correct raises Grade and Knowledge; wrong lowers
  * Grade by WRONG_GRADE_PENALTY each (floor 0) and does not touch Knowledge.
  * Dead may practice any phase, any time.
+ * Optional `miss` ({lines, given, a}) paints the last wrong answer on the host room.
  */
-export function homework(s, ctx, id, total, wrongs = 0) {
+export function homework(s, ctx, id, total, wrongs = 0, miss = null) {
   if (s.over) return false;
   const dead = Boolean(s.dead[id]);
   if (!dead && s.phase !== 'night' && s.phase !== 'dawn') return false;
@@ -347,7 +365,10 @@ export function homework(s, ctx, id, total, wrongs = 0) {
   const wrongDelta = Math.max(0, w - wBefore);
   if (delta <= 0 && wrongDelta <= 0) return false;
   if (delta > 0) bag[id] = n;
-  if (wrongDelta > 0) wBag[id] = w;
+  if (wrongDelta > 0) {
+    wBag[id] = w;
+    pushMathMiss(s, id, miss);
+  }
   s.grade = s.grade || {};
   const gradeHit = wrongDelta * WRONG_GRADE_PENALTY;
   // Keep halves exact (avoid 1.0000001 drift).

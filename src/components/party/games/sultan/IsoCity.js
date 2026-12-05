@@ -17,8 +17,10 @@ import styles from './sultan.module.css';
 const DX = 29;
 const DY = 14.5;
 const PX = 64;
-const CITY_COLS = 3;
-const CITY_CELLS = 9;
+const CITY_COLS_3 = 3;
+const CITY_CELLS_3 = 9;
+const CITY_COLS_4 = 4;
+const CITY_CELLS_4 = 16;
 
 /**
  * Indices (row-major 3×3) that are decorative green blockers for a goal size.
@@ -28,8 +30,9 @@ const CITY_CELLS = 9;
  *   6 → middle road row
  *   5 → plus / cross arms
  *   4 → only the four corners buildable
+ * Goal 16 uses a full 4×4 with no blockers.
  */
-const CITY_BLOCKS = {
+const CITY_BLOCKS_3 = {
   9: [],
   8: [4],
   7: [0, 8],
@@ -41,10 +44,18 @@ const CITY_BLOCKS = {
   1: [1, 2, 3, 4, 5, 6, 7, 8],
 };
 
-function cityBlockers(buildable) {
-  const n = Math.max(1, Math.min(CITY_CELLS, buildable));
-  if (CITY_BLOCKS[n]) return CITY_BLOCKS[n];
-  return Array.from({length: CITY_CELLS - n}, (_, i) => CITY_CELLS - 1 - i);
+/** Pick 3×3 vs 4×4 from goal / how many buildings are already there. */
+function cityGrid(goal, cityLen = 0) {
+  const need = Math.max(goal || 0, cityLen || 0);
+  if (goal === 16 || need > CITY_CELLS_3) return {cols: CITY_COLS_4, cells: CITY_CELLS_4};
+  return {cols: CITY_COLS_3, cells: CITY_CELLS_3};
+}
+
+function cityBlockers(buildable, cells) {
+  if (cells >= CITY_CELLS_4) return [];
+  const n = Math.max(1, Math.min(CITY_CELLS_3, buildable));
+  if (CITY_BLOCKS_3[n]) return CITY_BLOCKS_3[n];
+  return Array.from({length: CITY_CELLS_3 - n}, (_, i) => CITY_CELLS_3 - 1 - i);
 }
 
 function IsoImg({path, className, style, alt = ''}) {
@@ -103,13 +114,13 @@ export function IsoGrid({cells, cols = 4, scale = 1, children, className = ''}) 
 }
 
 /**
- * One player's city is always a 3×3 iso grid. Buildable plots (bare earth →
- * cobblestone) fill up to `goal`; leftover cells are leafy-green blockers in a
- * fixed pattern (centre park for 8, opposite corners for 7, middle road for 6…).
+ * One player's city is a 3×3 iso grid (goals 6–9) or a full 4×4 (goal 16).
+ * Buildable plots (bare earth → cobblestone) fill up to `goal`; leftover 3×3
+ * cells are leafy-green blockers in a fixed pattern (centre park for 8, …).
  * city: [{uid, key, value?, invest?, ok?}]; `hot` marks uids to highlight.
  */
 /** A grid's natural size at 1× (px), for fitting it into a box. */
-export function isoSize(n = CITY_CELLS, cols = CITY_COLS) {
+export function isoSize(n = CITY_CELLS_3, cols = CITY_COLS_3) {
   const c = Math.max(1, Math.min(cols, n));
   const rows = Math.max(1, Math.ceil(n / c));
   return {width: (c - 1 + rows - 1) * DX + PX, height: (c - 1 + rows - 1) * DY + PX};
@@ -121,16 +132,17 @@ export function isoSize(n = CITY_CELLS, cols = CITY_COLS) {
  * frames it, e.g. the host's player card).
  */
 export function CityPlot({city, goal, color = '#2a1630', scale = 1, lang = 'en', onTap, label, hot = [], showValues = true, fit, bare = false}) {
-  const buildable = Math.min(CITY_CELLS, Math.max(goal || CITY_CELLS, (city && city.length) || 0));
-  const blocked = new Set(cityBlockers(buildable));
+  const {cols, cells: cellCount} = cityGrid(goal, city && city.length);
+  const buildable = Math.min(cellCount, Math.max(goal || cellCount, (city && city.length) || 0));
+  const blocked = new Set(cityBlockers(buildable, cellCount));
   if (fit) {
-    const nat = isoSize(CITY_CELLS, CITY_COLS);
+    const nat = isoSize(cellCount, cols);
     scale = Math.max(0.2, Math.min(fit.width / nat.width, fit.height / nat.height));
   }
   let builtAt = 0;
-  const cells = Array.from({length: CITY_CELLS}, (_, i) => {
+  const cells = Array.from({length: cellCount}, (_, i) => {
     if (blocked.has(i)) {
-      return {key: `park-${i}`, tile: ROAD_TILE, title: lang === 'zh' ? '绿地' : 'Park'};
+      return {key: `park-${i}`, tile: ROAD_TILE, title: lang === 'zh' ? '绿地' : lang === 'es' ? 'Parque' : 'Park'};
     }
     const c = city && city[builtAt];
     builtAt += 1;
@@ -148,7 +160,7 @@ export function CityPlot({city, goal, color = '#2a1630', scale = 1, lang = 'en',
       onClick: onTap ? () => onTap(c) : undefined,
     };
   });
-  if (bare) return <IsoGrid cells={cells} cols={CITY_COLS} scale={scale} />;
+  if (bare) return <IsoGrid cells={cells} cols={cols} scale={scale} />;
   return (
     <span className={styles.cityPlot} style={{'--owner': color}}>
       {label && (
@@ -156,7 +168,7 @@ export function CityPlot({city, goal, color = '#2a1630', scale = 1, lang = 'en',
           {label}
         </span>
       )}
-      <IsoGrid cells={cells} cols={CITY_COLS} scale={scale} />
+      <IsoGrid cells={cells} cols={cols} scale={scale} />
     </span>
   );
 }

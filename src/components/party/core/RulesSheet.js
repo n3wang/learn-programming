@@ -25,7 +25,7 @@ function RefDetail({row, lang, onClose, CardDetail}) {
   return (
     <div className={styles.refDetailScrim} role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
       <div className={styles.refDetailPanel} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.refDetailArt} style={{background: row.tint || '#ffe566'}}>
+        <div className={styles.refDetailArt} style={row.tint ? {background: row.tint} : undefined}>
           {scaleArt(row.emoji, 120)}
         </div>
         <div className={styles.refDetailText}>
@@ -70,10 +70,14 @@ function RefList({group, list, lang}) {
       <ul className={styles.rulesRef}>
         {list.map((row, i) => (
           <li key={row.key || `${row.title}-${i}`}>
-            <span className={styles.rulesIcon} style={{background: row.tint || '#ffe566'}} aria-hidden="true">
+            <span
+              className={styles.rulesIcon}
+              data-portrait={row.portrait || undefined}
+              style={row.tint ? {background: row.tint} : undefined}
+              aria-hidden="true">
               {row.emoji}
             </span>
-            <span>
+            <span className={styles.rulesBody}>
               <b>{row.title}</b>
               {row.tag && <span className={styles.tag}> {row.tag}</span>}
               <br />
@@ -92,11 +96,11 @@ function RefList({group, list, lang}) {
   );
 }
 
-export default function RulesSheet({mod, lang, compact = false, settings = null}) {
+export default function RulesSheet({mod, lang, compact = false, settings = null, view = null}) {
   // `howTo` may be a function of the room's settings, so a game explains only the mode being played.
   const steps = typeof mod.howTo === 'function' ? mod.howTo(lang, settings || {}) : (mod.howTo && (mod.howTo[lang] || mod.howTo.en)) || [];
   const sections = mod.rulebook ? mod.rulebook(lang) : [];
-  const rows = mod.reference ? mod.reference(lang, settings || {}) : [];
+  const rows = mod.reference ? mod.reference(lang, settings || {}, view) : [];
   const groups = [];
   for (const row of rows) {
     const last = groups[groups.length - 1];
@@ -104,14 +108,19 @@ export default function RulesSheet({mod, lang, compact = false, settings = null}
     else groups.push({group: row.group || '', rows: [row]});
   }
   const [peek, setPeek] = useState(null);
+  const [filmStep, setFilmStep] = useState(null);
   const Film = mod.howFilm;
+  const HelpTop = mod.HelpTop;
 
   return (
     <div className={styles.rules} data-compact={compact}>
-      {Film ? <Film lang={lang} settings={settings || {}} /> : null}
+      {HelpTop ? <HelpTop lang={lang} settings={settings || {}} view={view} compact={compact} /> : null}
+      {Film ? <Film lang={lang} settings={settings || {}} onStep={setFilmStep} /> : null}
       <ol className={styles.rulesSteps}>
         {steps.map((step, i) => (
-          <li key={i}>{step}</li>
+          <li key={i} data-active={filmStep === i + 1 ? 'true' : undefined}>
+            {step}
+          </li>
         ))}
       </ol>
       {sections.map((section) => (

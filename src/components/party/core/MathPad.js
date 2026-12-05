@@ -103,29 +103,38 @@ export function MathRich({text}) {
  * On-screen number pad for a question from mathQuestions.js. The typed
  * answer replaces the "?" in the question; fraction questions get a "/" key
  * and order-of-operations questions (answers may be negative) a "−" key.
- * The inequalities pool also gets < > ≤ ≥ x and ∅.
+ * Solve-for-x p2 also gets "/" "−" and ".". The inequalities pool also gets
+ * < > ≤ ≥ x and ∅.
  * onAnswer(typed) fires on OK; the pad then clears for the next question.
  * Physical keyboard digits / Backspace / Enter work the same as the pad.
  */
 export default function MathPad({question, lang, onAnswer, flash = null, okLabel}) {
   const [typed, setTyped] = useState('');
   const ineq = question && question.pool === 'inequalities';
-  // Fractions only — do not enable "/" for inequalities (it blocks OK until deleted).
-  const fraction = question && question.pool === 'fractions';
-  const negative = question && (question.pool === 'chain' || ineq);
-  const maxLen = ineq ? 16 : 5;
+  const linear2 = question && question.pool === 'linear2';
+  // Fractions / linear2 — do not enable "/" for inequalities (it blocks OK until deleted).
+  const fraction = question && (question.pool === 'fractions' || linear2);
+  const negative = question && (question.pool === 'chain' || linear2 || ineq);
+  const decimal = linear2;
+  const maxLen = ineq ? 16 : linear2 ? 8 : 5;
   const press = (k) => {
     if (k === 'del') setTyped((x) => x.slice(0, -1));
     else if (k === 'ok') {
       setTyped((x) => {
-        if (!x || x === '-' || x === '−' || x.endsWith('/') || /[<>≤≥]-$/.test(x)) return x;
+        if (!x || x === '-' || x === '−' || x === '.' || x === '-.' || x.endsWith('/') || x.endsWith('.') || /[<>≤≥]-$/.test(x)) return x;
         if (ineq && /^[<>≤≥x]+$/.test(x)) return x;
         onAnswer(x);
         return '';
       });
     } else if (k === '∅') setTyped('∅');
-    else if (k === '/') setTyped((x) => (x && x !== '∅' && !x.includes('/') ? `${x}/` : x));
-    else if (k === '=') {
+    else if (k === '/') setTyped((x) => (x && x !== '∅' && !x.includes('/') && !x.includes('.') ? `${x}/` : x));
+    else if (k === '.') {
+      setTyped((x) => {
+        if (!decimal || x === '∅' || x.includes('.') || x.includes('/')) return x;
+        if (!x || x === '-') return `${x}.`;
+        return `${x}.`;
+      });
+    } else if (k === '=') {
       // Keyboard: "<=" / ">=" become ≤ / ≥ (pad already has ≤ ≥ keys).
       setTyped((x) => {
         if (!ineq) return x;
@@ -145,7 +154,7 @@ export default function MathPad({question, lang, onAnswer, flash = null, okLabel
           if (!/[<>≤≥]/.test(x) && /^-?\d*$/.test(x)) return x.startsWith('-') ? x.slice(1) : `-${x}`;
           return x;
         }
-        // Whole-number answers: toggle a leading minus.
+        // Whole-number / decimal / fraction answers: toggle a leading minus.
         return x.startsWith('-') ? x.slice(1) : `-${x}`;
       });
     } else if (k === '<' || k === '>' || k === '≤' || k === '≥' || k === 'x') {
@@ -181,6 +190,11 @@ export default function MathPad({question, lang, onAnswer, flash = null, okLabel
         press('/');
         return;
       }
+      if (decimal && k === '.') {
+        e.preventDefault();
+        press('.');
+        return;
+      }
       if (negative && (k === '-' || k === '−')) {
         e.preventDefault();
         press('-');
@@ -203,15 +217,32 @@ export default function MathPad({question, lang, onAnswer, flash = null, okLabel
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [question, fraction, negative, ineq, onAnswer]);
+  }, [question, fraction, negative, decimal, ineq, onAnswer]);
 
   if (!question) return null;
   // Inequalities: digits, then < > ≤ ≥ − x ∅ (no "/" — answers are never fractions).
   const keys = ineq
     ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok', '<', '>', '≤', '≥', '-', 'x', '∅']
-    : ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok', ...(fraction ? ['/'] : []), ...(negative ? ['-'] : [])];
+    : [
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+        '6',
+        '7',
+        '8',
+        '9',
+        'del',
+        '0',
+        'ok',
+        ...(fraction ? ['/'] : []),
+        ...(decimal ? ['.'] : []),
+        ...(negative ? ['-'] : []),
+      ];
   const kindOf = (k) => {
     if (k === '/') return 'frac';
+    if (k === '.') return 'dot';
     if (k === '-') return 'neg';
     if (k === '∅') return 'empty';
     if (k === '<' || k === '>' || k === '≤' || k === '≥' || k === 'x') return 'ineq';

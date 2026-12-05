@@ -13,6 +13,8 @@
  *          King) are handled in rules.js nightSpec.
  */
 
+import {ROLES_ES} from './rolesEs';
+
 const R = (team, emoji, en, zh, ab, when, tip, extra = {}) => ({team, emoji, en, zh, ab: {en: ab[0], zh: ab[1]}, when, tip: {en: tip[0], zh: tip[1]}, ...extra});
 
 export const ROLES = {
@@ -133,25 +135,74 @@ export const ROLES = {
   zombuul: R('demon', '🧟', 'Zombuul', '僵怖', ['Each night after the first, if nobody died today, kill a player. The first time you die, you live on but look dead.', '非首夜，若今天无人死亡，杀死一名玩家。你第一次死亡时会继续存活，但看起来已经死了。'], 'otherNights', ['After your fake death, keep acting dead: the town will stop looking at you.', '假死之后继续装死：大家就不会再怀疑你。'], {night: {other: true, n: 1, from: 'alive'}}),
 };
 
+for (const [key, loc] of Object.entries(ROLES_ES)) {
+  const r = ROLES[key];
+  if (r) {
+    r.es = loc.es;
+    r.ab.es = loc.ab;
+    r.tip.es = loc.tip;
+  }
+}
+
 /** What each team is and is trying to do, for the role card and rulebook. */
 export const TEAMS = {
-  townsfolk: {good: true, en: 'Townsfolk', zh: '镇民', goal: {en: 'Good. Your ability helps the town find the Demon. Share what you learn, carefully.', zh: '善良阵营。你的能力帮助大家找出恶魔。谨慎地分享你得到的信息。'}},
-  outsider: {good: true, en: 'Outsider', zh: '外来者', goal: {en: 'Good, but your ability can hurt your own team. Know the trap and avoid it.', zh: '善良阵营，但你的能力可能拖累自己的阵营。了解陷阱并避开它。'}},
-  minion: {good: false, en: 'Minion', zh: '爪牙', goal: {en: 'Evil. You know the Demon. Keep them alive: lie, confuse and protect them.', zh: '邪恶阵营。你认识恶魔。帮他活下去：说谎、制造混乱、保护他。'}},
-  demon: {good: false, en: 'Demon', zh: '恶魔', goal: {en: 'Evil. You kill at night. If every Demon is executed, evil loses, so hide well.', zh: '邪恶阵营。你在夜里杀人。若所有恶魔都被处决，邪恶失败，所以要藏好。'}},
+  townsfolk: {
+    good: true,
+    en: 'Townsfolk',
+    zh: '镇民',
+    es: 'Vecinos',
+    goal: {
+      en: 'Good. Your ability helps the town find the Demon. Share what you learn, carefully.',
+      zh: '善良阵营。你的能力帮助大家找出恶魔。谨慎地分享你得到的信息。',
+      es: 'Bien. Tu habilidad ayuda al pueblo a encontrar al demonio. Comparte lo que aprendas con cuidado.',
+    },
+  },
+  outsider: {
+    good: true,
+    en: 'Outsider',
+    zh: '外来者',
+    es: 'Forastero',
+    goal: {
+      en: 'Good, but your ability can hurt your own team. Know the trap and avoid it.',
+      zh: '善良阵营，但你的能力可能拖累自己的阵营。了解陷阱并避开它。',
+      es: 'Bien, pero tu habilidad puede perjudicar a tu propio equipo. Conoce la trampa y evítala.',
+    },
+  },
+  minion: {
+    good: false,
+    en: 'Minion',
+    zh: '爪牙',
+    es: 'Esbirro',
+    goal: {
+      en: 'Evil. You know the Demon. Keep them alive: lie, confuse and protect them.',
+      zh: '邪恶阵营。你认识恶魔。帮他活下去：说谎、制造混乱、保护他。',
+      es: 'Mal. Conoces al demonio. Manténlo vivo: miente, confunde y protégelo.',
+    },
+  },
+  demon: {
+    good: false,
+    en: 'Demon',
+    zh: '恶魔',
+    es: 'Demonio',
+    goal: {
+      en: 'Evil. You kill at night. If every Demon is executed, evil loses, so hide well.',
+      zh: '邪恶阵营。你在夜里杀人。若所有恶魔都被处决，邪恶失败，所以要藏好。',
+      es: 'Mal. Matáis de noche. Si ejecutan a todos los demonios, pierde el mal; escóndete bien.',
+    },
+  },
 };
 
 /** When an ability works, in plain words. */
 export const WHEN = {
-  firstNight: {en: 'First night only', zh: '仅首夜'},
-  eachNight: {en: 'Every night', zh: '每晚'},
-  otherNights: {en: 'Every night except the first', zh: '除首夜外每晚'},
-  onceNight: {en: 'Once per game, at night', zh: '每局一次，夜晚'},
-  onDeath: {en: 'When you die', zh: '你死亡时'},
-  onNominated: {en: 'The first time you are nominated', zh: '你第一次被提名时'},
-  onceDay: {en: 'By day (limited)', zh: '白天（有限次数）'},
-  always: {en: 'Always on (no action)', zh: '一直生效（无需操作）'},
-  setup: {en: 'At the start (changes the setup)', zh: '开局时（改变配置）'},
+  firstNight: {en: 'First night only', zh: '仅首夜', es: 'Solo la primera noche'},
+  eachNight: {en: 'Every night', zh: '每晚', es: 'Cada noche'},
+  otherNights: {en: 'Every night except the first', zh: '除首夜外每晚', es: 'Cada noche salvo la primera'},
+  onceNight: {en: 'Once per game, at night', zh: '每局一次，夜晚', es: 'Una vez por partida, de noche'},
+  onDeath: {en: 'When you die', zh: '你死亡时', es: 'Cuando mueres'},
+  onNominated: {en: 'The first time you are nominated', zh: '你第一次被提名时', es: 'La primera vez que te nominan'},
+  onceDay: {en: 'By day (limited)', zh: '白天（有限次数）', es: 'De día (limitado)'},
+  always: {en: 'Always on (no action)', zh: '一直生效（无需操作）', es: 'Siempre activo (sin acción)'},
+  setup: {en: 'At the start (changes the setup)', zh: '开局时（改变配置）', es: 'Al empezar (cambia la configuración)'},
 };
 
 /** Wiki page for each character (official text and art). */
@@ -164,16 +215,44 @@ const SNV = ['clockmaker', 'dreamer', 'snakecharmer', 'flowergirl', 'towncrier',
 export const editionOf = (key) => (ROLES[key].tb ? 'tb' : BMR.includes(key) ? 'bmr' : SNV.includes(key) ? 'snv' : 'exp');
 
 export const EDITIONS = {
-  tb: {en: 'Trouble Brewing', zh: '暗流涌动', logo: 'clocktower/logo-tb.webp', emoji: '🍺', note: {en: 'The classic starter set. Best for a first game.', zh: '经典入门套装，最适合第一次玩。'}},
-  bmr: {en: 'Bad Moon Rising', zh: '黯月初升', logo: 'clocktower/logo-bmr.webp', emoji: '🌘', note: {en: 'More deaths, protection and resurrection.', zh: '更多死亡、保护与复活。'}},
-  snv: {en: 'Sects & Violets', zh: '梦殒春宵', logo: 'clocktower/logo-snv.webp', emoji: '🌸', note: {en: 'Madness, character changes and tricky information.', zh: '疯狂、角色变化和难以捉摸的信息。'}},
-  exp: {en: 'Experimental', zh: '实验角色', logo: null, emoji: '🧪', note: {en: 'Newer characters with unusual twists.', zh: '较新的角色，规则更出人意料。'}},
+  tb: {
+    en: 'Trouble Brewing',
+    zh: '暗流涌动',
+    es: 'Problemas en el pueblo',
+    logo: 'clocktower/logo-tb.webp',
+    emoji: '🍺',
+    note: {en: 'The classic starter set. Best for a first game.', zh: '经典入门套装，最适合第一次玩。', es: 'El pack clásico de inicio. Ideal para la primera partida.'},
+  },
+  bmr: {
+    en: 'Bad Moon Rising',
+    zh: '黯月初升',
+    es: 'Mala luna al alba',
+    logo: 'clocktower/logo-bmr.webp',
+    emoji: '🌘',
+    note: {en: 'More deaths, protection and resurrection.', zh: '更多死亡、保护与复活。', es: 'Más muertes, protección y resurrección.'},
+  },
+  snv: {
+    en: 'Sects & Violets',
+    zh: '梦殒春宵',
+    es: 'Sectas y violetas',
+    logo: 'clocktower/logo-snv.webp',
+    emoji: '🌸',
+    note: {en: 'Madness, character changes and tricky information.', zh: '疯狂、角色变化和难以捉摸的信息。', es: 'Locura, cambios de personaje e información engañosa.'},
+  },
+  exp: {
+    en: 'Experimental',
+    zh: '实验角色',
+    es: 'Experimental',
+    logo: null,
+    emoji: '🧪',
+    note: {en: 'Newer characters with unusual twists.', zh: '较新的角色，规则更出人意料。', es: 'Personajes nuevos con giros raros.'},
+  },
 };
 
 /** Difficulty presets: which packs each one switches on. */
 export const DIFFICULTY = {
-  beginner: {packs: ['tb'], en: 'Beginner', zh: '入门'},
-  intermediate: {packs: ['tb', 'bmr'], en: 'Intermediate', zh: '进阶'},
-  advanced: {packs: ['tb', 'bmr', 'snv'], en: 'Advanced', zh: '高级'},
-  expert: {packs: ['tb', 'bmr', 'snv', 'exp'], en: 'Expert', zh: '专家'},
+  beginner: {packs: ['tb'], en: 'Beginner', zh: '入门', es: 'Principiante'},
+  intermediate: {packs: ['tb', 'bmr'], en: 'Intermediate', zh: '进阶', es: 'Intermedio'},
+  advanced: {packs: ['tb', 'bmr', 'snv'], en: 'Advanced', zh: '高级', es: 'Avanzado'},
+  expert: {packs: ['tb', 'bmr', 'snv', 'exp'], en: 'Expert', zh: '专家', es: 'Experto'},
 };

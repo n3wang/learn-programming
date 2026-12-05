@@ -11,7 +11,7 @@ import {CLASS_ROSTERS} from '@site/src/data/classRosters';
 import {L, st} from './strings';
 import RulesSheet from './RulesSheet';
 import {playSfx, playSfxBurst, usePartySfx} from './sfx';
-import {usePreloadImages} from './preload';
+import useBlockSwipeBack from './useBlockSwipeBack';
 import styles from './party.module.css';
 
 function classRoster(id) {
@@ -139,6 +139,8 @@ export default function PlayerShell({mod}) {
   if (outboxRef.current === null) outboxRef.current = typeof window === 'undefined' ? [] : readOutbox(initialSeat);
   const [, setOutboxVer] = useState(0);
   const [seat, setSeat] = useState(initialSeat);
+  // Seat held → block edge-swipe / browser back (students hit this a lot).
+  useBlockSwipeBack(Boolean(seat));
   const [lang, setLang] = useLang();
   const [status, setStatus] = useState('connecting');
   const [base, setBase] = useState('');
@@ -204,17 +206,18 @@ export default function PlayerShell({mod}) {
    * "Sending…" veil: the phone keeps going while the host catches up.
    */
   function sendInput(msg) {
-    if (msg.action !== '__here') playSfx('place');
-    const item = {cid: newCid(), msg: {...msg}, at: Date.now(), sentAt: 0};
-    item.msg.cid = item.cid;
-    setOutbox([...outboxRef.current, item]);
-    flushOutbox(true);
-    if (msg.action !== '__here' && !(mod.localFirst && mod.localFirst(msg))) {
+    playSfx('place');
+    // Practice / quiz answers are rapid and async — don't throw the Sending veil.
+    const quiet = msg && (msg.action === 'practice' || msg.action === 'quiz');
+    if (!quiet) {
+      pendingRef.current = msg;
       setSending(true);
       window.clearTimeout(sendingTimerRef.current);
       // A move the host ignores gets no reply; let the phone go again soon anyway.
       sendingTimerRef.current = window.setTimeout(() => setSending(false), 2500);
     }
+    if (wrapRef.current) rawSend({type: 'bet', input: msg});
+    else rawSend({type: 'input', ...msg});
     setTick((n) => n + 1);
   }
 
@@ -502,7 +505,7 @@ export default function PlayerShell({mod}) {
       data-night={Boolean(mod.night && env && env.phase !== 'lobby' && env.data && mod.night(env.data))}
       data-urgent={Boolean(urgent && env && env.phase !== 'lobby')}
       data-waiting={Boolean(seat && env && env.phase !== 'lobby' && !urgent)}
-      lang={lang === 'zh' ? 'zh-Hans' : 'en'}>
+      lang={lang === 'zh' ? 'zh-Hans' : lang === 'es' ? 'es' : 'en'}>
       <Head>
         <title>{L(mod.title, lang)}</title>
       </Head>
@@ -537,7 +540,7 @@ export default function PlayerShell({mod}) {
                 ✕ {st(lang, 'close')}
               </button>
             </div>
-            <RulesSheet mod={mod} lang={lang} settings={env?.settings} compact />
+            <RulesSheet mod={mod} lang={lang} settings={env?.settings} view={env?.data} compact />
           </div>
         </div>
       )}
