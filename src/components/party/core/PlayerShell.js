@@ -11,6 +11,7 @@ import {CLASS_ROSTERS} from '@site/src/data/classRosters';
 import {L, st} from './strings';
 import RulesSheet from './RulesSheet';
 import {playSfx, playSfxBurst, usePartySfx} from './sfx';
+import useBlockSwipeBack from './useBlockSwipeBack';
 import styles from './party.module.css';
 
 function classRoster(id) {
@@ -105,6 +106,8 @@ export default function PlayerShell({mod}) {
   const pendingRef = useRef(null);
   const wrapRef = useRef(false);
   const [seat, setSeat] = useState(initialSeat);
+  // Seat held → block edge-swipe / browser back (students hit this a lot).
+  useBlockSwipeBack(Boolean(seat));
   const [lang, setLang] = useLang();
   const [status, setStatus] = useState('connecting');
   const [base, setBase] = useState('');
@@ -149,11 +152,15 @@ export default function PlayerShell({mod}) {
   /** A game action. Older relays don't know `input`: then it rides inside a `bet`. */
   function sendInput(msg) {
     playSfx('place');
-    pendingRef.current = msg;
-    setSending(true);
-    window.clearTimeout(sendingTimerRef.current);
-    // A move the host ignores gets no reply; let the phone go again soon anyway.
-    sendingTimerRef.current = window.setTimeout(() => setSending(false), 2500);
+    // Practice / quiz answers are rapid and async — don't throw the Sending veil.
+    const quiet = msg && (msg.action === 'practice' || msg.action === 'quiz');
+    if (!quiet) {
+      pendingRef.current = msg;
+      setSending(true);
+      window.clearTimeout(sendingTimerRef.current);
+      // A move the host ignores gets no reply; let the phone go again soon anyway.
+      sendingTimerRef.current = window.setTimeout(() => setSending(false), 2500);
+    }
     if (wrapRef.current) rawSend({type: 'bet', input: msg});
     else rawSend({type: 'input', ...msg});
     setTick((n) => n + 1);
@@ -433,7 +440,7 @@ export default function PlayerShell({mod}) {
                 ✕ {st(lang, 'close')}
               </button>
             </div>
-            <RulesSheet mod={mod} lang={lang} settings={env?.settings} compact />
+            <RulesSheet mod={mod} lang={lang} settings={env?.settings} view={env?.data} compact />
           </div>
         </div>
       )}

@@ -64,7 +64,10 @@ function caption(scene, lang, goal) {
   if (scene === 'citizen') return zh ? '没拍到就拿剩余角色，或者一个平民。' : 'Win nothing and you take a leftover character, or a Citizen.';
   if (scene === 'gold') return zh ? '用自己最多 3 枚金币暗拍。最高得，平局王冠优先。' : 'Bid up to 3 of your own coins. Highest wins; the crown breaks a tie.';
   if (scene === 'turn') return zh ? '拿 2 金币，或抽 2 留 1。然后能力，然后建造。' : 'Take 2 coins, or draw 2 and keep 1. Then the ability, then build.';
-  if (scene === 'dup') return zh ? '同一座城市不能有两张相同的区域。' : 'One city cannot hold two of the same district.';
+  if (scene === 'dup') {
+    if (goal === 16) return zh ? '城市规模 16：同一座城市可以有多张相同区域。' : 'City size 16: one city may hold duplicate districts.';
+    return zh ? '同一座城市不能有两张相同的区域。' : 'One city cannot hold two of the same district.';
+  }
   return zh ? '区域价值，五种 +3，最先完成 +4，再加上独特奖励。' : 'District values, +3 for five types, +4 for finishing first, plus Unique bonuses.';
 }
 
@@ -73,7 +76,7 @@ export default function HowToFilm({lang = 'en', settings = {}}) {
   const madness = settings.mode === 'madness' || settings.mode === 'says';
   const auction = settings.select === 'auction';
   const kind = auction ? (settings.math === 'off' ? 'gold' : 'math') : 'pick';
-  const goal = [6, 7, 8, 9].includes(settings.goal) ? settings.goal : 7;
+  const goal = [6, 7, 8, 9, 16].includes(settings.goal) ? settings.goal : 7;
   const plan = useMemo(() => planFor(goal, kind, madness), [goal, kind, madness]);
   const [tick, setTick] = useState(0);
   const [built, setBuilt] = useState(() => pickCity(goal));

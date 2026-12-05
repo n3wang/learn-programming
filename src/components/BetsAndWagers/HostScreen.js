@@ -45,6 +45,8 @@ import {generateUnblockedName, isBlockedName, isGeneratedName, rememberBlockedNa
 import {playSfx, playSfxBurst, usePartySfx} from '@site/src/components/party/core/sfx';
 import GamePicker from '@site/src/components/party/core/GamePicker';
 import CubeStack from './CubeStack';
+import StatsTable from './StatsTable';
+import {statsFlipSeconds, statsPostFlipSeconds} from './statsPack';
 import styles from './styles.module.css';
 
 /**
@@ -187,7 +189,15 @@ function startGuess(g, now) {
     return;
   }
   g.phase = 'guess';
-  g.deadline = now + GUESS_SECONDS * 1000;
+  // Ledger: ready beat (no table) then page flips; hold until the last page ends.
+  // Percentage questions use timeScale 2 on the table (double countdowns).
+  if (question && question.table) {
+    g.flipUntil = now + statsFlipSeconds(question.table) * 1000;
+    g.deadline = g.flipUntil + statsPostFlipSeconds(question.table) * 1000;
+  } else {
+    g.flipUntil = 0;
+    g.deadline = now + GUESS_SECONDS * 1000;
+  }
   g.board = null;
   playSfx('start');
   playSfxBurst('deal', 3, 80);
@@ -196,6 +206,7 @@ function startGuess(g, now) {
 function endGuess(g, now) {
   g.board = buildBoard(g.guesses, findQuestion(g.questionIds[g.round]).unit, g.guessAt);
   g.phase = 'bet';
+  g.flipUntil = 0;
   g.deadline = now + BET_SECONDS * 1000;
   playSfxBurst('deal', (g.board && g.board.length) || 4, 70);
 }
@@ -243,6 +254,9 @@ const everyoneDid = (g, map) => {
   const active = activeIds(g);
   return active.length > 0 && active.every((id) => map[id] != null);
 };
+
+/** Ledger pages must finish flipping before an early “everyone guessed” ends the phase. */
+const canEndGuess = (g, now) => everyoneDid(g, g.guesses) && !(g.flipUntil && now < g.flipUntil);
 
 function viewFor(g, playerId, now) {
   const p = g.players[playerId];
@@ -386,13 +400,18 @@ export default function HostScreen() {
       ([id, p]) => isBot(p, id) && (g.phase === 'guess' ? g.guesses[id] == null : g.bets[id] == null),
     );
     if (!waiting) return;
+    // Wait out ledger page flips so bots do not end the guess before page 1 finishes.
+    const delay =
+      g.phase === 'guess' && g.flipUntil
+        ? Math.max(700, g.flipUntil - Date.now() + 400)
+        : 700;
     botTimerRef.current = window.setTimeout(() => {
       commit((draft, now) => {
         if (!applyBotMoves(draft, Math.random, now)) return false;
-        if (draft.phase === 'guess' && everyoneDid(draft, draft.guesses)) endGuess(draft, now);
+        if (draft.phase === 'guess' && canEndGuess(draft, now)) endGuess(draft, now);
         else if (draft.phase === 'bet' && everyoneDid(draft, draft.bets)) endBet(draft);
       });
-    }, 700);
+    }, delay);
   }
 
   function handleMessage(msg) {
@@ -457,7 +476,7 @@ export default function HostScreen() {
           } else {
             g.players[id].connected = false;
           }
-          if (g.phase === 'guess' && everyoneDid(g, g.guesses)) endGuess(g, now);
+          if (g.phase === 'guess' && canEndGuess(g, now)) endGuess(g, now);
           else if (g.phase === 'bet' && everyoneDid(g, g.bets)) endBet(g);
         });
         break;
@@ -469,7 +488,7 @@ export default function HostScreen() {
           g.guesses[id] = value;
           if (!g.guessAt) g.guessAt = {};
           g.guessAt[id] = now;
-          if (everyoneDid(g, g.guesses)) endGuess(g, now);
+          if (canEndGuess(g, now)) endGuess(g, now);
         });
         break;
       case 'bet':
@@ -545,8 +564,15 @@ export default function HostScreen() {
   useEffect(() => {
     const timer = setInterval(() => {
       const g = gameRef.current;
-      if (!g.deadline || replacedRef.current) return;
-      if (Date.now() >= g.deadline) {
+      if (replacedRef.current) return;
+      const now = Date.now();
+      // Ledger: if everyone already guessed, end as soon as pages finish flipping.
+      if (g.phase === 'guess' && g.flipUntil && now >= g.flipUntil && canEndGuess(g, now)) {
+        commit(endGuess);
+        return;
+      }
+      if (!g.deadline) return;
+      if (now >= g.deadline) {
         if (g.phase === 'guess') commit(endGuess);
         else if (g.phase === 'bet') commit(endBet);
       } else {
@@ -607,6 +633,26 @@ export default function HostScreen() {
       else return false;
     });
   const next = () => commit(nextRound);
+  /** F advances: end timer on guess/bet, next question on reveal. */
+  const advanceRef = useRef(() => {});
+  advanceRef.current = () => {
+    const phase = gameRef.current.phase;
+    if (phase === 'guess' || phase === 'bet') skip();
+    else if (phase === 'reveal') next();
+  };
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'f' && e.key !== 'F') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target;
+      const tag = el && el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable)) return;
+      e.preventDefault();
+      advanceRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const resetToLobby = () =>
     commit((g) => {
       const players = g.players;
@@ -668,7 +714,7 @@ export default function HostScreen() {
         delete g.guesses[playerId];
         if (g.guessAt) delete g.guessAt[playerId];
         delete g.bets[playerId];
-        if (g.phase === 'guess' && everyoneDid(g, g.guesses)) endGuess(g, now);
+        if (g.phase === 'guess' && canEndGuess(g, now)) endGuess(g, now);
         else if (g.phase === 'bet' && everyoneDid(g, g.bets)) endBet(g);
       });
       return;
@@ -923,13 +969,21 @@ export default function HostScreen() {
             <p className={styles.kicker}>
               {t(lang, 'questionOf', {topic: shown.topic, n: g.round + 1, total: g.questionIds.length})}
             </p>
-            <div className={styles.questionRow}>
+            <div className={`${styles.questionRow} ${question.table ? styles.questionRowStack : ''}`}>
               <h1 className={styles.question}>{shown.text}</h1>
               <QuestionImage image={question.image} alt={shown.alt} lang={lang} />
               {question.cubes && (
                 <div className={styles.cubeHost}>
                   <CubeStack cubes={question.cubes} height={420} />
                 </div>
+              )}
+              {question.table && (
+                <StatsTable
+                  table={question.table}
+                  lang={lang}
+                  mode={g.phase === 'guess' ? 'flip' : 'full'}
+                  roundKey={`${g.round}-${g.questionIds[g.round]}`}
+                />
               )}
             </div>
 

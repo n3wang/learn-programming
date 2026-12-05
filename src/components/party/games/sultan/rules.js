@@ -15,7 +15,7 @@
 
 import {cue, duration, log, shuffle} from '../../core/partyCore';
 import {checkAnswer, makeQuestion, normalizePools} from '../../core/mathQuestions';
-import {DISTRICT, DISTRICTS, EVENTS, FRAMES, NOBLE_CHARS, basePool, charOf, commandTierCounts} from './data';
+import {CHARS, DISTRICT, DISTRICTS, EVENTS, FRAMES, NOBLE_CHARS, basePool, charOf, commandTierCounts} from './data';
 
 const DRAFT_S = 25;
 // Auction selection: a math round earns coins, then everyone bids at once.
@@ -32,6 +32,8 @@ const CALL_PAUSE_S = 2;
 const PROMPT_S = 15;
 const PYRRHIC_S = 15;
 const DICE_S = 5;
+/** After a duel / date / conquest / extravagance result: pause so the table can read it. */
+const RESULT_SHOW_S = 3;
 const MAX_NUMBER = 13;
 
 export const settingsOf = (n, raw = {}) => {
@@ -41,17 +43,19 @@ export const settingsOf = (n, raw = {}) => {
   const mode = raw.mode === 'says' || raw.mode === 'madness' ? 'madness' : 'classic';
   const events = raw.events === 'on' || mode === 'madness';
   const kinds = Object.keys(EVENTS).filter((k) => raw[k] !== false);
+  const goal = [6, 7, 8, 9, 16].includes(raw.goal) ? raw.goal : n <= 3 ? 8 : 7;
   return {
     picks,
     mode,
     pool: ['classic', 'all'].includes(raw.pool) ? raw.pool : 'auto',
     events: events ? (kinds.length || mode !== 'madness' ? kinds : Object.keys(EVENTS)) : [],
-    goal: [6, 7, 8, 9].includes(raw.goal) ? raw.goal : n <= 3 ? 8 : 7,
+    goal,
     wave: n <= 7 ? 1 : 4,
     // One district set per 8 players (ceil): 20 → 3, 64 → 8.
-    decks: Math.max(1, Math.ceil(n / 8)),
+    // Goal 16 (4×4 cities) doubles the district pool so the longer game stays stocked.
+    decks: Math.max(1, Math.ceil(n / 8)) * (goal === 16 ? 2 : 1),
     turnS: [30, 45, 60, 90, 120].includes(raw.turnSeconds) ? raw.turnSeconds : TURN_S,
-    select: raw.select === 'auction' ? 'auction' : 'pick',
+    select: raw.select === 'pick' ? 'pick' : 'auction',
     math: raw.math === 'off' ? 'off' : 'on',
     mathPools: normalizePools(raw.mathPools),
     // Default on: dates / marriage only between male and female characters.
@@ -86,6 +90,36 @@ export function districtLetter(i) {
 export const letterOf = (s, id) => (s.seats.includes(id) ? districtLetter(s.seats.indexOf(id)) : '?');
 
 /**
+ * Freeze the current phase clock across a duel / date / conquest animation.
+ * Remaining ms are restored after the result has been on screen.
+ */
+function holdDeadline(s, ctx) {
+  if (s.heldMs != null) return;
+  s.heldMs = s.deadline && s.deadline > ctx.now ? s.deadline - ctx.now : 0;
+}
+
+/** Show the arena result, then `after` ('resume' | 'startCalling' | 'nextConquest'). */
+function beginResultShow(s, ctx, after) {
+  s.afterResult = after || 'resume';
+  s.resultUntil = ctx.now + duration(ctx, RESULT_SHOW_S);
+  s.deadline = s.resultUntil;
+}
+
+function finishResultShow(s, ctx) {
+  const after = s.afterResult || 'resume';
+  const held = s.heldMs || 0;
+  s.afterResult = null;
+  s.resultUntil = null;
+  s.heldMs = null;
+  s.rolls = [];
+  if (after === 'startCalling') return startCalling(s, ctx);
+  if (after === 'nextConquest') return nextConquest(s, ctx);
+  if (held > 0) s.deadline = ctx.now + held;
+  else s.deadline = 0;
+  return undefined;
+}
+
+/**
  * Contested rolls (marriage / conquest / pyrrhic): two sides `a` and `b`,
  * each with a `who` (player id). Same player may own both (dating your own
  * pair) — keys stay distinct so each character still gets its own die.
@@ -94,6 +128,7 @@ export const letterOf = (s, id) => (s.seats.includes(id) ? districtLetter(s.seat
 function beginDice(s, ctx, spec) {
   const [whoA, whoB] = spec.rollers || [];
   if (!whoA || !whoB) return;
+  holdDeadline(s, ctx);
   s.dice = {
     kind: spec.kind,
     meta: spec.meta || {},
@@ -105,7 +140,8 @@ function beginDice(s, ctx, spec) {
     deadline: ctx.now + duration(ctx, DICE_S),
     revealed: false,
   };
-  s.deadline = Math.max(s.deadline || 0, s.dice.deadline + duration(ctx, 4));
+  // Replace the phase clock with the dice window; heldMs keeps the old remainder.
+  s.deadline = s.dice.deadline + duration(ctx, 4);
 }
 
 export const diceHasPlayer = (d, id) => Boolean(d && Object.values(d.sides || {}).some((side) => side.who === id));
@@ -162,8 +198,8 @@ function applyDiceOutcome(s, ctx) {
   if (d.after === 'marriage') {
     const {suitor, mine, other} = d.meta || {};
     const otherOwner = d.meta.otherOwner || ownerOf(s, other);
-    const chaMine = mine && charOf(mine) ? charOf(mine).charisma : 0;
-    const chaOther = other && charOf(other) ? charOf(other).charisma : 0;
+    const chaMine = mine ? charismaOf(s, mine) : 0;
+    const chaOther = other ? charismaOf(s, other) : 0;
     let a = sideTotal(s, 'a', chaMine);
     let b = sideTotal(s, 'b', chaOther);
     // Fresh faces only if the totals tied after bonuses (keep tap bonuses).
@@ -183,8 +219,8 @@ function applyDiceOutcome(s, ctx) {
         at: ctx.now,
       },
     ];
-    if (a > b && s.owner[mine] && s.owner[other] && !s.married[mine] && !s.married[other]) {
-      s.married = {...s.married, [mine]: other, [other]: mine};
+    if (a > b && canFormMarriage(s, mine, other)) {
+      linkMarriage(s, mine, other);
       cue(s, 'married');
       log(s, {kind: 'married', actor: suitor, card: mine, other});
       completeCommand(s, ctx, 'marriage', suitor);
@@ -192,16 +228,20 @@ function applyDiceOutcome(s, ctx) {
       if (otherOwner && otherOwner !== suitor) maybeBreakCommand(s, ctx, otherOwner, 'marriage', [mine, other]);
     } else log(s, {kind: 'date_failed', actor: suitor, card: mine, other});
     s.dice = null;
+    beginResultShow(s, ctx, 'resume');
     return;
   }
   if (d.after === 'conquest') {
     const c = s.conquests && s.conquests[d.meta && d.meta.index];
     if (!c) {
       s.dice = null;
+      s.heldMs = null;
       return nextConquest(s, ctx);
     }
     const attack = sideTotal(s, 'a', combatOf(s, c.attacker) + combatOf(s, c.ally));
-    const defend = sideTotal(s, 'b', combatOf(s, c.defender) + valueOf(s, c.uid));
+    const wall = valueOf(s, c.uid);
+    const military = typeCount(s, c.defender, 'military');
+    const defend = sideTotal(s, 'b', combatOf(s, c.defender) + combatOf(s, c.defAlly) + wall + military);
     s.rolls = [
       {
         kind: 'conquest',
@@ -217,29 +257,34 @@ function applyDiceOutcome(s, ctx) {
         },
         b: {
           who: c.defender,
+          ally: c.defAlly,
           cards: (s.hold[c.defender] || []).filter((k) => s.revealed[k]),
+          allyCards: c.defAlly ? (s.hold[c.defAlly] || []).filter((k) => s.revealed[k]) : [],
           die: d.sides.b.face,
           bonus: d.sides.b.bonus,
+          wall,
+          military,
           total: defend,
         },
         card: s.cards[c.uid],
-        won: attack > defend && !has(s, c.attacker, s.cards[c.uid]),
+        won: attack > defend && !blocksDup(s, c.attacker, s.cards[c.uid]),
         at: ctx.now,
       },
     ];
     s.dice = null;
-    if (attack > defend && !has(s, c.attacker, s.cards[c.uid])) {
+    if (attack > defend && !blocksDup(s, c.attacker, s.cards[c.uid])) {
       moveDistrict(s, c.defender, c.attacker, c.uid);
       cue(s, 'conquered');
       log(s, {kind: 'conquered', actor: c.attacker, target: c.defender, card: s.cards[c.uid]});
       completeCommand(s, ctx, 'conquest', c.attacker);
     } else log(s, {kind: 'held', actor: c.defender, target: c.attacker, card: s.cards[c.uid]});
-    nextConquest(s, ctx);
+    beginResultShow(s, ctx, 'nextConquest');
     return;
   }
   if (d.after === 'duel') {
     if (!s.duel) {
       s.dice = null;
+      s.heldMs = null;
       return;
     }
     const {a, b, bet, champA, champB} = s.duel;
@@ -270,20 +315,197 @@ function applyDiceOutcome(s, ctx) {
     if (lose && loseCard) removeCard(s, lose, loseCard);
     log(s, {kind: 'duel', actor: win, target: lose, card: loseCard, n: bet * 2});
     completeCommand(s, ctx, 'pyrrhic', a);
-    // Challenged player with a duel command: if either champion meets their tier, theirs breaks too.
-    maybeBreakCommand(s, ctx, b, 'pyrrhic', [champA, champB]);
+    // Challenged player with a Pyrrhic: if a champion on the field meets their tier, theirs breaks too.
+    maybeBreakCommand(s, ctx, b, 'pyrrhic', [champA, champB].filter(Boolean));
     cue(s, 'duel_end');
     s.duel = null;
     s.dice = null;
-    startCalling(s, ctx);
+    beginResultShow(s, ctx, 'startCalling');
   }
 }
 export const statOf = (card, stat) => charOf(card)[stat];
+
+const madnessMode = (s) => Boolean(s.st && (s.st.mode === 'madness' || s.st.mode === 'says'));
+
+/**
+ * Effective Charisma. In Sultan's Madness, the Weaver grants +4 Charisma to
+ * your other character (not to the Weaver herself).
+ */
+export function charismaOf(s, key) {
+  const c = charOf(key);
+  if (!c) return 0;
+  let n = c.charisma || 0;
+  if (key !== 'weaver' && madnessMode(s)) {
+    const who = ownerOf(s, key);
+    if (who && (s.hold[who] || []).includes('weaver')) n += 4;
+  }
+  return n;
+}
+
+/** Coins to hand out for Extravagance: sum of Charisma, doubled if you hold the King. */
+export function extravaganceTotal(s, id) {
+  const base = (s.hold[id] || []).reduce((n, k) => n + charismaOf(s, k), 0);
+  return (s.hold[id] || []).includes('king') ? base * 2 : base;
+}
+
+/**
+ * Madness + King: after handing out Extravagance gifts, the issuer loses every coin
+ * they still hold (command reward is paid afterward by completeCommand).
+ */
+function extravaganceKingRuin(s, id) {
+  if (!madnessMode(s) || !(s.hold[id] || []).includes('king')) return;
+  const lost = s.gold[id] || 0;
+  if (lost <= 0) return;
+  s.gold[id] = 0;
+  log(s, {kind: 'king_ruin', actor: id, n: lost});
+}
+
+/**
+ * Madness Thief: after a successful rob of `n` coins, the poorest half
+ * (rounded down) of the other players each gain `n` — never the victim you
+ * stole from (nor yourself). Also breaks the thief’s Extravagance (any tier).
+ */
+function applyRobinHood(s, ctx, thief, victim, n) {
+  if (!madnessMode(s) || !thief || n <= 0) return;
+  const others = activeSeats(s)
+    .filter((p) => p !== thief && p !== victim)
+    .sort((a, b) => (s.gold[a] || 0) - (s.gold[b] || 0) || String(a).localeCompare(String(b)));
+  const k = Math.floor(others.length / 2);
+  const recipients = others.slice(0, k);
+  for (const p of recipients) s.gold[p] = (s.gold[p] || 0) + n;
+  if (recipients.length) log(s, {kind: 'robin', actor: thief, n, score: recipients.length});
+  if (commandFor(s, thief, 'extravagance')) completeCommand(s, ctx, 'extravagance', thief);
+}
+
+/** Soft / turn Extravagance: bank gifts → optional King ruin → break the card. */
+function resolveExtravagance(s, ctx, id, gifts) {
+  const total = extravaganceTotal(s, id);
+  const sum = Object.entries(gifts || {}).reduce(
+    (n, [p, v]) => n + (p !== id && s.seats.includes(p) ? Math.max(0, Math.floor(Number(v) || 0)) : 0),
+    0,
+  );
+  if (sum !== total) return false;
+  for (const [p, v] of Object.entries(gifts || {})) {
+    if (p !== id && s.seats.includes(p)) s.gold[p] += Math.max(0, Math.floor(Number(v) || 0));
+  }
+  log(s, {kind: 'extravagance', actor: id, n: total});
+  extravaganceKingRuin(s, id);
+  holdDeadline(s, ctx);
+  s.rolls = [
+    {
+      kind: 'extravagance',
+      command: commandSnap(s, id, 'extravagance'),
+      a: {who: id, total, cards: (s.hold[id] || []).filter((k) => s.revealed[k])},
+      gifts: Object.fromEntries(Object.entries(gifts || {}).filter(([p, v]) => p !== id && s.seats.includes(p) && v > 0)),
+      at: ctx.now,
+    },
+  ];
+  cue(s, 'extravagance');
+  completeCommand(s, ctx, 'extravagance', id);
+  beginResultShow(s, ctx, 'resume');
+  return true;
+}
+
+/** Spouse list for a character (`married` is a string or, for Twins×2, an array). */
+export function partnersOf(s, key) {
+  const m = s.married && s.married[key];
+  if (!m) return [];
+  return Array.isArray(m) ? m.filter(Boolean) : [m];
+}
+
+/** Every character that travels together when this one is picked (Twins + both spouses). */
+export function marriageBundle(s, key) {
+  const seen = new Set();
+  const q = [key];
+  while (q.length) {
+    const k = q.shift();
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    for (const p of partnersOf(s, k)) if (!seen.has(p)) q.push(p);
+  }
+  return [...seen];
+}
+
+/** Twins in Madness may hold a second spouse; everyone else is one-and-done. */
+function canAcceptSpouse(s, key) {
+  const n = partnersOf(s, key).length;
+  if (n === 0) return true;
+  return key === 'twins' && madnessMode(s) && n < 2;
+}
+
+export function canFormMarriage(s, a, b) {
+  if (!a || !b || a === b || !s.owner[a] || !s.owner[b]) return false;
+  const na = partnersOf(s, a).length;
+  const nb = partnersOf(s, b).length;
+  if (na === 0 && nb === 0) return true;
+  if (na > 0 && nb > 0) return false;
+  if (na === 1 && nb === 0) return a === 'twins' && madnessMode(s);
+  if (nb === 1 && na === 0) return b === 'twins' && madnessMode(s);
+  return false;
+}
+
+function writePartners(s, key, list) {
+  if (!list.length) delete s.married[key];
+  else if (list.length === 1) s.married[key] = list[0];
+  else s.married[key] = list;
+}
+
+function linkMarriage(s, a, b) {
+  s.married = {...s.married};
+  writePartners(s, a, [...partnersOf(s, a), b]);
+  writePartners(s, b, [...partnersOf(s, b), a]);
+}
+
+function clearMarriageFor(s, key) {
+  s.married = {...s.married};
+  for (const p of partnersOf(s, key)) writePartners(s, p, partnersOf(s, p).filter((x) => x !== key));
+  delete s.married[key];
+}
+
+/** Characters taken from `available` when `key` is drafted/won (includes all spouses). */
+function takeMarriageGroup(s, key, available) {
+  const avail = new Set(available);
+  return marriageBundle(s, key).filter((k) => avail.has(k));
+}
+
+/** Lowest-number character in a marriage group still on the board (shared bid key). */
+function marriageLotPrimary(s, key, available) {
+  const take = takeMarriageGroup(s, key, available);
+  if (!take.length) return null;
+  return [...take].sort((a, b) => (numberOf(a) ?? 99) - (numberOf(b) ?? 99) || String(a).localeCompare(String(b)))[0];
+}
+
+/**
+ * Collapse bids so a married pair/trio is one lot: any partner key maps to the
+ * primary, amounts on the same couple add up.
+ */
+export function collapseCoupleBids(s, raw, lots) {
+  const avail = lots || (s.auction && s.auction.lots) || [];
+  const out = {};
+  for (const [key, v] of Object.entries(raw || {})) {
+    const n = Math.floor(Number(v) || 0);
+    if (n <= 0) continue;
+    const primary = marriageLotPrimary(s, key, avail);
+    if (!primary) continue;
+    out[primary] = (out[primary] || 0) + n;
+  }
+  return out;
+}
+
+/** Draft/auction pick slots: 1-pick → 1 (spouses free); 2-pick → min(2, group size). */
+function marriagePickCost(s, take) {
+  if (s.st.picks >= 2 && take.length > 1) return Math.min(s.st.picks, take.length);
+  return 1;
+}
 const cardOf = (s, uid) => DISTRICT[s.cards[uid]];
 export const valueOf = (s, uid) => cardOf(s, uid).cost + (s.invest[uid] || 0);
 const has = (s, id, key) => s.city[id].some((u) => s.cards[u] === key);
+/** Goal 16: cities may hold duplicate district names. */
+export const allowsDupDistricts = (s) => Boolean(s.st && s.st.goal === 16);
+/** True when this city already has that district name and duplicates are banned. */
+const blocksDup = (s, id, key) => !allowsDupDistricts(s) && has(s, id, key);
 const roll = (ctx) => 1 + Math.floor(ctx.rng() * 6);
-const neighbours = (s, id) => {
+export const neighbours = (s, id) => {
   const i = s.seats.indexOf(id);
   const n = s.seats.length;
   return n < 2 ? [] : [...new Set([s.seats[(i + n - 1) % n], s.seats[(i + 1) % n]])].filter((p) => p !== id);
@@ -357,8 +579,109 @@ function roundPool(s) {
   return pool;
 }
 
+function resetPractice(s) {
+  s.practice = Object.fromEntries(s.seats.map((id) => [id, {score: 0, q: null, last: null}]));
+}
+
+/**
+ * Idle-phone math: while you are not the one who must act, solve free problems.
+ * At round end, practicers are ranked by score; place p (1-based) among n
+ * practicers earns max(0, min(n, 5) - p + 1) coins (1st capped at 5).
+ */
+export function canPractice(s, id) {
+  if (!s.st || s.over || !s.seats.includes(id) || isOut(s, id)) return false;
+  if (s.dice) return false;
+  if (s.prompt && s.prompt.to === id) return false;
+  if (s.phase === 'draft' && picksLeft(s, id) > 0) return false;
+  if (s.phase === 'auction') {
+    if (quizLeft(s, id) > 0) return false;
+    if (!hasBid(s, id)) return false;
+  }
+  if (s.phase === 'pyrrhic' && canUseEvent(s, id, commandFor(s, id, 'pyrrhic'))) return false;
+  if (s.phase === 'call' && s.turn && s.turn.cards.some((k) => acting(s, id, k))) return false;
+  return ['draft', 'auction', 'pyrrhic', 'call', 'conquest'].includes(s.phase);
+}
+
+function ensurePractice(s, id) {
+  if (!s.practice) resetPractice(s);
+  if (!s.practice[id]) s.practice[id] = {score: 0, q: null, last: null};
+  return s.practice[id];
+}
+
+/** Open practice (or keep the current problem). Returns true when a new question was dealt. */
+export function startPractice(s, ctx, id) {
+  if (!canPractice(s, id)) return false;
+  const p = ensurePractice(s, id);
+  if (p.q) return false;
+  p.q = makeQuestion(s.st.mathPools, ctx.rng);
+  p.last = null;
+  return true;
+}
+
+/** Host float: wrong math (practice or bid quiz) over that seat’s city. */
+function pushMathMiss(s, id, q, given) {
+  if (!q) return;
+  s.mathMissSeq = (s.mathMissSeq || 0) + 1;
+  s.mathMiss = [
+    ...(s.mathMiss || []).slice(-15),
+    {
+      seq: s.mathMissSeq,
+      id,
+      lines: q.lines,
+      given: given == null ? '' : String(given),
+      a: q.a,
+    },
+  ];
+}
+
+/** One free practice answer; right answers raise this round’s practice score. */
+export function answerPractice(s, ctx, id, value) {
+  if (!canPractice(s, id)) return false;
+  const p = ensurePractice(s, id);
+  if (!p.q) p.q = makeQuestion(s.st.mathPools, ctx.rng);
+  const ok = checkAnswer(p.q, value);
+  p.last = {
+    ok,
+    given: value == null ? '' : String(value),
+    a: p.q.a,
+    lines: p.q.lines,
+    pool: p.q.pool,
+  };
+  if (ok) p.score += 1;
+  else pushMathMiss(s, id, p.q, value);
+  p.q = makeQuestion(s.st.mathPools, ctx.rng);
+  return true;
+}
+
+/** Pay coins to this round’s practicers; call once at endRound before the next round. */
+function payPractice(s) {
+  s.practicePayout = {};
+  if (!s.practice) return;
+  const order = crownOrder(s);
+  const ranked = order
+    .filter((id) => (s.practice[id] && s.practice[id].score > 0))
+    .sort((a, b) => s.practice[b].score - s.practice[a].score || order.indexOf(a) - order.indexOf(b));
+  const n = ranked.length;
+  if (!n) return;
+  const cap = Math.min(n, 5);
+  ranked.forEach((id, i) => {
+    const reward = Math.max(0, cap - i);
+    if (reward < 1) return;
+    s.gold[id] += reward;
+    s.practicePayout[id] = {
+      n: reward,
+      rank: i + 1,
+      of: n,
+      score: s.practice[id].score,
+      round: s.round,
+    };
+    log(s, {kind: 'practice', actor: id, n: reward, score: s.practice[id].score});
+  });
+}
+
 function startRound(s, ctx) {
   s.round += 1;
+  resetPractice(s);
   s.hold = Object.fromEntries(s.seats.map((id) => [id, []]));
   s.owner = {};
   s.revealed = {};
@@ -376,7 +699,7 @@ function startRound(s, ctx) {
   // The Princess's reserved character comes first, free and on top of the picks.
   for (const [id, key] of Object.entries(s.reserved)) {
     if (pool.includes(key) && s.seats.includes(id)) {
-      const pair = [key, s.married[key]].filter((k) => k && pool.includes(k));
+      const pair = takeMarriageGroup(s, key, pool);
       pool = pool.filter((k) => !pair.includes(k));
       for (const k of pair) giveCard(s, id, k);
     }
@@ -432,6 +755,7 @@ export function answerQuiz(s, ctx, id, index, value) {
   q.given = value == null ? '' : String(value);
   q.state = checkAnswer(q, value) ? 'ok' : 'wrong';
   if (q.state === 'ok') s.auction.earned[id] = (s.auction.earned[id] || 0) + 1;
+  else pushMathMiss(s, id, q, value);
   return true;
 }
 
@@ -444,13 +768,12 @@ export const canBid = (s, id) => s.phase === 'auction' && s.seats.includes(id) &
 
 /** Clean a bid message into {key: amount}, or null if it breaks a rule. */
 export function cleanBids(s, id, raw) {
-  const bids = {};
   for (const [key, v] of Object.entries(raw || {})) {
     const n = Math.floor(Number(v) || 0);
     if (n <= 0) continue;
-    if (!s.auction.lots.includes(key)) return null;
-    bids[key] = n;
+    if (!marriageLotPrimary(s, key, s.auction.lots)) return null;
   }
+  const bids = collapseCoupleBids(s, raw, s.auction.lots);
   if (Object.values(bids).reduce((a, b) => a + b, 0) > bidCap(s, id)) return null;
   return bids;
 }
@@ -483,6 +806,7 @@ export function joinLate(s, ctx, id) {
     s.auction.quiz[id] = newQuiz(s, ctx);
     s.auction.earned[id] = quizGift(s);
   }
+  if (s.practice) s.practice[id] = {score: 0, q: null, last: null};
   log(s, {kind: 'joined', actor: id});
   return true;
 }
@@ -495,6 +819,10 @@ function resolveAuction(s, ctx) {
   const paid = Object.fromEntries(s.seats.map((id) => [id, 0]));
   const mathOn = s.st.math !== 'off';
   let lots = [...a.lots];
+  // Married partners share one lot: merge any partner-keyed bids onto the primary.
+  for (const id of s.seats) {
+    if (a.bids[id]) a.bids[id] = collapseCoupleBids(s, a.bids[id], a.lots);
+  }
   const entries = s.seats
     .flatMap((id) => Object.entries(a.bids[id] || {}).map(([key, n]) => ({id, key, n})))
     .sort((x, y) => y.n - x.n || order.indexOf(x.id) - order.indexOf(y.id));
@@ -507,25 +835,47 @@ function resolveAuction(s, ctx) {
     // Math: pay from the round purse. Math off: pay from treasure.
     const purse = mathOn ? (a.earned[id] || 0) - paid[id] : s.gold[id] - paid[id];
     if (!lots.includes(key) || left[id] < 1 || purse < n) continue;
-    const partner = s.married[key] && lots.includes(s.married[key]) ? s.married[key] : null;
-    // Same rule as the pick draft: in 2-pick games a married pair needs both picks.
-    if (partner && s.st.picks >= 2 && left[id] < 2) continue;
-    const take = [key, partner].filter(Boolean);
+    const take = takeMarriageGroup(s, key, lots);
+    if (!take.length) continue;
+    const cost = marriagePickCost(s, take);
+    // Same rule as the pick draft: in 2-pick games a married group needs that many picks.
+    if (cost > left[id]) continue;
+    const primary = marriageLotPrimary(s, key, take) || key;
     lots = lots.filter((k) => !take.includes(k));
     for (const k of take) giveCard(s, id, k);
-    left[id] -= s.st.picks >= 2 ? take.length : 1;
+    left[id] -= cost;
     paid[id] += n;
-    won[id].push({key, paid: n});
-    if (partner) won[id].push({key: partner, paid: 0});
-    if (!awarded.has(key)) {
-      awarded.add(key);
-      revealLots.push({key, bids: lotBids[key] || [], winner: id, paid: n, take});
+    // One win record for the couple: paid on the primary, spouses listed with paid 0.
+    won[id].push({key: primary, paid: n, take: [...take]});
+    for (const k of take) if (k !== primary) won[id].push({key: k, paid: 0, with: primary});
+    if (!awarded.has(primary)) {
+      awarded.add(primary);
+      for (const k of take) awarded.add(k);
+      revealLots.push({
+        key: primary,
+        bids: lotBids[primary] || lotBids[key] || [],
+        winner: id,
+        paid: n,
+        take: [...take].sort((a, b) => (numberOf(a) ?? 99) - (numberOf(b) ?? 99) || String(a).localeCompare(String(b))),
+      });
     }
   }
   // Lots that drew bids but nobody won them (all lost) still appear in the reveal.
   for (const key of Object.keys(lotBids)) {
     if (awarded.has(key)) continue;
-    revealLots.push({key, bids: lotBids[key], winner: null, paid: 0, take: []});
+    const take = takeMarriageGroup(s, key, a.lots);
+    const primary = marriageLotPrimary(s, key, a.lots) || key;
+    if (awarded.has(primary)) continue;
+    awarded.add(primary);
+    revealLots.push({
+      key: primary,
+      bids: lotBids[key] || [],
+      winner: null,
+      paid: 0,
+      take: take.length
+        ? [...take].sort((a, b) => (numberOf(a) ?? 99) - (numberOf(b) ?? 99) || String(a).localeCompare(String(b)))
+        : [key],
+    });
   }
   // Bank the purse: unspent (and losing) bid coins become treasure; winners’ payments leave.
   for (const id of s.seats) {
@@ -537,17 +887,14 @@ function resolveAuction(s, ctx) {
   // (there are always more Citizens).
   for (const id of order) {
     while (left[id] > 0 && lots.length) {
-      const open = lots.filter((key) => {
-        const partner = s.married[key] && lots.includes(s.married[key]) ? s.married[key] : null;
-        return !(partner && s.st.picks >= 2 && left[id] < 2);
-      });
+      const open = lots.filter((key) => marriagePickCost(s, takeMarriageGroup(s, key, lots)) <= left[id]);
       if (!open.length) break;
       const key = open[Math.floor(ctx.rng() * open.length)];
-      const partner = s.married[key] && lots.includes(s.married[key]) ? s.married[key] : null;
-      const take = [key, partner].filter(Boolean);
+      const take = takeMarriageGroup(s, key, lots);
+      const cost = marriagePickCost(s, take);
       lots = lots.filter((k) => !take.includes(k));
       for (const k of take) giveCard(s, id, k);
-      left[id] -= s.st.picks >= 2 ? take.length : 1;
+      left[id] -= cost;
       for (const k of take) won[id].push({key: k, paid: 0, leftover: true});
     }
   }
@@ -597,31 +944,51 @@ function nextWave(s, ctx) {
 /** Picks a player still needs this round. */
 export const picksLeft = (s, id) => (s.phase === 'draft' && s.draft.wave.includes(id) ? s.st.picks - s.draft.picked[id] : 0);
 
-/** Can this player take this card now (a married pair counts as two in 2-pick games)? */
+/** Can this player take this card now (a married group can cost 2 picks in 2-pick games)? */
 export function canPick(s, id, key) {
   const left = picksLeft(s, id);
   if (left < 1 || !s.draft.available.includes(key)) return false;
-  const partner = s.married[key];
-  if (partner && s.draft.available.includes(partner) && s.st.picks >= 2 && left < 2) return false;
-  return true;
+  return marriagePickCost(s, takeMarriageGroup(s, key, s.draft.available)) <= left;
 }
 
 export function draftPick(s, ctx, id, key) {
   if (!canPick(s, id, key)) return false;
   const d = s.draft;
-  const take = [key];
-  const partner = s.married[key];
-  if (partner && d.available.includes(partner)) take.push(partner);
+  const take = takeMarriageGroup(s, key, d.available);
   d.available = d.available.filter((k) => !take.includes(k));
   for (const k of take) giveCard(s, id, k);
-  // In 1-pick games the partner comes free; in 2-pick games it uses the second pick.
-  d.picked[id] += s.st.picks >= 2 ? take.length : 1;
+  // In 1-pick games spouses come free; in 2-pick games a couple/trio uses up to both picks.
+  d.picked[id] += marriagePickCost(s, take);
   if (d.wave.every((w) => d.picked[w] >= s.st.picks)) nextWave(s, ctx);
   return true;
 }
 
+/** Start a Pyrrhic queued during math/auction once both sides have characters. */
+function tryStartPendingPyrrhic(s, ctx) {
+  const p = s.pendingPyrrhic;
+  if (!p) return false;
+  s.pendingPyrrhic = null;
+  const ev = s.commands && s.commands[p.a];
+  const release = () => {
+    if (ev && ev.tried === s.round) ev.tried = 0;
+  };
+  if (!ev || ev.kind !== 'pyrrhic' || ev.done || ev.failed) return false;
+  if (isOut(s, p.a) || isOut(s, p.b) || !(s.hold[p.b] || []).length) {
+    release();
+    return false;
+  }
+  // Issuer still needs a character of the command tier once cards are dealt.
+  if (!(s.hold[p.a] || []).some((k) => meetsTier(k, ev.frame))) {
+    release();
+    return false;
+  }
+  cue(s, 'pyrrhic');
+  return targetPlayer(s, ctx, {kind: 'pyrrhic', actor: p.a, target: p.b});
+}
+
 function afterDraft(s, ctx) {
   s.unpicked = [...s.draft.available];
+  if (tryStartPendingPyrrhic(s, ctx)) return undefined;
   if (s.seats.some((id) => canUseEvent(s, id, commandFor(s, id, 'pyrrhic')))) {
     s.phase = 'pyrrhic';
     s.deadline = ctx.now + duration(ctx, PYRRHIC_S);
@@ -640,19 +1007,89 @@ function afterDraft(s, ctx) {
 // with a character of that tier or higher. Starting is free, once a round;
 // success pays 4/8/12/16 and the card is broken for good — it never returns
 // to the pool. Pulled into someone else's duel or date with the same kind: if
-// any character in play meets your tier, yours succeeds too. Each card must
-// succeed within COMMAND_ROUNDS rounds. Classic: miss it and that player is
-// out. Sultan's Madness (co-op): miss any and everyone loses; empty the
-// finite pool to win. Pool size scales with the table (see commandTierCounts).
-// One redraw / game.
+// any character in play meets your tier, yours succeeds too. Shortcuts: the
+// General’s destroy / Official’s buy break Conquest by district value
+// (1–2 Stone, 3+ Bronze, 4+ Silver, 5+ Gold); a correct Fighter guess breaks
+// Pyrrhic (any tier); both Bandits silencing a number breaks Pyrrhic if that
+// number’s character tier is high enough. Each card must succeed within COMMAND_ROUNDS
+// rounds. Classic: miss it and that player is out. Sultan's Madness (co-op):
+// miss any and everyone loses; empty the finite pool to win. Pool size scales
+// with the table (see commandTierCounts). One redraw / game.
 
 const TIER = {brown: 0, green: 1, blue: 2, gold: 3};
 export const REWARD = {brown: 4, green: 8, blue: 12, gold: 16};
+
+/** Coins to refuse a Pyrrhic: base 2, +1 per tier above Stone (Bronze 3 … Gold 5). */
+export function refuseCostForFrame(frame) {
+  return 2 + (TIER[frame] || 0);
+}
+
+export function pyrrhicRefuseCost(s, challengerId) {
+  const m = s.commands && s.commands[challengerId];
+  const frame = m && m.kind === 'pyrrhic' ? m.frame : 'brown';
+  return refuseCostForFrame(frame);
+}
 export const COMMAND_ROUNDS = 4;
 /** Issue fresh commands only on these rounds (1-indexed): 1, 5, 9… */
 export const COMMAND_DEAL_EVERY = 4;
 export const meetsTier = (key, frame) => TIER[charOf(key).frame] >= TIER[frame];
 const makeCommand = (kind, frame) => ({kind, frame, reward: REWARD[frame], tried: 0, done: false});
+
+/** Highest frame tier among characters that share this call number (e.g. 12 → Twins/Silver). */
+function maxTierForNumber(num) {
+  let best = -1;
+  for (const key of Object.keys(CHARS)) {
+    const c = CHARS[key];
+    if (c.n === num && TIER[c.frame] > best) best = TIER[c.frame];
+  }
+  return best;
+}
+
+/**
+ * Max Conquest command tier for this district value (cost + Scholar invest):
+ * 1–2 Stone, 3+ Bronze, 4+ Silver, 5+ Gold.
+ * Used both for General/Official shortcuts and for which districts a Conquest may target.
+ */
+export function conquestTierCapFromValue(value) {
+  if (value >= 5) return TIER.gold;
+  if (value >= 4) return TIER.blue;
+  if (value >= 3) return TIER.green;
+  if (value >= 1) return TIER.brown;
+  return -1;
+}
+
+/**
+ * True when this district value matches the Conquest frame:
+ * Stone → 1–2 only; Bronze → 3+; Silver → 4+; Gold → 5+.
+ */
+export function conquestValueMeetsFrame(value, frame) {
+  const need = TIER[frame] || 0;
+  const cap = conquestTierCapFromValue(value);
+  if (need === 0) return cap === 0;
+  return cap >= need;
+}
+
+/** Break your Conquest if the district’s value covers its tier (unblocked destroy/buy). */
+function maybeBreakConquestByDistrict(s, ctx, who, uid) {
+  const conquest = commandFor(s, who, 'conquest');
+  if (!conquest) return;
+  if (TIER[conquest.frame] <= conquestTierCapFromValue(valueOf(s, uid))) {
+    completeCommand(s, ctx, 'conquest', who);
+  }
+}
+
+/** Districts you may march on with your open Conquest (dup rule + value tier). */
+export function conquestTargets(s, id) {
+  const ev = commandFor(s, id, 'conquest');
+  if (!ev) return [];
+  return s.seats
+    .filter((p) => p !== id)
+    .flatMap((p) =>
+      s.city[p]
+        .filter((u) => !blocksDup(s, id, s.cards[u]) && conquestValueMeetsFrame(valueOf(s, u), ev.frame))
+        .map((u) => ({owner: p, uid: u})),
+    );
+}
 
 export const isOut = (s, id) => Boolean(s.out && s.out[id]);
 export const activeSeats = (s) => s.seats.filter((id) => !isOut(s, id));
@@ -677,7 +1114,7 @@ function payEvent(s, id, ev) {
   ev.tried = s.round;
 }
 
-const isMadness = (s) => s.st && (s.st.mode === 'madness' || s.st.mode === 'says');
+const isMadness = (s) => madnessMode(s);
 
 /** Finite pool of {kind, frame} copies; broken commands never re-enter. */
 function buildCommandDeck(kinds, n, rng) {
@@ -821,11 +1258,37 @@ function commandsRoundEnd(s) {
   return false;
 }
 
-/** Pyrrhic: claimed in its window before the turns. */
+/** True during math/auction when this seat may queue a Pyrrhic challenge early (tier checked when cards are dealt). */
+export function canChallengeEarly(s, id) {
+  const ev = commandFor(s, id, 'pyrrhic');
+  return (
+    s.phase === 'auction' &&
+    !s.prompt &&
+    !s.duel &&
+    !s.pendingPyrrhic &&
+    !isOut(s, id) &&
+    Boolean(ev) &&
+    !ev.done &&
+    !ev.failed &&
+    ev.tried !== s.round
+  );
+}
+
+/** Pyrrhic: during auction/math (queued until characters are dealt) or in the pre-turn window. */
 export function challenge(s, ctx, id, target) {
   const ev = commandFor(s, id, 'pyrrhic');
-  if (s.phase !== 'pyrrhic' || s.prompt || !canUseEvent(s, id, ev)) return false;
-  if (target === id || !s.seats.includes(target) || !s.hold[target].length) return false;
+  if (!ev || s.prompt || s.duel || s.pendingPyrrhic) return false;
+  if (target === id || !s.seats.includes(target) || isOut(s, target)) return false;
+  if (s.phase === 'auction') {
+    if (!canChallengeEarly(s, id)) return false;
+    payEvent(s, id, ev);
+    s.pendingPyrrhic = {a: id, b: target};
+    log(s, {kind: 'challenge', actor: id, target});
+    cue(s, 'pyrrhic');
+    return true;
+  }
+  if (s.phase !== 'pyrrhic' || !canUseEvent(s, id, ev)) return false;
+  if (!(s.hold[target] || []).length) return false;
   payEvent(s, id, ev);
   log(s, {kind: 'challenge', actor: id, target});
   cue(s, 'pyrrhic');
@@ -848,16 +1311,12 @@ function finishDuel(s, ctx) {
   return undefined;
 }
 
-/** A character leaves the game for good (Pyrrhic): its partner is single again. */
+/** A character leaves the game for good (Pyrrhic): its partners are single again (or Twins keep the other spouse). */
 function removeCard(s, id, key) {
   s.removed = [...s.removed, key];
   s.hold[id] = s.hold[id].filter((k) => k !== key);
   delete s.owner[key];
-  const partner = s.married[key];
-  if (partner) {
-    delete s.married[partner];
-    delete s.married[key];
-  }
+  if (partnersOf(s, key).length) clearMarriageFor(s, key);
 }
 
 /**
@@ -869,9 +1328,18 @@ export function kickSeat(s, id) {
   if (s.seats.length <= 1) return false;
   // Clear anything that was waiting on this player.
   if (s.prompt && (s.prompt.to === id || s.prompt.from === id || (s.prompt.eff && s.prompt.eff.actor === id))) s.prompt = null;
-  if (s.dice && Object.values(s.dice.sides || {}).some((side) => side.who === id)) s.dice = null;
+  if (s.dice && Object.values(s.dice.sides || {}).some((side) => side.who === id)) {
+    s.dice = null;
+    s.heldMs = null;
+    s.resultUntil = null;
+    s.afterResult = null;
+  }
   if (s.duel && (s.duel.a === id || s.duel.b === id)) s.duel = null;
-  if (s.conquests) s.conquests = s.conquests.filter((c) => c.attacker !== id && c.defender !== id && c.ally !== id && c.askAlly !== id);
+  if (s.pendingPyrrhic && (s.pendingPyrrhic.a === id || s.pendingPyrrhic.b === id)) s.pendingPyrrhic = null;
+  if (s.conquests)
+    s.conquests = s.conquests.filter(
+      (c) => c.attacker !== id && c.defender !== id && c.ally !== id && c.askAlly !== id && c.defAlly !== id && c.askDefAlly !== id,
+    );
   if (Array.isArray(s.hand[id])) s.deck.push(...s.hand[id]);
   for (const key of [...(s.hold[id] || [])]) removeCard(s, id, key);
   if (s.crown === id) {
@@ -954,8 +1422,8 @@ export function softAction(s, ctx, id, msg) {
       const ev = commandFor(s, id, 'marriage');
       if (!canSoftCommand(s, id, 'marriage')) return false;
       const {mine, other} = msg;
-      const free = (k) => s.owner[k] && s.revealed[k] && !s.married[k];
-      if (mine === other || !s.hold[id].includes(mine) || !free(mine) || !free(other) || !canDatePair(s, mine, other)) return false;
+      const open = (k) => s.owner[k] && s.revealed[k] && canAcceptSpouse(s, k);
+      if (mine === other || !s.hold[id].includes(mine) || !open(mine) || !open(other) || !canFormMarriage(s, mine, other) || !canDatePair(s, mine, other)) return false;
       payEvent(s, id, ev);
       const otherOwner = ownerOf(s, other);
       if (otherOwner !== id) {
@@ -969,36 +1437,32 @@ export function softAction(s, ctx, id, msg) {
       const ev = commandFor(s, id, 'conquest');
       if (!canSoftCommand(s, id, 'conquest')) return false;
       const defender = s.seats.find((p) => p !== id && s.city[p].includes(msg.uid));
-      const offer = Math.max(0, Math.floor(Number(msg.offer) || 0));
       const ally = msg.ally && msg.ally !== id && msg.ally !== defender && s.seats.includes(msg.ally) ? msg.ally : null;
-      if (!defender || has(s, id, s.cards[msg.uid]) || s.gold[id] < (ally ? offer : 0)) return false;
+      if (!defender || blocksDup(s, id, s.cards[msg.uid]) || !conquestValueMeetsFrame(valueOf(s, msg.uid), ev.frame)) return false;
       payEvent(s, id, ev);
-      s.conquests = [...s.conquests, {attacker: id, defender, uid: msg.uid, askAlly: ally, offer: ally ? offer : 0, ally: null}];
+      // Ally (if any) names their own fee at resolution; same for the defender’s hire.
+      s.conquests = [
+        ...s.conquests,
+        {
+          attacker: id,
+          defender,
+          uid: msg.uid,
+          askAlly: ally,
+          ally: null,
+          offer: 0,
+          askDefAlly: null,
+          defAlly: null,
+          defOffer: 0,
+        },
+      ];
       log(s, {kind: 'conquer', actor: id, target: defender, card: s.cards[msg.uid]});
       return true;
     }
     case 'extravagance': {
       const ev = commandFor(s, id, 'extravagance');
       if (!canSoftCommand(s, id, 'extravagance')) return false;
-      const total = s.hold[id].reduce((n, k) => n + statOf(k, 'charisma'), 0);
-      const gifts = msg.gifts || {};
-      const sum = Object.entries(gifts).reduce((n, [p, v]) => n + (p !== id && s.seats.includes(p) ? Math.max(0, Math.floor(Number(v) || 0)) : 0), 0);
-      if (sum !== total) return false;
       payEvent(s, id, ev);
-      for (const [p, v] of Object.entries(gifts)) if (p !== id && s.seats.includes(p)) s.gold[p] += Math.max(0, Math.floor(Number(v) || 0));
-      log(s, {kind: 'extravagance', actor: id, n: total});
-      s.rolls = [
-        {
-          kind: 'extravagance',
-          command: commandSnap(s, id, 'extravagance'),
-          a: {who: id, total, cards: (s.hold[id] || []).filter((k) => s.revealed[k])},
-          gifts: Object.fromEntries(Object.entries(gifts).filter(([p, v]) => p !== id && s.seats.includes(p) && v > 0)),
-          at: ctx.now,
-        },
-      ];
-      cue(s, 'extravagance');
-      completeCommand(s, ctx, 'extravagance', id);
-      return true;
+      return resolveExtravagance(s, ctx, id, msg.gifts || {});
     }
     default:
       return false;
@@ -1038,6 +1502,8 @@ function applyEffect(s, ctx, eff) {
     }
     case 'destroy':
       if (!s.city[eff.target].includes(eff.uid)) return undefined;
+      // Value (incl. Scholar invest) before the district leaves the board.
+      maybeBreakConquestByDistrict(s, ctx, eff.actor, eff.uid);
       s.gold[eff.actor] -= eff.price;
       s.city[eff.target] = s.city[eff.target].filter((u) => u !== eff.uid);
       delete s.invest[eff.uid];
@@ -1047,6 +1513,8 @@ function applyEffect(s, ctx, eff) {
       return undefined;
     case 'buy':
       if (!s.city[eff.target].includes(eff.uid) || s.gold[eff.actor] < eff.price) return undefined;
+      // Official: a successful (unblocked) buy breaks Conquest by the district’s value tier.
+      maybeBreakConquestByDistrict(s, ctx, eff.actor, eff.uid);
       s.gold[eff.actor] -= eff.price;
       s.gold[eff.target] += eff.price;
       moveDistrict(s, eff.target, eff.actor, eff.uid);
@@ -1086,6 +1554,17 @@ export function answer(s, ctx, id, msg) {
     case 'raise': {
       // Stale raise after the duel was cleared (timeout / hot reload): drop it.
       if (!s.duel) return startCalling(s, ctx) || true;
+      // Challenged player may refuse: cost scales with the issuer’s Pyrrhic tier; coins go to the issuer.
+      if (msg.yes === false) {
+        const cost = pyrrhicRefuseCost(s, p.from || s.duel.a);
+        if ((s.gold[id] || 0) < cost) return false;
+        s.gold[id] -= cost;
+        const issuer = p.from || s.duel.a;
+        if (issuer) s.gold[issuer] = (s.gold[issuer] || 0) + cost;
+        log(s, {kind: 'duel_refused', actor: id, target: issuer, n: cost});
+        s.duel = null;
+        return startCalling(s, ctx) || true;
+      }
       const bet = Math.max(s.duel.bet || 1, Math.min(p.max || 1, Math.floor(Number(msg.bet) || 0)));
       s.duel.bet = bet;
       ask(s, ctx, {kind: 'champion', to: s.duel.a});
@@ -1117,13 +1596,38 @@ export function answer(s, ctx, id, msg) {
       finishDate(s, ctx, p.from, p.mine, p.other);
       return true;
     case 'ally': {
+      // Hired help: you name the fee; if the payer can afford it you join automatically.
       const c = s.conquests[p.index];
-      if (msg.yes && s.gold[c.attacker] >= c.offer) {
-        c.ally = id;
-        s.gold[c.attacker] -= c.offer;
-        s.gold[id] += c.offer;
+      if (!c) return nextConquest(s, ctx) || true;
+      const side = p.side === 'defend' ? 'defend' : 'attack';
+      const fee = Math.max(0, Math.min(5, Math.floor(Number(msg.fee != null ? msg.fee : msg.n) || 0)));
+      const payer = side === 'defend' ? c.defender : c.attacker;
+      if (fee > 0 && (s.gold[payer] || 0) >= fee) {
+        s.gold[payer] -= fee;
+        s.gold[id] += fee;
+        if (side === 'defend') {
+          c.defAlly = id;
+          c.defOffer = fee;
+        } else {
+          c.ally = id;
+          c.offer = fee;
+        }
+        log(s, {kind: 'ally_hire', actor: id, target: payer, n: fee});
       }
-      targetPlayer(s, ctx, {kind: 'conquest', actor: c.attacker, target: c.defender, index: p.index});
+      if (side === 'defend') c.defAllyResolved = true;
+      else c.allyResolved = true;
+      advanceConquestSetup(s, ctx, p.index);
+      return true;
+    }
+    case 'defAllyPick': {
+      const c = s.conquests[p.index];
+      if (!c) return nextConquest(s, ctx) || true;
+      const ally =
+        msg.ally && msg.ally !== c.defender && msg.ally !== c.attacker && s.seats.includes(msg.ally) ? msg.ally : null;
+      c.defAllyPickDone = true;
+      c.askDefAlly = ally;
+      if (!ally) c.defAllyResolved = true;
+      advanceConquestSetup(s, ctx, p.index);
       return true;
     }
     default:
@@ -1134,7 +1638,14 @@ export function answer(s, ctx, id, msg) {
 /** Default answer when a prompt times out. */
 function promptTimeout(s, ctx) {
   const p = s.prompt;
-  const def = {shield: {yes: false}, raise: {bet: 0}, champion: {card: null}, date: {yes: false}, ally: {yes: false}}[p.kind] || {};
+  const def = {
+    shield: {yes: false},
+    raise: {bet: 0},
+    champion: {card: null},
+    date: {yes: false},
+    ally: {fee: 0},
+    defAllyPick: {ally: null},
+  }[p.kind] || {};
   return answer(s, ctx, p.to, def);
 }
 
@@ -1205,10 +1716,12 @@ function startTurn(s, ctx, key) {
   // Robbed: the thief takes what the owner holds as the turn starts.
   const thief = s.robbed[numberOf(key)];
   if (thief && thief !== id && s.gold[id] > 0) {
-    s.gold[thief] += s.gold[id];
-    log(s, {kind: 'robbed', actor: thief, target: id, n: s.gold[id]});
+    const taken = s.gold[id];
+    s.gold[thief] += taken;
     s.gold[id] = 0;
+    log(s, {kind: 'robbed', actor: thief, target: id, n: taken});
     cue(s, 'robbed');
+    applyRobinHood(s, ctx, thief, id, taken);
   }
   const base = key.startsWith('citizen') ? 'citizen' : key;
   switch (base) {
@@ -1261,7 +1774,7 @@ export function canBuild(s, id, key, uid) {
   const card = cardOf(s, uid);
   if (!card || !acting(s, id, key) || s.turn.step[key] !== 'main' || !s.hand[id].includes(uid)) return false;
   if ((s.turn.built[key] || 0) >= buildLimit(key)) return false;
-  return s.gold[id] >= card.cost && !has(s, id, card.key);
+  return s.gold[id] >= card.cost && !blocksDup(s, id, card.key);
 }
 
 const usesLeft = (s, id, key) => times(s, id) - (s.turn.uses[key] || 0);
@@ -1285,12 +1798,12 @@ export function generalTargets(s, id) {
     .filter((t) => t.price <= s.gold[id]);
 }
 
-/** Districts the Official may buy: value +1, not one you already have. */
+/** Districts the Official may buy: value +1 (and not a name you already have, unless goal 16). */
 export function officialTargets(s, id) {
   return s.seats
     .filter((o) => o !== id)
     .flatMap((o) => s.city[o].map((u) => ({owner: o, uid: u, price: valueOf(s, u) + 1})))
-    .filter((t) => t.price <= s.gold[id] && !has(s, id, s.cards[t.uid]));
+    .filter((t) => t.price <= s.gold[id] && !blocksDup(s, id, s.cards[t.uid]));
 }
 
 function checkGoal(s, id) {
@@ -1366,6 +1879,10 @@ export function turnAction(s, ctx, id, msg) {
         if (!['banditA', 'banditB'].includes(key) || !nameableNumbers(s, key).includes(msg.number)) return false;
         s.silenced = [...s.silenced, msg.number];
         log(s, {kind: 'named', actor: id, number: msg.number, verb: 'silence'});
+        // Madness: both Bandits required — silence breaks Pyrrhic if the number’s tier covers it.
+        const bothBandits = ['banditA', 'banditB'].every((b) => ownerOf(s, b) === id);
+        const pyrrhic = bothBandits && commandFor(s, id, 'pyrrhic');
+        if (pyrrhic && maxTierForNumber(msg.number) >= TIER[pyrrhic.frame]) completeCommand(s, ctx, 'pyrrhic', id);
         return true;
       });
     case 'rob':
@@ -1381,11 +1898,13 @@ export function turnAction(s, ctx, id, msg) {
         const right = s.hold[msg.target].includes(msg.guess) && !s.revealed[msg.guess];
         log(s, {kind: 'guess', actor: id, target: msg.target, card: msg.guess, right});
         if (right && s.city[msg.target].length) targetPlayer(s, ctx, {kind: 'steal', actor: id, target: msg.target, card: key});
+        // Fighter: a correct guess breaks your Pyrrhic command (any tier, including Gold).
+        if (right && commandFor(s, id, 'pyrrhic')) completeCommand(s, ctx, 'pyrrhic', id);
         return true;
       });
     case 'steal': {
       const from = t.stealFrom[key];
-      if (!from || !s.city[from].includes(msg.uid) || has(s, id, s.cards[msg.uid])) return false;
+      if (!from || !s.city[from].includes(msg.uid) || blocksDup(s, id, s.cards[msg.uid])) return false;
       delete t.stealFrom[key];
       moveDistrict(s, from, id, msg.uid);
       log(s, {kind: 'stole', actor: id, target: from, card: s.cards[msg.uid]});
@@ -1458,8 +1977,8 @@ export function turnAction(s, ctx, id, msg) {
       const ev = commandFor(s, id, 'marriage');
       if (step !== 'main' || t.dated[key] || !canUseEvent(s, id, ev) || s.prompt) return false;
       const {mine, other} = msg;
-      const free = (k) => s.owner[k] && s.revealed[k] && !s.married[k];
-      if (mine === other || !s.hold[id].includes(mine) || !free(mine) || !free(other) || !canDatePair(s, mine, other)) return false;
+      const open = (k) => s.owner[k] && s.revealed[k] && canAcceptSpouse(s, k);
+      if (mine === other || !s.hold[id].includes(mine) || !open(mine) || !open(other) || !canFormMarriage(s, mine, other) || !canDatePair(s, mine, other)) return false;
       payEvent(s, id, ev);
       t.dated[key] = true;
       const otherOwner = ownerOf(s, other);
@@ -1474,37 +1993,31 @@ export function turnAction(s, ctx, id, msg) {
       const ev = commandFor(s, id, 'conquest');
       if (step !== 'main' || !canUseEvent(s, id, ev)) return false;
       const defender = s.seats.find((p) => p !== id && s.city[p].includes(msg.uid));
-      const offer = Math.max(0, Math.floor(Number(msg.offer) || 0));
       const ally = msg.ally && msg.ally !== id && msg.ally !== defender && s.seats.includes(msg.ally) ? msg.ally : null;
-      if (!defender || has(s, id, s.cards[msg.uid]) || s.gold[id] < (ally ? offer : 0)) return false;
+      if (!defender || blocksDup(s, id, s.cards[msg.uid]) || !conquestValueMeetsFrame(valueOf(s, msg.uid), ev.frame)) return false;
       payEvent(s, id, ev);
-      s.conquests = [...s.conquests, {attacker: id, defender, uid: msg.uid, askAlly: ally, offer: ally ? offer : 0, ally: null}];
+      s.conquests = [
+        ...s.conquests,
+        {
+          attacker: id,
+          defender,
+          uid: msg.uid,
+          askAlly: ally,
+          ally: null,
+          offer: 0,
+          askDefAlly: null,
+          defAlly: null,
+          defOffer: 0,
+        },
+      ];
       log(s, {kind: 'conquer', actor: id, target: defender, card: s.cards[msg.uid]});
       return true;
     }
     case 'extravagance': {
       const ev = commandFor(s, id, 'extravagance');
       if (step !== 'main' || !canUseEvent(s, id, ev)) return false;
-      const total = s.hold[id].reduce((n, k) => n + statOf(k, 'charisma'), 0);
-      const gifts = msg.gifts || {};
-      const sum = Object.entries(gifts).reduce((n, [p, v]) => n + (p !== id && s.seats.includes(p) ? Math.max(0, Math.floor(Number(v) || 0)) : 0), 0);
-      if (sum !== total) return false;
       payEvent(s, id, ev);
-      for (const [p, v] of Object.entries(gifts)) if (p !== id && s.seats.includes(p)) s.gold[p] += Math.max(0, Math.floor(Number(v) || 0));
-      log(s, {kind: 'extravagance', actor: id, n: total});
-      // Shown on the host as the plaza arena.
-      s.rolls = [
-        {
-          kind: 'extravagance',
-          command: commandSnap(s, id, 'extravagance'),
-          a: {who: id, total, cards: (s.hold[id] || []).filter((k) => s.revealed[k])},
-          gifts: Object.fromEntries(Object.entries(gifts).filter(([p, v]) => p !== id && s.seats.includes(p) && v > 0)),
-          at: ctx.now,
-        },
-      ];
-      cue(s, 'extravagance');
-      completeCommand(s, ctx, 'extravagance', id);
-      return true;
+      return resolveExtravagance(s, ctx, id, msg.gifts || {});
     }
     case 'end': {
       if (step === 'income' || step === 'keep') return false;
@@ -1556,11 +2069,35 @@ function nextConquest(s, ctx) {
   if (!c) return endRound(s, ctx);
   if (!s.city[c.defender].includes(c.uid)) return nextConquest(s, ctx);
   s.deadline = ctx.now + duration(ctx, PROMPT_S * 2);
-  if (c.askAlly) {
-    ask(s, ctx, {kind: 'ally', to: c.askAlly, from: c.attacker, index: s.conquestAt});
+  return advanceConquestSetup(s, ctx, s.conquestAt);
+}
+
+/**
+ * Conquest hire chain: attack ally names a fee → defender picks a hire →
+ * that hire names a fee → then the wall fight (priest shield still applies).
+ */
+function advanceConquestSetup(s, ctx, index) {
+  const c = s.conquests[index];
+  if (!c) return nextConquest(s, ctx);
+  if (c.askAlly && !c.allyResolved) {
+    ask(s, ctx, {kind: 'ally', to: c.askAlly, from: c.attacker, index, side: 'attack'});
     return undefined;
   }
-  return targetPlayer(s, ctx, {kind: 'conquest', actor: c.attacker, target: c.defender, index: s.conquestAt});
+  if (!c.defAllyPickDone) {
+    const options = s.seats.filter((x) => x !== c.defender && x !== c.attacker);
+    if (!options.length) {
+      c.defAllyPickDone = true;
+      c.defAllyResolved = true;
+    } else {
+      ask(s, ctx, {kind: 'defAllyPick', to: c.defender, from: c.attacker, index});
+      return undefined;
+    }
+  }
+  if (c.askDefAlly && !c.defAllyResolved) {
+    ask(s, ctx, {kind: 'ally', to: c.askDefAlly, from: c.defender, index, side: 'defend'});
+    return undefined;
+  }
+  return targetPlayer(s, ctx, {kind: 'conquest', actor: c.attacker, target: c.defender, index});
 }
 
 const combatOf = (s, id) => (id ? s.hold[id].reduce((n, k) => n + statOf(k, 'combat'), 0) : 0);
@@ -1623,8 +2160,15 @@ export function scoreBreakdown(s, id) {
     effects.push({en: 'Statue: +5 while holding the crown.', zh: '雕像：持有王冠时 +5。'});
   }
   if (isOut(s, id)) effects.push({en: 'Executed: command timed out.', zh: '已处决：敕令超时。'});
-  const married = (s.hold[id] || []).filter((k) => s.married[k]);
-  if (married.length) effects.push({en: `Couple: ${married.map((k) => charOf(k).en).join(', ')}.`, zh: `一对：${married.map((k) => charOf(k).zh).join('、')}。`});
+  const couples = (s.hold[id] || []).flatMap((k) => {
+    const ps = partnersOf(s, k);
+    return ps.length ? [`${charOf(k).en}♥${ps.map((p) => charOf(p).en).join('&')}`] : [];
+  });
+  const couplesZh = (s.hold[id] || []).flatMap((k) => {
+    const ps = partnersOf(s, k);
+    return ps.length ? [`${charOf(k).zh}♥${ps.map((p) => charOf(p).zh).join('、')}`] : [];
+  });
+  if (couples.length) effects.push({en: `Couple: ${couples.join(', ')}.`, zh: `一对：${couplesZh.join('；')}。`});
   if (s.crown === id) effects.push({en: 'Held the crown at the end.', zh: '终局持有王冠。'});
   const total = lines.reduce((n, row) => n + row.pts, 0);
   return {total, lines, effects, buildings};
@@ -1632,6 +2176,7 @@ export function scoreBreakdown(s, id) {
 
 function endRound(s, ctx) {
   s.turn = null;
+  payPractice(s);
   if (commandsRoundEnd(s)) return undefined;
   if (isMadness(s)) return startRound(s, ctx);
   if (s.lastRound) {
@@ -1645,6 +2190,12 @@ function endRound(s, ctx) {
 /** Time ran out: answer the prompt, pick for sleepy seats, or end unfinished turns. */
 export function timeout(s, ctx) {
   if (!s.st) return false; // a game saved by the old 8-role edition
+  // Arena result still on screen — wait, then resume the held clock / next phase.
+  if (s.resultUntil) {
+    if (ctx.now < s.resultUntil) return false;
+    finishResultShow(s, ctx);
+    return true;
+  }
   if (s.dice) {
     if (!s.dice.revealed) {
       if (ctx.now < s.dice.deadline) return false;

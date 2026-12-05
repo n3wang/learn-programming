@@ -619,15 +619,29 @@ export default function HostShell({mod}) {
       {g.phase !== 'lobby' && g.state && (
         <div className={styles.stage}>
           <div className={styles.stageMain}>
-            {msLeft > 0 && (
-              <button
-                type="button"
-                className={styles.stageTimer}
-                onClick={skipTimer}
-                title={st(lang, 'skipTimer')}
-                aria-label={st(lang, 'skipTimer')}>
-                <Countdown msLeft={msLeft} lang={lang} />
-              </button>
+            {(typeof mod.hostHud === 'function' || msLeft > 0) && (
+              <div className={styles.stageHud}>
+                {typeof mod.hostHud === 'function' &&
+                  (() => {
+                    const hud = mod.hostHud(g.state, lang, g);
+                    if (hud == null || hud === false) return null;
+                    // Strings stay in the chip; React nodes own their own layout (e.g. miniatures + round).
+                    if (typeof hud === 'string' || typeof hud === 'number') {
+                      return <span className={styles.stageHudMeta}>{hud}</span>;
+                    }
+                    return hud;
+                  })()}
+                {msLeft > 0 && (
+                  <button
+                    type="button"
+                    className={styles.stageTimer}
+                    onClick={skipTimer}
+                    title={st(lang, 'skipTimer')}
+                    aria-label={st(lang, 'skipTimer')}>
+                    <Countdown msLeft={msLeft} lang={lang} />
+                  </button>
+                )}
+              </div>
             )}
             <HostView g={g} state={g.state} lang={lang} ctx={ctx()} hostAct={hostAct} />
             <div className={styles.buttonRow}>

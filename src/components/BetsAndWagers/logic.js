@@ -12,9 +12,10 @@ import classicPack from '@site/src/data/party/classic.json';
 import electronicsPack from '@site/src/data/party/electronics.json';
 import {PLACE_ODDS, placePack} from './placePack';
 import {cubesPack} from './cubesPack';
+import {statsPack} from './statsPack';
 import {noteFor} from '@site/src/data/party/notes';
 
-export const PACKS = [grade7Pack, grade8Pack, classicPack, electronicsPack, cubesPack, placePack];
+export const PACKS = [grade7Pack, grade8Pack, classicPack, electronicsPack, cubesPack, placePack, statsPack];
 /** Deck ids from older saved games → the deck that now holds their questions. */
 const RENAMED_PACKS = {math: 'classic', physics: 'classic', robotics: 'electronics'};
 
@@ -170,9 +171,28 @@ export function shuffleList(items, rng = unitRandom) {
   return list;
 }
 
+/** Lower plays earlier. Untagged packs sit in the middle of the ramp. */
+function difficultyOf(id) {
+  const q = findQuestion(id);
+  return q && Number.isFinite(q.difficulty) ? q.difficulty : 5;
+}
+
+/** Keep same-difficulty cards shuffled; overall hand goes easy → hard. */
+function rampByDifficulty(ids, rng) {
+  const tiers = new Map();
+  for (const id of ids) {
+    const d = difficultyOf(id);
+    if (!tiers.has(d)) tiers.set(d, []);
+    tiers.get(d).push(id);
+  }
+  return [...tiers.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((d) => shuffleList(tiers.get(d), rng));
+}
+
 /**
- * Random hand for one game. Each selected pack is shuffled, pack order is
- * shuffled, then we draw round-robin so a fat pack cannot flood the set.
+ * Hand for one game. Packs are drawn round-robin so a fat pack cannot flood
+ * the set, then the hand is ordered easy → hard (tagged `difficulty`).
  * IDs in `avoid` (recent games) are used only after every unused id is taken.
  */
 export function pickQuestionIds(packIds, count, rng = unitRandom, avoid = []) {
@@ -203,7 +223,7 @@ export function pickQuestionIds(packIds, count, rng = unitRandom, avoid = []) {
   }
   const fill = shuffleList(leftover, roll);
   while (picked.length < want && fill.length) picked.push(fill.shift());
-  return shuffleList(picked, roll);
+  return rampByDifficulty(picked, roll);
 }
 
 export function findQuestion(id) {
@@ -514,6 +534,8 @@ export function applyBotMoves(g, rng = Math.random, now = Date.now()) {
   for (const [playerId, player] of Object.entries(g.players || {})) {
     if (!isBot(player, playerId)) continue;
     if (g.phase === 'guess' && g.guesses[playerId] == null) {
+      // City ledger: wait until every page has flipped before bots lock a guess.
+      if (g.flipUntil && now < g.flipUntil) continue;
       g.guesses[playerId] = botGuessValue(question, rng);
       if (!g.guessAt) g.guessAt = {};
       g.guessAt[playerId] = stamp;

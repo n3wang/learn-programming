@@ -2,9 +2,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import {pick} from '../../core/partyCore';
 import {L, makeT, st} from '../../core/strings';
 import Sprite from '../../core/Sprite';
-import MathPad, {PoolPicker} from '../../core/MathPad';
+import MathPad, {MathRich, PoolPicker} from '../../core/MathPad';
 import SettingHelp from '../../core/SettingHelp';
-import {checkAnswer, makeQuestion} from '../../core/mathQuestions';
+import {checkAnswer, lineText, makeQuestion} from '../../core/mathQuestions';
 import {Avatar, Countdown} from '@site/src/components/BetsAndWagers/ui';
 import {crimeScene, MAX_NIGHT_CASTS, MAX_SPELLS, REROLL_COST, ROLES, ROOMS, SPELL_COST, SPELL_COST_FLAT, SPELL_DRAW, SPELLS} from './data';
 import {
@@ -79,6 +79,8 @@ const tu = makeT({
     lockedTag: 'Locked',
     correct: '{n} correct',
     wrongReveal: 'Incorrect — you entered {got}; correct is {answer}',
+    quizYours: 'you',
+    quizAnswer: 'answer',
     practiceHelp: 'Correct raises Grade and Knowledge; wrong loses 0.5 Grade (Knowledge stays).',
     ok: 'OK',
     panel: 'Skills & actions',
@@ -308,6 +310,8 @@ const tu = makeT({
     lockedTag: '已上锁',
     correct: '答对 {n} 题',
     wrongReveal: '答错 — 你的输入：{got}；正确答案：{answer}',
+    quizYours: '你的',
+    quizAnswer: '正解',
     practiceHelp: '答对加成绩和知识，答错只扣 0.5 成绩（知识不动）。攒够知识可毕业变成 Jr。',
     ok: '确定',
     panel: '技能与行动',
@@ -554,6 +558,7 @@ function RoomCard({
   me = null,
   pops = null,
   onPopDone = null,
+  mathMiss = null,
 }) {
   const [named, setNamed] = useState(null);
   if (!ROOMS[roomId]) return null;
@@ -603,6 +608,11 @@ function RoomCard({
             ))}
           </span>
         )}
+        {(mathMiss || [])
+          .slice(-1)
+          .map((m) => (
+            <MathMissFloat key={m.seq} miss={m} lang={lang} />
+          ))}
       </div>
       <div className={styles.roomInfo}>
         <span className={styles.roomHead}>
@@ -746,7 +756,7 @@ const RULEBOOK = {
     {title: 'The goal', items: ['Good (Students, Exchange Students, Professors) wins when every Demon King is expelled or slain. With no Demon King in the game, every Demon must go.', 'Evil wins when Demons and Demon Kings are at least half of the players still in the game.']},
     {title: 'A night', items: ['Everyone does homework: correct answers earn 1 Knowledge and 1 Grade; wrong answers lose 0.5 Grade only (Knowledge stays). The host can auto-remove anyone who stays fully idle (no homework and no night action) several nights in a row (default 2; night 1 never counts).', 'Use skills and role actions on your phone. Everyone has those screens, so nobody can tell who acts.', 'Professors learn if a player is good or evil. Demons and Demon Kings kill the same way: roommate slay on large tables, kill vote on small tables (King also sees Demon votes).']},
     {title: 'A day', items: [`Talk, move to another room, learn a skill (draw ${SPELL_DRAW}, keep 1; shuffle the offer or refresh your whole hand for ${REROLL_COST} Knowledge), use day skills.`, 'Then everyone marks one suspect (players with Grade 0 can’t be accused). The top accused defend (about 1 per 4 players — 3 for a table of 12; fewer if not enough people were named).', 'After the defense, everyone picks one accused to expel, or nobody. Most votes wins; a tie expels nobody.']},
-    {title: 'Rooms and locks', items: ['Campus opens about 1 room per 3 players (2 at 6, 3 at 9, max 5). Who sleeps where is hidden by day.', 'At night your phone shows only your room and who is with you. “In your room” skills use that secret layout.', 'Demons know the Demon King; the King does not know the Demons.', 'Each player has one key per game to lock their room for a night.']},
+    {title: 'Rooms and locks', items: ['Campus opens about 1 room per 3 players, max 5. Who sleeps where is hidden by day.', 'At night your phone shows only your room and who is with you. “In your room” skills use that secret layout.', 'Demons know the Demon King; the King does not know the Demons.', 'Each player has one key per game to lock their room for a night.']},
     {title: 'Skills', items: [`Pay Knowledge (host sets flat 3/6/8 or progressive 3→6→9; default ${SPELL_COST}) to draw ${SPELL_DRAW} skills (weighted B/A/S) and keep one — shuffle the offer or refresh your hand for ${REROLL_COST} Knowledge. Hold at most ${MAX_SPELLS} (one passive). Demon Kings only draw Sudden Ignition and Night Recall. Actives are 1 use; at most 2 night skills a night.`, 'Night skills can be set up by day or used at night; once set, they can’t change.', 'Exchange Students earn double Knowledge but look evil to Professors and skills.']},
     {title: 'Death and Jr', items: ['Dead players keep practicing math: correct answers still raise Grade and Knowledge.', 'Spend the host’s Knowledge cost to graduate: you return with a new face, your name gains another “Jr”, Knowledge resets to 0, and Grade stays.', 'Each graduation stacks another Jr (Edward → Edward Jr → Edward Jr Jr). The host can cap how many times this happens.']},
   ],
@@ -754,7 +764,7 @@ const RULEBOOK = {
     {title: '目标', items: ['善良阵营（学生、交换生、教授）在所有魔王被开除或击倒时获胜。如果本局没有魔王，则需要所有魔出局。', '魔与魔王人数达到场上剩余玩家的一半或更多时，邪恶获胜。']},
     {title: '夜晚', items: ['所有人做作业：答对获得 1 点知识和 1 点成绩；答错只扣 0.5 成绩（知识不动）。房主可设定连续若干晚完全挂机（不做作业也不做夜晚行动）则自动移出（默认 2 晚；第一晚不计入）。', '在手机上使用技能和角色行动。每个人都有这些界面，所以没人知道谁在行动。', '教授得知一名玩家是善良还是邪恶。魔与魔王击杀规则相同：大桌击倒同房，小桌投出击杀票（魔王还能看到魔的票）。']},
     {title: '白天', items: [`讨论、换到别的房间、学习技能（${SPELL_DRAW} 选 1；花 ${REROLL_COST} 知识可换一批或刷新整手技能）、使用白天技能。`, '然后每人标出一名怀疑对象（成绩为 0 的不能被指控）。得票最高的若干人辩护（大约每 4 人 1 个席位——12 人时 3 席；若被点名的人不够则更少）。', '辩护结束后，每人从被告中选一人开除，或谁也不开除。得票最多者出局，平票则无人被开除。']},
-    {title: '房间与锁', items: ['校园大约每 3 人开 1 间房（6 人 2 间、9 人 3 间，最多 5 间）。白天不公开谁睡在哪。', '夜里手机只显示你自己的房间和同房的人。“你房间里”的技能按这套隐藏布局结算。', '魔知道魔王是谁；魔王不知道谁是魔。', '每名玩家每局有一把钥匙，可锁住自己当晚的房间。']},
+    {title: '房间与锁', items: ['校园大约每 3 人开 1 间房，最多 5 间。白天不公开谁睡在哪。', '夜里手机只显示你自己的房间和同房的人。“你房间里”的技能按这套隐藏布局结算。', '魔知道魔王是谁；魔王不知道谁是魔。', '每名玩家每局有一把钥匙，可锁住自己当晚的房间。']},
     {title: '技能', items: [`花知识学习技能（房主可选固定 3/6/8 或递增 3→6→9，默认 ${SPELL_COST}）：按 B/A/S 权重抽出 ${SPELL_DRAW} 个并留下 1 个；花 ${REROLL_COST} 知识可换一批或刷新整手。最多持有 ${MAX_SPELLS} 个（被动最多 1 个）。魔王只能抽骤燃与夜召。主动技均为 1 次；每晚最多排 2 个夜技。`, '夜晚技能可以在白天设定，也可以在夜里使用；设定后不能更改。', '交换生获得双倍知识，但在教授和技能眼中是邪恶的。']},
     {title: '出局与 Jr', items: ['出局后仍可练数学：答对继续加成绩和知识。', '花掉房主设定的知识即可毕业：换新头像、名字多一个 Jr、知识归零、成绩保留。', '每次毕业再叠一个 Jr（Edward → Edward Jr → Edward Jr Jr）。房主可限制每人毕业次数。']},
   ],
@@ -1221,6 +1231,7 @@ function UniversityHostView({g, state: s, lang, hostAct}) {
                   people={occupants}
                   pops={hwFloats.filter((f) => f.room === r)}
                   onPopDone={clearHwPop}
+                  mathMiss={(s.mathMiss || []).filter((m) => m.room === r)}
                 />
               );
             })}
@@ -1425,7 +1436,7 @@ const university = {
       case 'ready':
         return markReady(s, ctx, id);
       case 'hw':
-        return homework(s, ctx, id, msg.total, msg.wrong);
+        return homework(s, ctx, id, msg.total, msg.wrong, msg.miss || null);
       case 'act':
         return roleAct(s, ctx, id, msg.target);
       case 'draw':
@@ -1701,6 +1712,44 @@ function InfoLine({x, view, lang}) {
   );
 }
 
+/** Fill "?" slots in question lines (host miss float + homework review). */
+function fillQuizLines(lines, ans, lang = 'en') {
+  const nodes = [];
+  (lines || []).forEach((raw, i) => {
+    if (i) nodes.push('  ');
+    const line = lineText(raw, lang);
+    const qi = line.indexOf('?');
+    if (qi < 0) {
+      nodes.push(<MathRich key={`l${i}`} text={line} />);
+      return;
+    }
+    nodes.push(
+      <React.Fragment key={`l${i}`}>
+        <MathRich text={line.slice(0, qi)} />
+        <MathRich text={ans == null || ans === '' ? '?' : ans} />
+        <MathRich text={line.slice(qi + 1)} />
+      </React.Fragment>,
+    );
+  });
+  return nodes;
+}
+
+/** Host float over a dorm when that player misses a homework question. */
+function MathMissFloat({miss, lang}) {
+  const promptLines = (miss.lines || []).filter((line) => !/^\s*\?\s*$/.test(lineText(line, lang)));
+  return (
+    <div className={styles.mathMiss} aria-hidden="true">
+      <span className={styles.mathMissPrompt}>{fillQuizLines(promptLines, null, lang)}</span>
+      <span className={styles.mathMissGiven}>
+        {tu(lang, 'quizYours')}: <s>{miss.given ? <MathRich text={miss.given} /> : '—'}</s>
+      </span>
+      <span className={styles.mathMissAns}>
+        {tu(lang, 'quizAnswer')}: <b>{miss.a ? <MathRich text={miss.a} /> : '—'}</b>
+      </span>
+    </div>
+  );
+}
+
 /** Math homework (the pools picked in settings), checked on the phone; the running total goes to the big screen every few answers. */
 function Homework({view, lang, send}) {
   const base = view.dead ? (view.practice || 0) : (view.hw || 0);
@@ -1714,9 +1763,11 @@ function Homework({view, lang, send}) {
   const sent = useRef({ok: base, bad: baseWrong});
   const latest = useRef({ok: total, bad: wrong});
   latest.current = {ok: total, bad: wrong};
-  const flush = (ok, bad) => {
+  const flush = (ok, bad, miss = null) => {
     sent.current = {ok, bad};
-    send({action: 'hw', total: ok, wrong: bad});
+    const msg = {action: 'hw', total: ok, wrong: bad};
+    if (miss) msg.miss = miss;
+    send(msg);
   };
   // Keep phone totals in sync when you die mid-session or practice carries across nights.
   useEffect(() => {
@@ -1743,7 +1794,7 @@ function Homework({view, lang, send}) {
       setFeedback({got: String(typed).replace(/-/g, '−'), answer: String(q.a || '').replace(/-/g, '−')});
       const w = wrong + 1;
       setWrong(w);
-      flush(total, w);
+      flush(total, w, {lines: q.lines, given: typed == null ? '' : String(typed), a: q.a});
     }
     setQ(next());
   };

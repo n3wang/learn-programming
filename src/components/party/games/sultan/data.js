@@ -48,7 +48,7 @@ export const CHARS = {
   banditB: C(1, 'brown', 4, 0, '01-bandit-b', 'Bandit', '匪', {en: 'Name a number to silence. With both Bandits, take 1 coin from each character that skips.', zh: '叫出一个号码静音。同时控制两个匪时，每个跳过回合的角色给你 1 金币。'}, 'm'),
   fighter: C(2, 'blue', 5, 1, '02-fighter', 'Fighter', '斗', {en: 'Name a character a player still hides; if right, take 1 of their districts.', zh: '指定仍有隐藏角色的玩家并宣言角色；猜中则夺取其一个区域。'}, 'f'),
   thief: C(3, 'brown', 2, 3, '03-thief', 'Thief', '盗', {en: 'Name a number: on its turn, take all the coins its owner has.', zh: '叫出一个号码：轮到它时拿走其所有金币。'}, 'm'),
-  king: C(4, 'gold', 4, 5, '04-king', 'King', '王', {en: 'Take the crown. +1 coin per Noble district.', zh: '夺取王冠。每个贵族区 +1 金币。'}, 'm'),
+  king: C(4, 'gold', 4, 5, '04-king', 'King', '王', {en: 'Take the crown — you break ties and act first in crown order. +1 coin per Noble district. With Extravagance, hand out double Charisma.', zh: '夺取王冠——平局优先，并按王冠顺序最先行动。每个贵族区 +1 金币。发动丰裕时送出双倍魅力金币。'}, 'm'),
   mage: C(5, 'green', 2, 4, '05-mage', 'Mage', '法', {en: 'Swap non-agent cards with a player, or discard cards and draw that many +1.', zh: '与玩家交换非角色牌，或弃任意张牌并抽相同数量 +1。'}, 'f'),
   princess: C(6, 'gold', 1, 6, '06-duchess', 'Princess', '公', {en: '+1 coin per character you control. Reserve an unpicked character for next round, free.', zh: '每控制 1 个角色 +1 金币。指定 1 个未选角色，下轮免费加入手牌。'}, 'f'),
   official: C(7, 'gold', 2, 5, '07-official', 'Official', '官', {en: 'You and neighbours with a Noble character gain 1 coin. Buy a district for its value +1.', zh: '你与拥有贵族角色的相邻玩家各 +1 金币。可付价值 +1 购买他人区域。'}, 'm'),
@@ -60,6 +60,54 @@ export const CHARS = {
   twins: C(12, 'blue', 3, 3, '12-twins', 'Twins', '双', {en: 'Takes two turns in a row within allotted turn time.', zh: '在限定回合时间内连续进行两次回合。'}, 'm'),
   lucky: C(13, 'green', 2, 3, '13-lucky', 'Lucky', '幸', {en: 'Pay 1 coin: roll a die, gain the result −1. With the Twins, roll twice.', zh: '付 1 金币掷骰，获得点数 −1。同时控制双则掷两次。'}, 'm'),
   weaver: C(null, 'green', 1, 4, 'weaver', 'Weaver', '织', {en: 'Revealed with your other character: your abilities work twice this round.', zh: '与你的其他角色一同揭示：本轮你的能力生效两次。'}, 'f'),
+};
+
+/**
+ * Extra ability lines shown only in Sultan's Madness (command-break shortcuts).
+ * Base `ab` stays classic; help / card inspect append these when mode is madness.
+ */
+export const MADNESS_ABILITY = {
+  fighter: {
+    en: 'A correct guess also breaks your Pyrrhic command (any tier).',
+    zh: '猜中也会打破你的惨烈敕令（任意品阶）。',
+  },
+  mage: {
+    en: 'Swapping hands with a player also trades your Sultan’s commands.',
+    zh: '与玩家交换手牌时，双方的苏丹敕令也会一并交换。',
+  },
+  king: {
+    en: 'When you resolve Extravagance, you also lose all your own coins.',
+    zh: '发动丰裕时，你也会失去自己全部金币。',
+  },
+  thief: {
+    en: 'When you successfully rob coins, the poorest half (rounded down) of the other players each gain that same amount — not the player you robbed. Also breaks your Extravagance command (any tier).',
+    zh: '成功洗劫金币时，其余玩家中较穷的半数（向下取整）各获得相同数量——不包括被劫者。并打破你的丰裕敕令（任意品阶）。',
+  },
+  general: {
+    en: 'Destroying a district breaks your Conquest if its value is high enough (1–2 Stone, 3+ Bronze, 4+ Silver, 5+ Gold).',
+    zh: '摧毁区域可打破征服敕令，视区域价值：1–2 石、3+ 铜、4+ 银、5+ 金。',
+  },
+  official: {
+    en: 'Buying a district (if not blocked) breaks your Conquest if its value is high enough (1–2 Stone, 3+ Bronze, 4+ Silver, 5+ Gold).',
+    zh: '购买区域（未被护盾挡下）可打破征服敕令，视区域价值：1–2 石、3+ 铜、4+ 银、5+ 金。',
+  },
+  twins: {
+    en: 'May marry twice: both spouses travel with the Twins when picked. Couples count as one lot when bidding.',
+    zh: '可结婚两次：被选中时两位配偶一同入手。一对在竞拍中算同一标的。',
+  },
+  princess: {
+    en: 'Couples count as one lot when bidding. You may reserve a married character — next round you receive the whole couple for free (Twins with both spouses too), then still take your usual picks.',
+    zh: '一对在竞拍中算同一标的。可预留已婚角色——下轮免费获得整对（含双子两位配偶），且仍照常选取角色。',
+  },
+  weaver: {
+    en: 'Your other character also gains +4 Charisma this round.',
+    zh: '你的另一名角色本轮魅力 +4。',
+  },
+  /** Shared by banditA / banditB via charAbility. */
+  bandit: {
+    en: 'With both Bandits, silencing a number also breaks your Pyrrhic command if that number’s character tier is high enough (Stone < Bronze < Silver < Gold).',
+    zh: '同时控制两个匪时，静音一个号码若该号码角色品阶足够高，也可打破你的惨烈敕令（石 < 铜 < 银 < 金）。',
+  },
 };
 
 /** Extra Citizens for very big tables reuse the four Citizen cards' art and stats. */
@@ -133,10 +181,10 @@ export const DISTRICTS = DISTRICT_LIST;
 export const DISTRICT = Object.fromEntries(DISTRICT_LIST.map(([key, type, cost, , en, zh, note]) => [key, {key, type, cost, en, zh, note: note || null, art: `sultan/district-${key}.webp`}]));
 
 export const EVENTS = {
-  marriage: {en: 'Date', zh: '约会', stat: 'charisma', ab: {en: 'Your turn: two revealed characters (one yours) each roll die + Charisma (tap for +1). If yours is higher, they are a couple and are always picked together.', zh: '你的回合：两个已揭示角色（至少一个是你的）各掷骰 + 魅力（点骰 +1）。你更高则他们在一起，之后必须一起被选。'}},
-  conquest: {en: 'Conquest', zh: '征服', stat: 'combat', ab: {en: 'Your turn: attack a district (resolved at round end). Both sides roll: die + Combat (+ ally) vs die + Combat + the district’s value. Tap your die for +1.', zh: '你的回合：进攻一个区域（回合结束时结算）。双方掷骰：骰子 + 战斗力（+ 盟友）对比 骰子 + 战斗力 + 区域价值。点骰 +1。'}},
-  pyrrhic: {en: 'Pyrrhic', zh: '惨烈', stat: 'combat', ab: {en: 'Before the turns: challenge a player. Bet 1–5 coins, pick champions, both roll die + Combat (tap for +1). The loser’s character is executed.', zh: '回合开始前：挑战一名玩家。下注 1–5 金币，各选冠军，双方掷骰 + 战斗力（点骰 +1）。输方角色被处决。'}},
-  extravagance: {en: 'Extravagance', zh: '丰裕', stat: 'charisma', ab: {en: 'Your turn: take coins equal to your characters’ Charisma from the bank and hand them to other players.', zh: '你的回合：从银行拿等同于你角色魅力总和的金币，分给其他玩家。'}},
+  marriage: {en: 'Date', zh: '约会', stat: 'charisma', ab: {en: 'Your turn: two revealed characters (one yours) each roll die + Charisma. If yours is higher, they are a couple and are always picked together.', zh: '你的回合：两个已揭示角色（至少一个是你的）各掷骰 + 魅力。你更高则他们在一起，之后必须一起被选。'}},
+  conquest: {en: 'Conquest', zh: '征服', stat: 'combat', ab: {en: 'Your turn: attack a district (resolved at round end). Both sides roll: die + Combat (+ ally) vs die + Combat + the district’s value + 1 per Military district in the defender’s city.', zh: '你的回合：进攻一个区域（回合结束时结算）。双方掷骰：骰子 + 战斗力（+ 盟友）对比 骰子 + 战斗力 + 区域价值 + 防守方每个军事区 +1。'}},
+  pyrrhic: {en: 'Pyrrhic', zh: '惨烈', stat: 'combat', ab: {en: 'During math/auction or before the turns: challenge a player. They may refuse for coins by your tier (that gold goes to you). If they accept: bet 1–5 coins, pick champions, both roll die + Combat. The loser’s character is executed. A challenged player who also holds Pyrrhic breaks theirs too if a character in the duel meets their tier.', zh: '答题/拍卖或回合开始前：挑战一名玩家。对方可按你的敕令品阶花金币拒绝（金币归你）。若接受：下注 1–5 金币，各选冠军，双方掷骰 + 战斗力。输方角色被处决。被挑战方若也持有惨烈，且决斗场上有足够品阶的角色，其敕令一并打破。'}},
+  extravagance: {en: 'Extravagance', zh: '丰裕', stat: 'charisma', ab: {en: 'Your turn: take coins equal to your characters’ Charisma from the bank and hand them to other players. Holding the King doubles the total.', zh: '你的回合：从银行拿等同于你角色魅力总和的金币，分给其他玩家。持有王则总数加倍。'}},
 };
 
 export const EVENT_ART = {marriage: 'event-marriage', conquest: 'event-conquest', pyrrhic: 'event-tragedy', extravagance: 'event-plenty'};

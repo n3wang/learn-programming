@@ -700,7 +700,7 @@ function makeHeights(rng, pattern) {
 export const cubeCount = (cubes) => cubes.heights.flat().reduce((n, v) => n + v, 0);
 export const cubeVolume = (cubes) => cubeCount(cubes) * cubes.edge ** 3;
 
-function questionsFor([stage, patterns, count, lo = 100, hi = 300], seed) {
+function questionsFor([stage, patterns, count, lo = 100, hi = 300], seed, stageDifficulty = 1) {
   bandLo = lo;
   bandHi = hi;
   const rng = mulberry32(seed);
@@ -720,6 +720,7 @@ function questionsFor([stage, patterns, count, lo = 100, hi = 300], seed) {
     const reduction = REDUCTION.has(pattern);
     out.push({
       id: `cubes-${stage}-${out.length + 1}`,
+      difficulty: stageDifficulty,
       text: reduction
         ? `Every cube is ${edge ** 3} cm³, what's left? (big block − holes)`
         : `Every cube is ${edge ** 3} cm³, what's the total volume of this?`,
@@ -739,5 +740,5 @@ export const cubesPack = {
   id: 'cubes',
   title: 'Volume: count the cubes',
   titleZh: '体积：数小正方体',
-  questions: STAGES.flatMap((stage, i) => questionsFor(stage, 1009 + i * 7919)),
+  questions: STAGES.flatMap((stage, i) => questionsFor(stage, 1009 + i * 7919, i + 1)),
 };

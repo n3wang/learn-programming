@@ -15,6 +15,9 @@ import {lazyMdxComponent} from '@site/src/components/lazyMdxComponent';
 import {lazySimulators} from '@site/src/components/interactive/lazySimulators';
 
 const PistonRunner = lazyMdxComponent(() => import('@site/src/components/PistonRunner'));
+const PythonBlocksEditor = lazyMdxComponent(() =>
+    import('@site/src/components/PythonBlocksEditor'),
+);
 const CodeExercise = lazyMdxComponent(() => import('@site/src/components/CodeExercise'));
 const SqlExercise = lazyMdxComponent(() => import('@site/src/components/SqlExercise'));
 const SqlChapter8Exercise = lazyMdxComponent(() =>
@@ -71,6 +74,7 @@ export default {
     ...MDXComponents,
     ...lazySimulators,
     PistonRunner,
+    PythonBlocksEditor,
     CodeExercise,
     CodingExam: CodeExercise,
     SqlExercise,

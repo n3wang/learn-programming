@@ -6,7 +6,7 @@
  */
 
 import {DISTRICT, EVENTS, charOf} from './data';
-import {acting, bidCap, canBuild, canDatePair, canPick, canSoftCommand, canSoftReserve, canUseEvent, diceHasPlayer, generalTargets, hasBid, hiddenPlayers, meetsTier, commandFor, nameableNumbers, officialTargets, picksLeft, softReady, statOf, waitingOn} from './rules';
+import {acting, allowsDupDistricts, bidCap, canBuild, canDatePair, canFormMarriage, canPick, canSoftCommand, canSoftReserve, canUseEvent, collapseCoupleBids, conquestTargets, diceHasPlayer, extravaganceTotal, generalTargets, hasBid, hiddenPlayers, marriageBundle, meetsTier, commandFor, nameableNumbers, officialTargets, partnersOf, picksLeft, pyrrhicRefuseCost, softReady, statOf, waitingOn} from './rules';
 
 const pick = (list, rng) => list[Math.floor(rng() * list.length)];
 const costOf = (s, uid) => DISTRICT[s.cards[uid]].cost;
@@ -16,14 +16,31 @@ function answerPrompt(s, id, rng) {
   switch (p.kind) {
     case 'shield':
       return {action: 'answer', yes: rng() < 0.6};
-    case 'raise':
-      return {action: 'answer', bet: 1};
+    case 'raise': {
+      // Usually accept at 1; sometimes refuse if they can afford the tier-scaled cost.
+      const cost = pyrrhicRefuseCost(s, p.from || (s.duel && s.duel.a));
+      return rng() < 0.15 && (s.gold[id] || 0) >= cost ? {action: 'answer', yes: false} : {action: 'answer', bet: 1};
+    }
     case 'champion': {
       const best = [...s.hold[id]].sort((a, b) => statOf(b, 'combat') - statOf(a, 'combat'))[0];
       return {action: 'answer', card: best};
     }
+    case 'ally': {
+      // Name a small fee, or sit out; joining is auto if the payer can afford it.
+      const c = s.conquests && s.conquests[p.index];
+      const payer = c ? (p.side === 'defend' ? c.defender : c.attacker) : null;
+      const purse = payer != null ? s.gold[payer] || 0 : 0;
+      if (purse < 1 || rng() < 0.2) return {action: 'answer', fee: 0};
+      return {action: 'answer', fee: Math.min(purse, 1 + Math.floor(rng() * 2))};
+    }
+    case 'defAllyPick': {
+      const c = s.conquests && s.conquests[p.index];
+      const options = s.seats.filter((x) => c && x !== id && x !== c.attacker);
+      if (!options.length || rng() < 0.45) return {action: 'answer', ally: null};
+      return {action: 'answer', ally: pick(options, rng)};
+    }
     default:
-      // A date or an ally request: always yes.
+      // A date request: always yes.
       return {action: 'answer', yes: true};
   }
 }
@@ -53,16 +70,25 @@ export function botMove(s, id, rng) {
     const i = qs.findIndex((q) => !q.state);
     if (i >= 0) return {action: 'quiz', index: i, value: rng() < 0.8 ? qs[i].a : `${qs[i].a}1`};
     if (hasBid(s, id)) return null;
-    // All earned coins on one character, or split over two.
+    // Married partners share one lot — bid only on each couple’s primary key.
     const cap = bidCap(s, id);
-    const lots = [...s.auction.lots].sort(() => rng() - 0.5);
+    const seen = new Set();
+    const primaries = [];
+    for (const k of s.auction.lots) {
+      if (seen.has(k)) continue;
+      const group = marriageBundle(s, k).filter((x) => s.auction.lots.includes(x));
+      group.forEach((x) => seen.add(x));
+      const primary = [...group].sort((a, b) => (charOf(a).n ?? 99) - (charOf(b).n ?? 99) || String(a).localeCompare(String(b)))[0];
+      if (primary) primaries.push(primary);
+    }
+    const lots = [...primaries].sort(() => rng() - 0.5);
     const bids = {};
     if (cap > 0 && lots.length) {
       const first = cap >= 2 && rng() < 0.4 ? cap - 1 : cap;
       bids[lots[0]] = first;
       if (cap - first > 0 && lots[1]) bids[lots[1]] = cap - first;
     }
-    return {action: 'bid', bids};
+    return {action: 'bid', bids: collapseCoupleBids(s, bids, s.auction.lots)};
   }
   if (s.phase === 'draft') {
     if (picksLeft(s, id) < 1) return null;
@@ -86,22 +112,24 @@ export function botMove(s, id, rng) {
       const suitors = s.hold[id].filter(
         (k) =>
           s.revealed[k] &&
-          !s.married[k] &&
-          Object.keys(s.owner).some((o) => o !== k && s.revealed[o] && !s.married[o] && canDatePair(s, k, o)),
+          Object.keys(s.owner).some((o) => o !== k && s.revealed[o] && canFormMarriage(s, k, o) && canDatePair(s, k, o)),
       );
       if (suitors.length) {
         const mine = pick(suitors, rng);
-        const others = Object.keys(s.owner).filter((k) => k !== mine && s.revealed[k] && !s.married[k] && canDatePair(s, mine, k));
+        const others = Object.keys(s.owner).filter((k) => k !== mine && s.revealed[k] && canFormMarriage(s, mine, k) && canDatePair(s, mine, k));
         if (others.length) return {action: 'marry', mine, other: pick(others, rng)};
       }
     }
     if (canSoftCommand(s, id, 'conquest') && rng() < 0.85) {
-      const targets = s.seats.filter((p) => p !== id).flatMap((p) => s.city[p]).filter((u) => !s.city[id].some((m) => s.cards[m] === s.cards[u]));
-      const allies = s.seats.filter((p) => p !== id);
-      if (targets.length) return {action: 'conquer', uid: pick(targets, rng), ally: rng() < 0.5 ? pick(allies, rng) : null, offer: 1};
+      const targets = conquestTargets(s, id);
+      if (targets.length) {
+        const t = pick(targets, rng);
+        const allies = s.seats.filter((p) => p !== id && p !== t.owner);
+        return {action: 'conquer', uid: t.uid, ally: rng() < 0.5 && allies.length ? pick(allies, rng) : null};
+      }
     }
     if (canSoftCommand(s, id, 'extravagance') && rng() < 0.85) {
-      const total = s.hold[id].reduce((n, k) => n + charOf(k).charisma, 0);
+      const total = extravaganceTotal(s, id);
       const others = s.seats.filter((p) => p !== id).sort((a, b) => s.gold[a] - s.gold[b]);
       const gifts = {};
       for (let i = 0; i < total; i++) gifts[others[i % others.length]] = (gifts[others[i % others.length]] || 0) + 1;
@@ -121,7 +149,7 @@ export function botMove(s, id, rng) {
     return act({action: 'keep', uid: best});
   }
   if (t.stealFrom[key]) {
-    const loot = s.city[t.stealFrom[key]].filter((u) => !s.city[id].some((m) => s.cards[m] === s.cards[u]));
+    const loot = s.city[t.stealFrom[key]].filter((u) => allowsDupDistricts(s) || !s.city[id].some((m) => s.cards[m] === s.cards[u]));
     if (loot.length) return act({action: 'steal', uid: pick(loot, rng)});
   }
   const used = t.uses[key] || 0;
@@ -158,16 +186,21 @@ export function botMove(s, id, rng) {
   const eager = 0.85;
   const ev = (kind) => commandFor(s, id, kind);
   if (canUseEvent(s, id, ev('marriage')) && !t.dated[key] && rng() < eager) {
-    const others = Object.keys(s.owner).filter((k) => k !== key && s.revealed[k] && !s.married[k] && canDatePair(s, key, k));
-    if (!s.married[key] && others.length) return act({action: 'marry', mine: key, other: pick(others, rng)});
+    const others = Object.keys(s.owner).filter((k) => k !== key && s.revealed[k] && canFormMarriage(s, key, k) && canDatePair(s, key, k));
+    if ((partnersOf(s, key).length === 0 || (key === 'twins' && partnersOf(s, key).length < 2)) && others.length) {
+      return act({action: 'marry', mine: key, other: pick(others, rng)});
+    }
   }
   if (canUseEvent(s, id, ev('conquest')) && rng() < eager) {
-    const targets = s.seats.filter((p) => p !== id).flatMap((p) => s.city[p]).filter((u) => !s.city[id].some((m) => s.cards[m] === s.cards[u]));
-    const allies = s.seats.filter((p) => p !== id);
-    if (targets.length) return act({action: 'conquer', uid: pick(targets, rng), ally: rng() < 0.5 ? pick(allies, rng) : null, offer: 1});
+    const targets = conquestTargets(s, id);
+    if (targets.length) {
+      const t = pick(targets, rng);
+      const allies = s.seats.filter((p) => p !== id && p !== t.owner);
+      return act({action: 'conquer', uid: t.uid, ally: rng() < 0.5 && allies.length ? pick(allies, rng) : null});
+    }
   }
   if (canUseEvent(s, id, ev('extravagance')) && rng() < eager) {
-    const total = s.hold[id].reduce((n, k) => n + charOf(k).charisma, 0);
+    const total = extravaganceTotal(s, id);
     // Poorest first, then round again: as even as possible.
     const others = s.seats.filter((p) => p !== id).sort((a, b) => s.gold[a] - s.gold[b]);
     const gifts = {};

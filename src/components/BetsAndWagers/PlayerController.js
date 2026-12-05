@@ -19,6 +19,7 @@ import {noteFromResult} from '@site/src/data/party/notes';
 import {LangSwitch, t, useLang} from './strings';
 import {generateName, isGeneratedName} from './names';
 import {playSfx, usePartySfx} from '@site/src/components/party/core/sfx';
+import useBlockSwipeBack from '@site/src/components/party/core/useBlockSwipeBack';
 import Sprite from '@site/src/components/party/core/Sprite';
 import CubeStack from './CubeStack';
 import styles from './styles.module.css';
@@ -149,6 +150,7 @@ export default function PlayerController() {
   const pendingRef = useRef(null);
   const viewRef = useRef(null);
   const [seat, setSeat] = useState(initialSeat);
+  useBlockSwipeBack(Boolean(seat));
   const [lang, setLang] = useLang();
   const [status, setStatus] = useState('connecting');
   const [base, setBase] = useState('');
