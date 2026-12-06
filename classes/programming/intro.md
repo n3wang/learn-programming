@@ -26,6 +26,18 @@ https://drive.google.com/drive/folders/1VN7PbpWOi3ve6vug5PAFr_hFnT3QOrTV?usp=sha
 
 更多视频：[播放列表](https://www.youtube.com/watch?v=cq9P-KcJMkY&list=PLgZyoeNk0Yr423smsnxyT5eTkWPFB3AmP)
 
+## 第 5 课：Aseprite 像素动画
+
+[5a 精灵结构与工作区](./lesson-5a-aseprite-basics.mdx) · [5b 新建与保存](./lesson-5b-aseprite-new-save.mdx) · [5c 颜色](./lesson-5c-aseprite-color.mdx) · [5d 绘画工具](./lesson-5d-aseprite-drawing.mdx) · [5e 选区与变换](./lesson-5e-aseprite-select-transform.mdx) · [5f 图层与 Cel](./lesson-5f-aseprite-layers-cels.mdx) · [5g 动画](./lesson-5g-aseprite-animation.mdx) · [5h 导出与精灵表](./lesson-5h-aseprite-export.mdx)
+
+## 第 6 课：VS Code 与 HTML 网页
+
+[6a 安装 VS Code 和 Node.js](./lesson-6a-vscode-node-setup.mdx) · [6b 第一个网页](./lesson-6b-html-first-page.mdx) · [6c 文字与列表](./lesson-6c-html-text.mdx) · [6d 链接和图片](./lesson-6d-html-links-images.mdx) · [6e 表格和表单](./lesson-6e-html-table-form.mdx) · [6f CSS 入门](./lesson-6f-css-basics.mdx)
+
+## 第 7 课：Git 与 GitHub
+
+[7a 安装与设置](./lesson-7a-git-install.mdx) · [7b 克隆经典仓库](./lesson-7b-git-clone.mdx) · [7c add 与 commit](./lesson-7c-git-commit.mdx) · [7d 上传到 GitHub](./lesson-7d-github-push.mdx) · [7e 克隆并运行 LifeSim](./lesson-7e-clone-lifesim.mdx)
+
 
 
 # 总结
