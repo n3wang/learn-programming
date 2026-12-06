@@ -340,6 +340,14 @@ const tg = makeT({
     newsHit_conquered: '{who} conquered your {code} {x}',
     newsHit_robbed: '{who} ({role}) robbed you of {n} coins',
     newsHit_swap: '{who} ({role}) swapped hands with you',
+    newsWins: 'Your successful moves',
+    newsWin_robbed: 'As {role} you robbed {who} of {n} coins',
+    newsWin_guessed: 'As {role} you guessed right: {who} had {x}',
+    newsWin_stole: 'As {role} you took {who}’s {code} {x}',
+    pickPlayerFirst: 'Pick a player first',
+    pickDistrictOf: '{who}’s districts',
+    showAllPlayers: 'Show all ({n})',
+    back: 'Back',
     inspMadness: "Sultan's Madness",
     otherTiers: 'Other tiers',
     log_practice: 'practiced best (+{n} coins, score {score})',
@@ -653,6 +661,14 @@ const tg = makeT({
     newsHit_conquered: '{who}征服了你的{code} {x}',
     newsHit_robbed: '{who}（{role}）抢走了你 {n} 金币',
     newsHit_swap: '{who}（{role}）和你交换了手牌',
+    newsWins: '你的成功行动',
+    newsWin_robbed: '你作为{role}抢走了{who} {n} 金币',
+    newsWin_guessed: '你作为{role}猜中了：{who}持有{x}',
+    newsWin_stole: '你作为{role}夺走了{who}的{code} {x}',
+    pickPlayerFirst: '先选择一位玩家',
+    pickDistrictOf: '{who}的区域',
+    showAllPlayers: '显示全部（{n}）',
+    back: '返回',
     inspMadness: '苏丹狂令',
     otherTiers: '其他品阶',
     log_practice: '练习领先（+{n} 金币，得分 {score}）',
@@ -826,7 +842,8 @@ function DistrictMini({k, size = 40}) {
  * Shared building-pick rows: iso mini + owner/name + type-tinted value.
  * `items`: [{uid|key, key, owner?, value?|price?|badge?}]. `badge` overrides the right chip.
  */
-function DistrictTargetList({items, lang, onPick, badgeOf}) {
+function DistrictTargetList({items, lang, onPick, badgeOf, players}) {
+  const byId = new Map((players || []).map((p) => [p.id, p]));
   return (
     <div className={styles.targetGrid}>
       {(items || []).map((x) => {
@@ -835,12 +852,23 @@ function DistrictTargetList({items, lang, onPick, badgeOf}) {
         const tint = (TYPES[d.type] && TYPES[d.type].tint) || '#ffe566';
         const chip = badgeOf ? badgeOf(x) : x.badge != null ? x.badge : x.price != null ? x.price : x.value;
         const id = x.uid != null ? x.uid : x.key;
+        const owner = x.ownerId ? byId.get(x.ownerId) : null;
         return (
           <button key={id} type="button" className={styles.targetPick} onClick={() => onPick(x)}>
-            <DistrictMini k={x.key} size={44} />
-            <span className={styles.targetPickText}>
-              {x.owner && <span className={styles.targetPickOwner}>{x.owner}</span>}
+            <span className={styles.targetPickArt}>
+              <DistrictMini k={x.key} size={44} />
               <span className={styles.targetPickName}>{L(d, lang)}</span>
+            </span>
+            <span className={styles.targetPickText}>
+              {owner ? (
+                <span className={styles.targetPickOwnerRow}>
+                  <Avatar avatar={owner.avatar} color={owner.color} size="xs" />
+                  <span className={styles.targetPickCode}>{owner.letter}</span>
+                  <span className={styles.targetPickOwner}>{owner.name}</span>
+                </span>
+              ) : (
+                x.owner && <span className={styles.targetPickOwner}>{x.owner}</span>
+              )}
             </span>
             {chip != null && chip !== '' && (
               <span className={styles.targetPickValue} style={{'--value-tint': tint}}>
@@ -851,6 +879,87 @@ function DistrictTargetList({items, lang, onPick, badgeOf}) {
         );
       })}
     </div>
+  );
+}
+
+const OWNER_PICK_TOP = 5;
+const OWNER_PICK_ALL_UPTO = 6;
+
+/**
+ * Two-step district pick (Official / General / Conquest): first a player by
+ * their city thumbnail, then that player's district list.
+ */
+function OwnerDistrictPicker({items, players, goal, lang, onPick}) {
+  const [ownerId, setOwnerId] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+  const owners = useMemo(() => {
+    const ids = [...new Set((items || []).map((x) => x.ownerId).filter(Boolean))];
+    const byId = new Map((players || []).map((p) => [p.id, p]));
+    return ids
+      .map((id) => {
+        const p = byId.get(id) || {id, name: '?', city: []};
+        return {...p, picks: items.filter((x) => x.ownerId === id)};
+      })
+      .sort((a, b) => (b.city || []).length - (a.city || []).length);
+  }, [items, players]);
+  const single = owners.length === 1 ? owners[0].id : null;
+  const chosen = owners.find((o) => o.id === (ownerId || single));
+  if (chosen) {
+    return (
+      <>
+        {!single && (
+          <div className={styles.ownerPickHead}>
+            <button type="button" className="button button--sm button--secondary" onClick={() => setOwnerId(null)}>
+              ← {tg(lang, 'back')}
+            </button>
+            <span className={styles.targetPickOwnerRow}>
+              <Avatar avatar={chosen.avatar} color={chosen.color} size="xs" />
+              <span className={styles.targetPickCode}>{chosen.letter}</span>
+              <span>{tg(lang, 'pickDistrictOf', {who: chosen.name})}</span>
+            </span>
+          </div>
+        )}
+        <DistrictTargetList items={chosen.picks} players={players} lang={lang} onPick={onPick} />
+      </>
+    );
+  }
+  const capped = owners.length > OWNER_PICK_ALL_UPTO && !showAll;
+  const shown = capped ? owners.slice(0, OWNER_PICK_TOP) : owners;
+  return (
+    <>
+      <p className={shell.muted}>{tg(lang, 'pickPlayerFirst')}</p>
+      <div className={styles.ownerGrid}>
+        {shown.map((o) => (
+          <button key={o.id} type="button" className={styles.ownerPick} onClick={() => setOwnerId(o.id)}>
+            <span className={styles.ownerPickCity}>
+              <CityPlot
+                city={o.city || []}
+                goal={goal}
+                color={o.color || '#2a1630'}
+                lang={lang}
+                hot={o.picks.map((x) => x.uid)}
+                showValues={false}
+                fit={{width: 120, height: 84}}
+                bare
+              />
+            </span>
+            <span className={styles.targetPickOwnerRow}>
+              <Avatar avatar={o.avatar} color={o.color} size="xs" />
+              <span className={styles.targetPickCode}>{o.letter}</span>
+              <span className={styles.targetPickOwner}>{o.name}</span>
+            </span>
+            <span className={styles.ownerPickCount}>
+              🏛️ {(o.city || []).length} · 🎯 {o.picks.length}
+            </span>
+          </button>
+        ))}
+      </div>
+      {capped && (
+        <button type="button" className="button button--sm button--secondary" onClick={() => setShowAll(true)}>
+          {tg(lang, 'showAllPlayers', {n: owners.length})}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -1700,6 +1809,7 @@ const sultan = {
       name: name(p),
       avatar: g.players[p] && g.players[p].avatar,
       color: g.players[p] && g.players[p].color,
+      letter: letterOf(s, p),
       gold: s.gold[p],
       hand: s.hand[p].length,
       city: s.city[p].map((u) => ({uid: u, key: s.cards[u], value: valueOf(s, u)})),
@@ -1995,7 +2105,7 @@ const sultan = {
         stealFrom: t.stealFrom[key]
           ? s.city[t.stealFrom[key]]
               .filter((u) => allowsDupDistricts(s) || !s.city[id].some((m) => s.cards[m] === s.cards[u]))
-              .map((u) => ({uid: u, key: s.cards[u]}))
+              .map((u) => ({uid: u, key: s.cards[u], ownerId: t.stealFrom[key]}))
           : null,
         unpicked:
           key === 'princess'
@@ -2003,8 +2113,8 @@ const sultan = {
                 .filter((k) => !Object.values(s.reserved).includes(k))
                 .map((k) => ({key: k, with: marriageBundle(s, k).filter((x) => x !== k)}))
             : [],
-        buys: key === 'official' ? officialTargets(s, id).map((x) => ({...x, key: s.cards[x.uid], owner: `${letterOf(s, x.owner)} · ${name(x.owner)}`})) : [],
-        destroys: key === 'general' ? generalTargets(s, id).map((x) => ({...x, key: s.cards[x.uid], owner: `${letterOf(s, x.owner)} · ${name(x.owner)}`})) : [],
+        buys: key === 'official' ? officialTargets(s, id).map((x) => ({...x, key: s.cards[x.uid], ownerId: x.owner, owner: `${letterOf(s, x.owner)} · ${name(x.owner)}`})) : [],
+        destroys: key === 'general' ? generalTargets(s, id).map((x) => ({...x, key: s.cards[x.uid], ownerId: x.owner, owner: `${letterOf(s, x.owner)} · ${name(x.owner)}`})) : [],
         smithy: s.city[id].some((u) => s.cards[u] === 'smithy') && !t.smithy[key] && s.gold[id] >= 2,
         lab: s.city[id].some((u) => s.cards[u] === 'laboratory') && !t.lab[key],
         dates:
@@ -2121,18 +2231,27 @@ const sultan = {
           }
         : null;
     const arena = arenaNewsForPlayer(s, id, name);
-    const hits = ((s.hitNews && s.hitNews[id]) || []).map((h) => ({
-      kind: h.kind,
-      at: h.at,
-      n: h.n != null ? h.n : null,
-      card: h.card || null,
-      code: h.code || letterOf(s, id),
-      role: h.role || null,
-      roles: h.roles && h.roles.length ? h.roles : h.role ? [h.role] : [],
-      actor: h.actor,
-      actorName: name(h.actor),
-      actorLetter: letterOf(s, h.actor),
-    }));
+    const rawHits = (s.hitNews && s.hitNews[id]) || [];
+    const lastNewsRound = rawHits.reduce((m, h) => Math.max(m, h.round || 0), 0);
+    const hits = rawHits
+      .filter((h) => (h.round || 0) === lastNewsRound && lastNewsRound >= s.round - 1)
+      .map((h) => {
+        const other = h.win ? h.target : h.actor;
+        return {
+          kind: h.kind,
+          win: Boolean(h.win),
+          at: h.at,
+          n: h.n != null ? h.n : null,
+          card: h.card || null,
+          guess: h.guess || null,
+          code: h.code || (h.win ? null : letterOf(s, id)),
+          role: h.role || null,
+          roles: h.roles && h.roles.length ? h.roles : h.role ? [h.role] : [],
+          actor: other,
+          actorName: name(other),
+          actorLetter: letterOf(s, other),
+        };
+      });
     if ((payout && payout.n > 0) || openCmd || arena || hits.length) {
       v.news = {
         round: (payout && payout.round) || s.round,
@@ -3253,25 +3372,32 @@ function SultanPhone({view, lang, send, msLeft = null}) {
   const [revealDoneFor, setRevealDoneFor] = useState('');
   const showReveal = Boolean(view.auctionReveal && revealKey && revealDoneFor !== revealKey);
   const finishReveal = useCallback(() => setRevealDoneFor(revealKey), [revealKey]);
-  const news = view.news;
-  const hitsSig = news && news.hits && news.hits.length ? news.hits.map((h) => h.at).join('.') : '0';
+  const [seenHitAt, setSeenHitAt] = useState(0);
+  const news = useMemo(() => {
+    const raw = view.news;
+    if (!raw || !raw.hits || !raw.hits.length) return raw;
+    return {...raw, hits: raw.hits.filter((h) => (h.at || 0) > seenHitAt)};
+  }, [view.news, seenHitAt]);
   const newsKey = news
-    ? `news-${news.round}-p${news.practice ? `${news.practice.rank}-${news.practice.n}` : '0'}-c${news.command ? `${news.command.kind}-${news.command.roundsLeft}` : '0'}-h${hitsSig}`
+    ? `news-${news.round}-p${news.practice ? `${news.practice.rank}-${news.practice.n}` : '0'}-c${news.command ? `${news.command.kind}-${news.command.roundsLeft}` : '0'}`
     : '';
   const arenaKey = news && news.arena ? `arena-${news.arena.kind}-${news.arena.at}` : '';
   const [newsDoneFor, setNewsDoneFor] = useState('');
   const [arenaDoneFor, setArenaDoneFor] = useState('');
   const [newsChallengeOpen, setNewsChallengeOpen] = useState(false);
-  const showMetaNews = Boolean(
-    news && newsKey && newsDoneFor !== newsKey && (news.practice || news.command || (news.hits && news.hits.length)),
-  );
+  const unseenHits = Boolean(news && news.hits && news.hits.length);
+  const showMetaNews = Boolean(news && ((newsKey && newsDoneFor !== newsKey && (news.practice || news.command)) || unseenHits));
   const showArenaNews = Boolean(news && arenaKey && arenaDoneFor !== arenaKey);
   const showNews = showMetaNews || showArenaNews;
   const finishNews = useCallback(() => {
     setNewsChallengeOpen(false);
-    if (showMetaNews) setNewsDoneFor(newsKey);
+    if (showMetaNews) {
+      setNewsDoneFor(newsKey);
+      const latest = ((news && news.hits) || []).reduce((m, h) => Math.max(m, h.at || 0), 0);
+      if (latest) setSeenHitAt((prev) => Math.max(prev, latest));
+    }
     if (showArenaNews) setArenaDoneFor(arenaKey);
-  }, [showMetaNews, showArenaNews, newsKey, arenaKey]);
+  }, [showMetaNews, showArenaNews, newsKey, arenaKey, news]);
   useEffect(() => {
     if (!showNews) setNewsChallengeOpen(false);
   }, [showNews]);
@@ -3485,18 +3611,22 @@ function SultanPhone({view, lang, send, msLeft = null}) {
             )}
           </div>
         )}
-        {showMetaNews && news.hits && news.hits.length > 0 && (
-          <div className={styles.newsHitsBlock}>
-            <p className={styles.newsGotLabel}>{tg(lang, 'newsHits')}</p>
+        {showMetaNews &&
+          [
+            ['newsWins', (news.hits || []).filter((h) => h.win)],
+            ['newsHits', (news.hits || []).filter((h) => !h.win)],
+          ].map(([label, list]) => list.length > 0 && (
+          <div key={label} className={styles.newsHitsBlock}>
+            <p className={styles.newsGotLabel}>{tg(lang, label)}</p>
             <ul className={styles.newsHits}>
-              {news.hits.map((h) => {
+              {list.map((h, i) => {
                 const roleKeys = h.roles && h.roles.length ? h.roles : h.role ? [h.role] : [];
                 const role = roleKeys.map((k) => charName(k, lang)).filter(Boolean).join(' · ');
-                const x = h.card && DISTRICT[h.card] ? L(DISTRICT[h.card], lang) : '';
+                const x = h.card && DISTRICT[h.card] ? L(DISTRICT[h.card], lang) : h.guess ? charName(h.guess, lang) : '';
                 const code = h.code || '';
                 const who = `${h.actorLetter} · ${h.actorName}`;
                 return (
-                  <li key={h.at} className={styles.newsHit}>
+                  <li key={`${h.at}-${i}`} className={styles.newsHit}>
                     <div className={styles.newsHitArts}>
                       {roleKeys.slice(0, 3).map((k) =>
                         charOf(k) ? (
@@ -3519,16 +3649,25 @@ function SultanPhone({view, lang, send, msLeft = null}) {
                           <DistrictCard k={h.card} lang={lang} size={56} letter={code || null} />
                         </button>
                       ) : null}
+                      {h.guess && charOf(h.guess) ? (
+                        <button
+                          type="button"
+                          className={styles.cardButton}
+                          aria-label={charName(h.guess, lang)}
+                          onClick={() => openChar(h.guess)}>
+                          <CharCard k={h.guess} lang={lang} size={52} stats={view.statsOn} />
+                        </button>
+                      ) : null}
                     </div>
                     <p className={styles.newsHitText}>
-                      {tg(lang, `newsHit_${h.kind}`, {who, role, x, n: h.n, code})}
+                      {tg(lang, `${h.win ? 'newsWin' : 'newsHit'}_${h.kind}`, {who, role, x, n: h.n, code})}
                     </p>
                   </li>
                 );
               })}
             </ul>
           </div>
-        )}
+        ))}
         {showMetaNews && news.practice && (
           <>
             <p className={styles.practiceRewardPlus}>
@@ -4801,13 +4940,24 @@ function ConquerAllyStep({pick, targets, players, me, lang, onChange, onBack, on
   const d = district && DISTRICT[district];
   const tint = d && TYPES[d.type] ? TYPES[d.type].tint : '#ffe566';
   const defenderId = target.ownerId;
+  const defender = players.find((p) => p.id === defenderId);
   return (
     <>
       <div className={styles.targetPick} data-static="true">
-        {district && <DistrictMini k={district} size={44} />}
-        <span className={styles.targetPickText}>
-          {target.owner && <span className={styles.targetPickOwner}>{target.owner}</span>}
+        <span className={styles.targetPickArt}>
+          {district && <DistrictMini k={district} size={44} />}
           <span className={styles.targetPickName}>{d ? L(d, lang) : ''}</span>
+        </span>
+        <span className={styles.targetPickText}>
+          {defender ? (
+            <span className={styles.targetPickOwnerRow}>
+              <Avatar avatar={defender.avatar} color={defender.color} size="xs" />
+              <span className={styles.targetPickCode}>{defender.letter}</span>
+              <span className={styles.targetPickOwner}>{defender.name}</span>
+            </span>
+          ) : (
+            target.owner && <span className={styles.targetPickOwner}>{target.owner}</span>
+          )}
         </span>
         {target.value != null && (
           <span className={styles.targetPickValue} style={{'--value-tint': tint}}>
@@ -5046,8 +5196,10 @@ function SoftPanel({view, lang, send, openChar}) {
             closeLabel={closeL}>
             <p className={shell.muted}>{tg(lang, 'conquerPick')}</p>
             {!conquest ? (
-              <DistrictTargetList
+              <OwnerDistrictPicker
                 items={soft.targets}
+                players={view.players}
+                goal={view.goal}
                 lang={lang}
                 onPick={(x) => {
                   setFold((f) => ({...f, conquer: true}));
@@ -5317,9 +5469,15 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
         />,
       );
     if (k === 'official' && tv.buys.length)
-      return panel(tg(lang, 'buy'), <DistrictTargetList items={tv.buys} lang={lang} onPick={(x) => act({action: 'buy', uid: x.uid})} />);
+      return panel(
+        tg(lang, 'buy'),
+        <OwnerDistrictPicker items={tv.buys} players={view.players} goal={view.goal} lang={lang} onPick={(x) => act({action: 'buy', uid: x.uid})} />,
+      );
     if (k === 'general' && tv.destroys.length)
-      return panel(tg(lang, 'destroy'), <DistrictTargetList items={tv.destroys} lang={lang} onPick={(x) => act({action: 'destroy', uid: x.uid})} />);
+      return panel(
+        tg(lang, 'destroy'),
+        <OwnerDistrictPicker items={tv.destroys} players={view.players} goal={view.goal} lang={lang} onPick={(x) => act({action: 'destroy', uid: x.uid})} />,
+      );
     if (k === 'scholar' && view.city.length && view.gold >= 1)
       return panel(
         tg(lang, 'invest'),
@@ -5375,7 +5533,7 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
       {tv.stealFrom &&
         panel(
           tg(lang, 'stealPick'),
-          <DistrictTargetList items={tv.stealFrom} lang={lang} onPick={(x) => act({action: 'steal', uid: x.uid})} />,
+          <DistrictTargetList items={tv.stealFrom} players={view.players} lang={lang} onPick={(x) => act({action: 'steal', uid: x.uid})} />,
         )}
       {tv.usesLeft > 1 && <p className={shell.kicker}>{tg(lang, 'abilityLeft', {n: tv.usesLeft})}</p>}
       {ability()}
@@ -5441,8 +5599,10 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
               closeLabel={closeL}>
               <p className={shell.muted}>{tg(lang, 'conquerPick')}</p>
               {!conquest ? (
-                <DistrictTargetList
+                <OwnerDistrictPicker
                   items={tv.targets}
+                  players={view.players}
+                  goal={view.goal}
                   lang={lang}
                   onPick={(x) => {
                     setFold((f) => ({...f, conquer: true}));

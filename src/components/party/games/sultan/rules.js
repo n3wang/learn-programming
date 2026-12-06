@@ -1823,25 +1823,36 @@ function targetPlayer(s, ctx, eff) {
   return true;
 }
 
-/** Phone news for the victim when another seat acts on them (buy / destroy / …). */
-function noteHit(s, target, entry) {
-  if (!target || !entry || target === entry.actor) return;
+/** Phone news for one seat; only the current round is kept. */
+function pushNews(s, seat, entry) {
   if (!s.hitNews) s.hitNews = {};
-  const prev = s.hitNews[target] || [];
+  const prev = (s.hitNews[seat] || []).filter((h) => h.round === s.round);
   const roles =
     entry.roles ||
     (entry.role ? [entry.role] : (s.hold[entry.actor] || []).filter((k) => s.revealed[k]));
-  s.hitNews[target] = [
+  s.hitNews[seat] = [
     ...prev,
     {
       ...entry,
       roles,
       role: entry.role || roles[0] || null,
-      // Seat letter on the city the district came from (victim).
-      code: entry.code || letterOf(s, target),
+      round: s.round,
       at: Date.now(),
     },
   ].slice(-6);
+}
+
+/** Phone news for the victim when another seat acts on them (buy / destroy / …). */
+function noteHit(s, target, entry) {
+  if (!target || !entry || target === entry.actor) return;
+  // Seat letter on the city the district came from (victim).
+  pushNews(s, target, {...entry, code: entry.code || letterOf(s, target)});
+}
+
+/** Phone news for the actor when their Thief / Fighter lands. */
+function noteWin(s, actor, entry) {
+  if (!actor || !entry || actor === entry.target) return;
+  pushNews(s, actor, {...entry, actor, win: true, code: entry.code || (entry.target ? letterOf(s, entry.target) : null)});
 }
 
 function applyEffect(s, ctx, eff) {
@@ -2160,6 +2171,7 @@ function startTurn(s, ctx, key) {
     log(s, {kind: 'robbed', actor: thief, target: id, n: taken});
     cue(s, 'robbed');
     noteHit(s, id, {kind: 'robbed', actor: thief, n: taken, role: 'thief'});
+    noteWin(s, thief, {kind: 'robbed', target: id, n: taken, role: 'thief'});
     applyRobinHood(s, ctx, thief, id, taken);
   }
   const base = key.startsWith('citizen') ? 'citizen' : key;
@@ -2346,6 +2358,7 @@ export function turnAction(s, ctx, id, msg) {
         if (key !== 'fighter' || !hiddenPlayers(s, id).includes(msg.target) || !charOf(msg.guess)) return false;
         const right = s.hold[msg.target].includes(msg.guess) && !s.revealed[msg.guess];
         log(s, {kind: 'guess', actor: id, target: msg.target, card: msg.guess, right});
+        if (right) noteWin(s, id, {kind: 'guessed', target: msg.target, guess: msg.guess, role: key});
         if (right && s.city[msg.target].length) targetPlayer(s, ctx, {kind: 'steal', actor: id, target: msg.target, card: key});
         // Fighter: a correct guess auto-breaks Pyrrhic (any tier).
         if (right) autoBreakCommand(s, ctx, id, 'pyrrhic');
@@ -2359,6 +2372,7 @@ export function turnAction(s, ctx, id, msg) {
       moveDistrict(s, from, id, msg.uid);
       log(s, {kind: 'stole', actor: id, target: from, card: stoleCard});
       noteHit(s, from, {kind: 'stole', actor: id, card: stoleCard, role: key});
+      noteWin(s, id, {kind: 'stole', target: from, card: stoleCard, role: key});
       return true;
     }
     case 'swapHand':
