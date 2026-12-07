@@ -389,6 +389,21 @@ const tg = makeT({
     log_planned: 'played a queued turn as {x}',
     planTitle: '📋 Queue your turn',
     planLead: 'Weak Wi-Fi? Set your turn now. It plays the moment you are called, even if your phone is offline.',
+    planToggle: 'Weak Wi-Fi? Plan your turn',
+    revealBeatBy: 'Won by {name} · {n}',
+    mathGroupTitle: 'Group math',
+    mathGroupTotal: '{n} problems · {ok} right ({pct}%)',
+    topChars: 'Most chosen characters',
+    topCharsCount: '×{n}',
+    mathMineTitle: 'Your math',
+    mathMineTotal: '{ok} right · {wrong} wrong of {n}',
+    mathPerRound: 'Per round',
+    mathRoundShort: '{n}',
+    mathSrc_quiz: 'Auction',
+    mathSrc_practice: 'Practice',
+    mathSrc_civil: 'Civil exam',
+    mathHistory: 'Your calculations',
+    mathNone: 'No problems solved this game.',
     planIncome: 'Income',
     planAsk: 'I’ll choose',
     planBuilds: 'Build, in this order (skipped if you can’t afford it then)',
@@ -710,6 +725,21 @@ const tg = makeT({
     log_planned: '以{x}执行了预排回合',
     planTitle: '📋 预排你的回合',
     planLead: '网络不好？现在就排好回合。被传召时立刻执行，手机离线也没关系。',
+    planToggle: '网络不好？预排回合',
+    revealBeatBy: '{name} 以 {n} 胜出',
+    mathGroupTitle: '全组数学',
+    mathGroupTotal: '共 {n} 题 · 答对 {ok}（{pct}%）',
+    topChars: '最受欢迎的角色',
+    topCharsCount: '×{n}',
+    mathMineTitle: '你的数学',
+    mathMineTotal: '共 {n} 题：对 {ok} · 错 {wrong}',
+    mathPerRound: '每轮',
+    mathRoundShort: '{n}',
+    mathSrc_quiz: '竞拍',
+    mathSrc_practice: '练习',
+    mathSrc_civil: '科举',
+    mathHistory: '你的计算',
+    mathNone: '本局没有做题。',
     planIncome: '收入',
     planAsk: '到时我自己选',
     planBuilds: '按顺序建造（到时金币不够就跳过）',
@@ -1753,8 +1783,12 @@ const sultan = {
         return launchDice(s, ctx, id);
       case 'plan':
         return setPlan(s, id, msg.plan);
-      default:
-        return turnAction(s, ctx, id, msg);
+      default: {
+        const ok = turnAction(s, ctx, id, msg);
+        // The weak Wi-Fi planner is offered once the autopilot had to play a turn for this seat.
+        if (ok && msg.auto) s.autoPlayed = {...(s.autoPlayed || {}), [id]: s.round};
+        return ok;
+      }
     }
   },
 
@@ -1768,7 +1802,10 @@ const sultan = {
   },
 
   bot(s, g, id, ctx) {
-    if (ctx && ctx.autopilot) return autopilotMove(s, id, ctx.rng);
+    if (ctx && ctx.autopilot) {
+      const move = autopilotMove(s, id, ctx.rng);
+      return move ? {...move, auto: true} : move;
+    }
     return botMove(s, id, ctx.rng);
   },
 
@@ -1778,7 +1815,8 @@ const sultan = {
   /** Host sounds: only a few dry ones (a tap on each call, a thud when something lands). */
   cueSfx(id) {
     if (/^call_/.test(id)) return 'tap';
-    if (/^build_|conquered|married|duel_end|says_win|says_lose|player_out/.test(id)) return 'place';
+    if (/^(winner|last_round|says_win)$/.test(id)) return 'win';
+    if (/^build_|conquered|married|duel_end|says_lose|player_out/.test(id)) return 'place';
     return null;
   },
 
@@ -1888,6 +1926,8 @@ const sultan = {
       // Queued turn orders (weak Wi-Fi): shown and editable while waiting to be called.
       plan: planOf(s, id),
       canPlan: !s.over && !isOut(s, id) && s.hold[id].length > 0 && !(s.phase === 'call' && s.turn && s.turn.cards.some((k) => acting(s, id, k))),
+      autoPlayed: Boolean(s.autoPlayed && s.autoPlayed[id]),
+      mathStats: s.over ? (s.mathStats && s.mathStats[id]) || {ok: 0, wrong: 0, rounds: {}, src: {}, history: []} : null,
     };
     // Soft panel: princess reserve + commands after your characters finish.
     if (softReady(s, id)) {
@@ -2252,7 +2292,7 @@ const sultan = {
           actorLetter: letterOf(s, other),
         };
       });
-    if ((payout && payout.n > 0) || openCmd || arena || hits.length) {
+    if (!s.over && ((payout && payout.n > 0) || openCmd || arena || hits.length)) {
       v.news = {
         round: (payout && payout.round) || s.round,
         practice: payout && payout.n > 0 ? payout : null,
@@ -3168,6 +3208,16 @@ function AuctionReveal({reveal, me, lang, onDone, openChar, paused = false}) {
       ))}
     </div>
   );
+  const beatBy = (lot) => {
+    if (!lot.winner || lot.winner.id === me) return null;
+    const top = (lot.bids || []).find((b) => b.id === lot.winner.id);
+    return (
+      <p className={styles.revealBeatBy}>
+        <Avatar avatar={lot.winner.avatar} color={lot.winner.color} size="xs" />
+        <span>{tg(lang, 'revealBeatBy', {name: lot.winner.name, n: top ? top.n : lot.paid || 0})}</span>
+      </p>
+    );
+  };
   const lotCard = (lot, size = 88, compact = false) => {
     const keys = lot.take && lot.take.length ? lot.take : [lot.key];
     return (
@@ -3180,6 +3230,7 @@ function AuctionReveal({reveal, me, lang, onDone, openChar, paused = false}) {
         <p className={styles.revealResult} data-win={Boolean(lot.winner && lot.winner.id === me)}>
           {lot.winner && lot.winner.id === me ? tg(lang, 'revealWon') : tg(lang, 'revealLostLong')}
         </p>
+        {beatBy(lot)}
       </div>
     );
   };
@@ -3218,6 +3269,7 @@ function AuctionReveal({reveal, me, lang, onDone, openChar, paused = false}) {
                       {keys.map((k) => agentBtn(k, keys.length > 1 ? 56 : 64))}
                     </div>
                     {bidRow(lot)}
+                    {beatBy(lot)}
                   </div>
                 );
               })}
@@ -3239,6 +3291,7 @@ function AuctionReveal({reveal, me, lang, onDone, openChar, paused = false}) {
                 <div key={lot.key} className={styles.revealLostLot}>
                   {agentBtn(lot.key, 64)}
                   {bidRow(lot)}
+                  {beatBy(lot)}
                 </div>
               ))}
             </div>
@@ -3767,6 +3820,7 @@ function SultanPhone({view, lang, send, msLeft = null}) {
             onBuilding={(b) => openDistrict(b.key, {invest: b.invest || 0})}
           />
         </div>
+        {view.mathStats && <MathMineStats stats={view.mathStats} lang={lang} />}
         {status}
         {newsModal}
         {modal}
@@ -3946,7 +4000,6 @@ function SultanPhone({view, lang, send, msLeft = null}) {
         <p className={shell.muted}>{tg(lang, 'turnDone')}</p>
       ) : null}
       {softOpen && <SoftPanel view={view} lang={lang} send={send} openChar={openChar} />}
-      {view.canPlan && view.mine.length > 0 && !view.turnDone && !view.waitFor && <PlanPanel view={view} lang={lang} send={send} />}
       <IdleStudyBar
         view={view}
         lang={lang}
@@ -3957,6 +4010,9 @@ function SultanPhone({view, lang, send, msLeft = null}) {
         setCivilOpen={setCivilOpen}
       />
       {status}
+      {view.canPlan && (view.autoPlayed || view.plan) && view.mine.length > 0 && !view.turnDone && !view.waitFor && (
+        <PlanFold view={view} lang={lang} send={send} />
+      )}
       {newsModal}
       {revealModal}
       {modal}
@@ -4048,6 +4104,107 @@ function ScoreReveal({card, lang, compact = false, title = null, onBuilding = nu
   );
 }
 
+const pctOf = (ok, n) => (n ? Math.round((100 * ok) / n) : 0);
+
+const TOP_CHARS = 3;
+
+/** Host end screen: table-wide facts only (math total, most chosen characters), nothing per player. */
+function GroupStats({s, lang, onChar}) {
+  const stats = Object.values(s.mathStats || {});
+  const ok = stats.reduce((sum, m) => sum + (m.ok || 0), 0);
+  const n = stats.reduce((sum, m) => sum + (m.ok || 0) + (m.wrong || 0), 0);
+  const top = Object.entries(s.charPicks || {})
+    .filter(([k]) => charOf(k))
+    .sort((a, b) => b[1] - a[1] || byCharNum(a[0], b[0]))
+    .slice(0, TOP_CHARS);
+  if (!n && !top.length) return null;
+  return (
+    <div className={styles.mathGroup}>
+      {n > 0 && (
+        <p className={styles.mathGroupHead}>
+          🧮 {tg(lang, 'mathGroupTitle')} · {tg(lang, 'mathGroupTotal', {n, ok, pct: pctOf(ok, n)})}
+        </p>
+      )}
+      {top.length > 0 && (
+        <>
+          <p className={styles.mathGroupHead}>⭐ {tg(lang, 'topChars')}</p>
+          <div className={styles.topChars}>
+            {top.map(([k, count], i) => (
+              <button key={k} type="button" className={`${styles.cardButton} ${styles.topChar}`} aria-label={charName(k, lang)} onClick={() => onChar(k)}>
+                <span className={styles.topCharRank}>{i + 1}</span>
+                <CharCard k={k} lang={lang} size={56} />
+                <span className={styles.topCharCount}>{tg(lang, 'topCharsCount', {n: count})}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Phone end screen: your totals, a per-round chart, per-source split, and every calculation. */
+function MathMineStats({stats, lang}) {
+  const ok = stats.ok || 0;
+  const wrong = stats.wrong || 0;
+  const n = ok + wrong;
+  const rounds = Object.entries(stats.rounds || {})
+    .map(([r, v]) => ({r: Number(r), ok: v.ok || 0, wrong: v.wrong || 0}))
+    .sort((a, b) => a.r - b.r);
+  const max = Math.max(1, ...rounds.map((x) => x.ok + x.wrong));
+  const history = [...(stats.history || [])].reverse();
+  return (
+    <div className={`${shell.card} ${styles.mathMine}`}>
+      <p className={shell.kicker}>🧮 {tg(lang, 'mathMineTitle')}</p>
+      {!n ? (
+        <p className={shell.muted}>{tg(lang, 'mathNone')}</p>
+      ) : (
+        <>
+          <p className={styles.mathMineTotal}>
+            {tg(lang, 'mathMineTotal', {ok, wrong, n})} · {pctOf(ok, n)}%
+          </p>
+          <p className={shell.muted}>{tg(lang, 'mathPerRound')}</p>
+          <div className={styles.mathChart} role="img" aria-label={tg(lang, 'mathPerRound')}>
+            {rounds.map((x) => (
+              <span key={x.r} className={styles.mathChartCol}>
+                <span className={styles.mathChartStack}>
+                  <span className={styles.mathChartWrong} style={{height: `${(100 * x.wrong) / max}%`}} title={`✗ ${x.wrong}`} />
+                  <span className={styles.mathChartOk} style={{height: `${(100 * x.ok) / max}%`}} title={`✓ ${x.ok}`} />
+                </span>
+                <span className={styles.mathChartLabel}>{tg(lang, 'mathRoundShort', {n: x.r})}</span>
+              </span>
+            ))}
+          </div>
+          <div className={styles.mathSrcRow}>
+            {Object.entries(stats.src || {}).map(([k, v]) => (
+              <span key={k} className={styles.mathSrcChip}>
+                {tg(lang, `mathSrc_${k}`)} · ✓{v.ok || 0} ✗{v.wrong || 0}
+              </span>
+            ))}
+          </div>
+          <p className={shell.muted}>{tg(lang, 'mathHistory')}</p>
+          <ul className={styles.mathHistory}>
+            {history.map((h, i) => (
+              <li key={i} className={styles.mathHistoryItem} data-ok={h.ok || undefined}>
+                <span className={styles.mathHistoryMark}>{h.ok ? '✓' : '✗'}</span>
+                <span className={styles.mathHistoryQ}>
+                  {h.lines ? fillQuizLines(h.lines, h.given === '' ? '—' : h.given, lang) : lang === 'zh' && h.textZh ? h.textZh : h.text}
+                  {!h.lines && <> → {h.given === '' ? '—' : h.given}</>}
+                </span>
+                {!h.ok && (
+                  <span className={styles.mathHistoryAns}>
+                    = <MathRich text={String(h.a)} />
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Final host screen: pick a city for the left breakdown (default 1st); rank + points on each tile. */
 function SultanFinal({g, s, lang}) {
   const name = (id) => (g.players[id] ? g.players[id].name : '?');
@@ -4116,6 +4273,7 @@ function SultanFinal({g, s, lang}) {
             title={`${letterOf(s, focus)} · ${name(focus)}`}
             onBuilding={(b) => setInspect({kind: 'district', key: b.key, invest: b.invest || 0, letter: letterOf(s, focus)})}
           />
+          <GroupStats s={s} lang={lang} onChar={(k) => setInspect({kind: 'char', key: k})} />
         </div>
       </SeatRing>
       <CardInspect item={inspect} lang={lang} onClose={() => setInspect(null)} />
@@ -4202,6 +4360,19 @@ function MathMissFloat({miss, lang}) {
       <span className={styles.mathMissAns}>
         {tg(lang, 'quizAnswer')}: <b>{miss.a ? <MathRich text={miss.a} /> : '—'}</b>
       </span>
+    </div>
+  );
+}
+
+/** Bottom-of-page toggle for the weak Wi-Fi planner (only offered after the autopilot played for you). */
+function PlanFold({view, lang, send}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={styles.planFold}>
+      <button type="button" className="button button--sm button--secondary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        📶 {tg(lang, 'planToggle')} {view.plan ? '✓' : ''} {open ? '▴' : '▾'}
+      </button>
+      {open && <PlanPanel view={view} lang={lang} send={send} />}
     </div>
   );
 }

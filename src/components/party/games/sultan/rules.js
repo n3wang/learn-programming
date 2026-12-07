@@ -843,6 +843,7 @@ export function answerCivilExam(s, ctx, id, value) {
   };
   c.used = true;
   c.q = null;
+  tallyMath(s, id, ok, 'civil', {text: q.text, textZh: q.textZh, given: c.last.given, a: q.answer});
   if (!ok) {
     log(s, {kind: 'civil_fail', actor: id});
     return true;
@@ -899,6 +900,21 @@ export function startPractice(s, ctx, id) {
   return true;
 }
 
+const MATH_HISTORY_MAX = 40;
+
+/** Per-seat math tally for the end screens: totals, per round, per source, recent answers. */
+function tallyMath(s, id, ok, src, entry) {
+  if (!s.mathStats) s.mathStats = {};
+  const m = s.mathStats[id] || (s.mathStats[id] = {ok: 0, wrong: 0, rounds: {}, src: {}, history: []});
+  const key = ok ? 'ok' : 'wrong';
+  m[key] += 1;
+  const r = m.rounds[s.round] || (m.rounds[s.round] = {ok: 0, wrong: 0});
+  r[key] += 1;
+  const bySrc = m.src[src] || (m.src[src] = {ok: 0, wrong: 0});
+  bySrc[key] += 1;
+  m.history = [...m.history, {...entry, ok, src, round: s.round}].slice(-MATH_HISTORY_MAX);
+}
+
 /** Host float: wrong math (practice or bid quiz) over that seat’s city. */
 function pushMathMiss(s, id, q, given) {
   if (!q) return;
@@ -930,6 +946,7 @@ export function answerPractice(s, ctx, id, value) {
     pool: p.q.pool,
   };
   p.asked = (p.asked || 0) + 1;
+  tallyMath(s, id, ok, 'practice', {lines: p.q.lines, given: p.last.given, a: p.q.a});
   if (ok) p.score += 1;
   else pushMathMiss(s, id, p.q, value);
   p.q = practiceDone(p) ? null : makeQuestion(s.st.mathPools, ctx.rng);
@@ -1050,6 +1067,7 @@ export function answerQuiz(s, ctx, id, index, value) {
   if (!q || q.state) return false;
   q.given = value == null ? '' : String(value);
   q.state = checkAnswer(q, value) ? 'ok' : 'wrong';
+  tallyMath(s, id, q.state === 'ok', 'quiz', {lines: q.lines, given: q.given, a: q.a});
   if (q.state === 'ok') {
     s.auction.earned[id] = (s.auction.earned[id] || 0) + 1;
     gainGold(s, id, 1);
@@ -1144,6 +1162,7 @@ function resolveAuction(s, ctx) {
   // All bids on each lot (for the phone’s short reveal animation).
   const lotBids = {};
   for (const {id, key, n} of entries) (lotBids[key] ||= []).push({id, n});
+  for (const {key, n} of entries) if (n > 0) notePick(s, key);
   const revealLots = [];
   const awarded = new Set();
   for (const {id, key, n} of entries) {
@@ -1247,6 +1266,12 @@ function resolveAuction(s, ctx) {
   return afterDraft(s, ctx);
 }
 
+/** End-screen tally: how often a character was chosen (a bid on it, or a draft pick). */
+function notePick(s, key) {
+  if (!s.charPicks) s.charPicks = {};
+  s.charPicks[key] = (s.charPicks[key] || 0) + 1;
+}
+
 function giveCard(s, id, key) {
   s.hold[id] = [...s.hold[id], key];
   s.owner[key] = id;
@@ -1277,6 +1302,7 @@ export function draftPick(s, ctx, id, key) {
   const d = s.draft;
   const take = takeMarriageGroup(s, key, d.available);
   d.available = d.available.filter((k) => !take.includes(k));
+  notePick(s, key);
   for (const k of take) giveCard(s, id, k);
   // In 1-pick games spouses come free; in 2-pick games a couple/trio uses up to both picks.
   d.picked[id] += marriagePickCost(s, take);
