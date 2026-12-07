@@ -387,13 +387,14 @@ const tg = makeT({
     militaryBonusHint: 'Each Military district adds +1 to defense',
     log_built: 'built {x}',
     log_planned: 'played a queued turn as {x}',
-    planTitle: '📋 Queue your turn',
+    planTitle: 'Queue your turn',
     planLead: 'Weak Wi-Fi? Set your turn now. It plays the moment you are called, even if your phone is offline.',
     planToggle: 'Weak Wi-Fi? Plan your turn',
     revealBeatBy: 'Won by {name} · {n}',
     mathGroupTitle: 'Group math',
     mathGroupTotal: '{n} problems · {ok} right ({pct}%)',
     topChars: 'Most chosen characters',
+    ownerPickCount: '{n} districts · {m} to pick',
     topCharsCount: '×{n}',
     mathMineTitle: 'Your math',
     mathMineTotal: '{ok} right · {wrong} wrong of {n}',
@@ -723,13 +724,14 @@ const tg = makeT({
     militaryBonusHint: '防守方每个军事区防御 +1',
     log_built: '建造了{x}',
     log_planned: '以{x}执行了预排回合',
-    planTitle: '📋 预排你的回合',
+    planTitle: '预排你的回合',
     planLead: '网络不好？现在就排好回合。被传召时立刻执行，手机离线也没关系。',
     planToggle: '网络不好？预排回合',
     revealBeatBy: '{name} 以 {n} 胜出',
     mathGroupTitle: '全组数学',
     mathGroupTotal: '共 {n} 题 · 答对 {ok}（{pct}%）',
     topChars: '最受欢迎的角色',
+    ownerPickCount: '{n} 个区域 · 可选 {m}',
     topCharsCount: '×{n}',
     mathMineTitle: '你的数学',
     mathMineTotal: '共 {n} 题：对 {ok} · 错 {wrong}',
@@ -854,7 +856,7 @@ function DistrictCard({k, lang, size = 60, invest = 0, letter = null}) {
   const d = DISTRICT[k];
   return (
     <span className={styles.charWrap} title={d.note ? L(d.note, lang) : ''}>
-      <Sprite path={d.art} emoji="🏛️" label={`${L(d, lang)} · ${d.cost}`} tint={TYPES[d.type].tint} size={`${size}px`} />
+      <Sprite path={d.art} label={`${L(d, lang)} · ${d.cost}`} tint={TYPES[d.type].tint} size={`${size}px`} />
       {letter ? <span className={styles.districtCodeBadge}>{letter}</span> : null}
       {invest > 0 && <span className={styles.statBadge}>+{invest}</span>}
     </span>
@@ -979,7 +981,7 @@ function OwnerDistrictPicker({items, players, goal, lang, onPick}) {
               <span className={styles.targetPickOwner}>{o.name}</span>
             </span>
             <span className={styles.ownerPickCount}>
-              🏛️ {(o.city || []).length} · 🎯 {o.picks.length}
+              {tg(lang, 'ownerPickCount', {n: (o.city || []).length, m: o.picks.length})}
             </span>
           </button>
         ))}
@@ -996,7 +998,7 @@ function OwnerDistrictPicker({items, players, goal, lang, onPick}) {
 function EventCard({ev, lang, size = 56, dueBadge = null, countBadge = null, breakerBadge = null}) {
   return (
     <span className={styles.charWrap}>
-      <Sprite path={`sultan/${EVENT_ART[ev.kind]}-${ev.frame}.webp`} emoji="📜" label={L(EVENTS[ev.kind], lang)} tint={FRAMES[ev.frame].tint} shape="tall" size={`${size}px`} />
+      <Sprite path={`sultan/${EVENT_ART[ev.kind]}-${ev.frame}.webp`} label={L(EVENTS[ev.kind], lang)} tint={FRAMES[ev.frame].tint} shape="tall" size={`${size}px`} />
       {dueBadge != null && (
         <span className={styles.commandDueBadge} data-urgent={dueBadge <= 1 || undefined} data-failed={ev.failed || undefined}>
           {ev.failed ? 0 : dueBadge}
@@ -1362,8 +1364,8 @@ function PlayerHistory({item, lang, onClose}) {
   );
 }
 
-const coin = <Sprite path="sultan/token-coin.webp" emoji="🪙" label="" tint="#d9a520" shape="token" size="18px" />;
-const crown = <Sprite path="sultan/token-crown.webp" emoji="👑" label="" tint="#d9a520" shape="icon" size="22px" />;
+const coin = <Sprite path="sultan/token-coin.webp" label="" tint="#d9a520" shape="token" size="18px" />;
+const crown = <Sprite path="sultan/token-crown.webp" label="" tint="#d9a520" shape="icon" size="22px" />;
 
 /** Games saved by the old 8-role edition can't continue: ask for a new game. */
 /** Every card, token and building image, warmed in the background from the lobby on (see core/preload.js). */
@@ -2423,6 +2425,16 @@ function arenaNewsForPlayer(s, id, nameFn) {
   };
 }
 
+/** Green / red framing for an arena result (no icons): 'good' | 'bad' | null. */
+function arenaTone(arena) {
+  if (!arena) return null;
+  if (arena.kind === 'conquest') return arena.won ? 'good' : 'bad';
+  if (arena.kind === 'marriage') return arena.ok ? 'good' : 'bad';
+  if (arena.kind === 'pyrrhic') return arena.lost ? 'bad' : null;
+  if (arena.kind === 'extravagance') return 'good';
+  return null;
+}
+
 function arenaResultLine(arena, lang) {
   if (!arena) return '';
   if (arena.kind === 'conquest') {
@@ -2430,10 +2442,10 @@ function arenaResultLine(arena, lang) {
     const name = arena.card && DISTRICT[arena.card] ? L(DISTRICT[arena.card], lang) : '';
     const x = code ? `${code} ${name}` : name;
     const who = arena.a ? `${arena.a.letter} · ${arena.a.name}` : '';
-    return arena.won ? `🏴 ${tg(lang, 'm_won', {x, who})}` : `🛡️ ${tg(lang, 'm_held', {x})}`;
+    return arena.won ? `${tg(lang, 'm_won', {x, who})}` : `${tg(lang, 'm_held', {x})}`;
   }
-  if (arena.kind === 'marriage') return arena.ok ? `💍 ${tg(lang, 'm_married')}` : `💔 ${tg(lang, 'm_jilted')}`;
-  if (arena.kind === 'pyrrhic' && arena.lost) return `☠️ ${tg(lang, 'm_lost', {x: charName(arena.lost, lang)})}`;
+  if (arena.kind === 'marriage') return arena.ok ? tg(lang, 'm_married') : tg(lang, 'm_jilted');
+  if (arena.kind === 'pyrrhic' && arena.lost) return `${tg(lang, 'm_lost', {x: charName(arena.lost, lang)})}`;
   if (arena.kind === 'extravagance') return tg(lang, 'arenaGave', {n: arena.total || 0});
   return '';
 }
@@ -2607,9 +2619,9 @@ function EventModal({s, g, lang, name}) {
   };
   let result = null;
   if (!pending) {
-    if (kind === 'conquest') result = ev.won ? `🏴 ${tg(lang, 'm_won', {x: L(DISTRICT[ev.card], lang), who: `${letterOf(s, ev.a.who)} · ${name(ev.a.who)}`})}` : `🛡️ ${tg(lang, 'm_held', {x: L(DISTRICT[ev.card], lang)})}`;
-    if (kind === 'marriage') result = ev.ok ? `💍 ${tg(lang, 'm_married')}` : `💔 ${tg(lang, 'm_jilted')}`;
-    if (kind === 'pyrrhic' && ev.lost) result = `☠️ ${tg(lang, 'm_lost', {x: charName(ev.lost, lang)})}`;
+    if (kind === 'conquest') result = ev.won ? `${tg(lang, 'm_won', {x: L(DISTRICT[ev.card], lang), who: `${letterOf(s, ev.a.who)} · ${name(ev.a.who)}`})}` : `${tg(lang, 'm_held', {x: L(DISTRICT[ev.card], lang)})}`;
+    if (kind === 'marriage') result = ev.ok ? tg(lang, 'm_married') : tg(lang, 'm_jilted');
+    if (kind === 'pyrrhic' && ev.lost) result = `${tg(lang, 'm_lost', {x: charName(ev.lost, lang)})}`;
     if (kind === 'lucky' && ev.a && ev.a.total != null) result = tg(lang, 'log_gamble', {n: ev.a.total});
   }
   const gifts = kind === 'extravagance' && ev.gifts ? Object.entries(ev.gifts) : [];
@@ -2622,6 +2634,7 @@ function EventModal({s, g, lang, name}) {
         data-kind={kind}
         data-pending={pending}
         data-result={kind === 'conquest' && !pending ? (ev.won ? 'won' : 'held') : kind === 'marriage' && !pending ? (ev.ok ? 'yes' : 'no') : ''}
+        data-tone={(!pending && arenaTone({...ev, kind})) || undefined}
         onClick={(e) => e.stopPropagation()}>
         <p className={styles.modalTitle}>{tg(lang, `arena_${kind}`)}</p>
         {ev.dice && (
@@ -2674,8 +2687,6 @@ function EventModal({s, g, lang, name}) {
           <span className={styles.modalCenter}>
             <ArenaFloor kind={kind} centerArt={kind === 'conquest' && ev.card ? isoDistrict(ev.card) : undefined} scale={1.5} />
             <span className={styles.modalFx} aria-hidden="true">
-              {kind === 'conquest' && !pending && !ev.won && <span className={styles.fxShield}>🛡️</span>}
-              {kind === 'marriage' && !pending && <span className={styles.fxSeal}>{ev.ok ? '💍' : '💔'}</span>}
               {kind === 'extravagance' && (
                 <span className={styles.fxFountain}>
                   {Array.from({length: Math.min(10, ev.a.total || 4)}, (_, i) => (
@@ -2715,7 +2726,11 @@ function EventModal({s, g, lang, name}) {
         {kind === 'lucky' && !pending && ev.a && ev.a.fortune && ev.a.fortune.faces && (
           <FortuneDicePair fortune={ev.a.fortune} face={ev.a.die} launched bonus={ev.a.bonus || 0} />
         )}
-        {result && <p className={styles.modalResult}>{result}</p>}
+        {result && (
+          <p className={styles.modalResult} data-tone={arenaTone({...ev, kind}) || undefined}>
+            {result}
+          </p>
+        )}
         {kind === 'conquest' && (ev.b?.military || 0) > 0 && (
           <p className={styles.militaryBonusLine} title={tg(lang, 'militaryBonusHint')}>
             {tg(lang, 'militaryBonus', {n: ev.b.military})} · {tg(lang, 'militaryBonusHint')}
@@ -2723,7 +2738,7 @@ function EventModal({s, g, lang, name}) {
         )}
         {pending && s.prompt && (
           <p className={shell.muted}>
-            ⏳ <SeatBadge s={s} g={g} id={s.prompt.to} /> {name(s.prompt.to)}
+            <SeatBadge s={s} g={g} id={s.prompt.to} /> {name(s.prompt.to)}
           </p>
         )}
       </div>
@@ -3060,10 +3075,10 @@ function PlayerCard({s, g, id, lang, active, hot, onInspect, onKick}) {
               asked: s.practice[id].asked || 0,
               max: PRACTICE_MAX,
             })}>
-            ✏{s.practice[id].score}/{s.practice[id].asked || 0}
+            {s.practice[id].score}/{s.practice[id].asked || 0}
           </span>
         )}
-        <span className={styles.pHand}>🃏{s.hand[id].length}</span>
+        <span className={styles.pHand}><HandIcon />{s.hand[id].length}</span>
         {(() => {
           const m = s.commands && s.commands[id];
           if (!m || (m.done && !m.failed)) return null;
@@ -3622,7 +3637,11 @@ function SultanPhone({view, lang, send, msLeft = null}) {
                 </button>
               </div>
             )}
-            {newsArenaResult && <p className={styles.newsArenaResult}>{newsArenaResult}</p>}
+            {newsArenaResult && (
+              <p className={styles.newsArenaResult} data-tone={arenaTone(newsArena) || undefined}>
+                {newsArenaResult}
+              </p>
+            )}
           </div>
         )}
         {showMetaNews && news.command && (
@@ -3810,7 +3829,7 @@ function SultanPhone({view, lang, send, msLeft = null}) {
     const card = view.scoreCard || {total: view.score || 0, lines: [], effects: [], buildings: []};
     return (
       <>
-        {view.says && <div className={`${shell.card} ${styles.saysResult}`} data-result={view.says}>{view.says === 'win' ? `🏰 ${tg(lang, 'saysWin')}` : `💀 ${tg(lang, 'saysLose', {x: ''})}`}</div>}
+        {view.says && <div className={`${shell.card} ${styles.saysResult}`} data-result={view.says}>{view.says === 'win' ? tg(lang, 'saysWin') : `${tg(lang, 'saysLose', {x: ''})}`}</div>}
         <div className={shell.card}>
           <ScoreReveal
             card={card}
@@ -4106,6 +4125,11 @@ function ScoreReveal({card, lang, compact = false, title = null, onBuilding = nu
 
 const pctOf = (ok, n) => (n ? Math.round((100 * ok) / n) : 0);
 
+/** Small CSS card-back for hand counts (replaces the playing-card emoji). */
+function HandIcon({big = false}) {
+  return <span className={styles.handIcon} data-big={big || undefined} aria-hidden="true" />;
+}
+
 const TOP_CHARS = 3;
 
 /** Host end screen: table-wide facts only (math total, most chosen characters), nothing per player. */
@@ -4122,12 +4146,12 @@ function GroupStats({s, lang, onChar}) {
     <div className={styles.mathGroup}>
       {n > 0 && (
         <p className={styles.mathGroupHead}>
-          🧮 {tg(lang, 'mathGroupTitle')} · {tg(lang, 'mathGroupTotal', {n, ok, pct: pctOf(ok, n)})}
+          {tg(lang, 'mathGroupTitle')} · {tg(lang, 'mathGroupTotal', {n, ok, pct: pctOf(ok, n)})}
         </p>
       )}
       {top.length > 0 && (
         <>
-          <p className={styles.mathGroupHead}>⭐ {tg(lang, 'topChars')}</p>
+          <p className={styles.mathGroupHead}>{tg(lang, 'topChars')}</p>
           <div className={styles.topChars}>
             {top.map(([k, count], i) => (
               <button key={k} type="button" className={`${styles.cardButton} ${styles.topChar}`} aria-label={charName(k, lang)} onClick={() => onChar(k)}>
@@ -4155,7 +4179,7 @@ function MathMineStats({stats, lang}) {
   const history = [...(stats.history || [])].reverse();
   return (
     <div className={`${shell.card} ${styles.mathMine}`}>
-      <p className={shell.kicker}>🧮 {tg(lang, 'mathMineTitle')}</p>
+      <p className={shell.kicker}>{tg(lang, 'mathMineTitle')}</p>
       {!n ? (
         <p className={shell.muted}>{tg(lang, 'mathNone')}</p>
       ) : (
@@ -4252,14 +4276,14 @@ function SultanFinal({g, s, lang}) {
               {coin}
               {s.gold[id]}
             </span>
-            <span className={styles.stat}>🃏{s.hand[id].length}</span>
+            <span className={styles.stat}><HandIcon />{s.hand[id].length}</span>
           </>
         )}>
         <div className={styles.final}>
           {s.says ? (
             <>
               <div className={styles.saysResult} data-result={s.says.result}>
-                {s.says.result === 'win' ? `🏰 ${tg(lang, 'saysWin')}` : `💀 ${tg(lang, 'saysLose', {x: s.says.missed ? L(EVENTS[s.says.missed.kind], lang) : ''})}`}
+                {s.says.result === 'win' ? tg(lang, 'saysWin') : `${tg(lang, 'saysLose', {x: s.says.missed ? L(EVENTS[s.says.missed.kind], lang) : ''})}`}
               </div>
               <p className={shell.kicker}>{tg(lang, 'mvp', {name: `${letterOf(s, s.winner)} · ${name(s.winner)}`})}</p>
             </>
@@ -4370,7 +4394,7 @@ function PlanFold({view, lang, send}) {
   return (
     <div className={styles.planFold}>
       <button type="button" className="button button--sm button--secondary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        📶 {tg(lang, 'planToggle')} {view.plan ? '✓' : ''} {open ? '▴' : '▾'}
+        {tg(lang, 'planToggle')} {view.plan ? '✓' : ''} {open ? '▴' : '▾'}
       </button>
       {open && <PlanPanel view={view} lang={lang} send={send} />}
     </div>
@@ -4652,7 +4676,7 @@ function QuizView({view, lang, send, pausing = false}) {
       </div>
       <ol className={styles.quizList}>
         {quiz.map((x, n) => {
-          const mark = x.state === 'ok' ? '✓' : x.state === 'wrong' ? '✗' : n === i ? '▶' : '·';
+          const mark = x.state === 'ok' ? '✓' : x.state === 'wrong' ? '✗' : n === i ? '›' : '·';
           if (!x.state) {
             return (
               <li key={n} className={styles.quizItem} data-state={n === i ? 'now' : 'todo'}>
@@ -5491,7 +5515,7 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
             <span className={styles.incomePickText}>{tg(lang, 'takeGold')}</span>
           </button>
           <button type="button" className={`button button--lg button--primary ${styles.incomePickBtn}`} onClick={() => act({action: 'cards'})}>
-            <span className={styles.incomePickIcon}>🃏</span>
+            <span className={styles.incomePickIcon}><HandIcon big /></span>
             <span className={styles.incomePickText}>{tg(lang, 'takeCards')}</span>
           </button>
         </div>
@@ -5607,7 +5631,7 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
               .filter((p) => p.id !== view.me)
               .map((p) => (
                 <button key={p.id} type="button" className="button button--sm" onClick={() => act({action: 'swapHand', target: p.id})}>
-                  <Avatar avatar={p.avatar} color={p.color} size="xs" /> {p.name} · 🃏{p.hand}
+                  <Avatar avatar={p.avatar} color={p.color} size="xs" /> {p.name} · <HandIcon />{p.hand}
                 </button>
               ))}
           </div>

@@ -70,7 +70,7 @@ function FilmEvent({kind, frame, size = 40, due = null, failed = false, classNam
     <span className={`${styles.charWrap}${className ? ` ${className}` : ''}`}>
       <Sprite
         path={`sultan/${EVENT_ART[kind]}-${frame}.webp`}
-        emoji="📜"
+       
         label={EVENTS[kind]?.en || ''}
         tint={FRAMES[frame].tint}
         shape="tall"
@@ -272,7 +272,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
         ) : null}
         {step.scene === 'pick' ? (
           <div className={styles.filmRow}>
-            <Sprite path="sultan/token-crown.webp" emoji="👑" shape="icon" size="28px" className={step.n >= 1 ? styles.filmOn : styles.filmOff} />
+            <Sprite path="sultan/token-crown.webp" shape="icon" size="28px" className={step.n >= 1 ? styles.filmOn : styles.filmOff} />
             {PICKS.map((key, i) => (
               <span key={key} className={step.n >= 2 && i === 0 ? styles.filmOn : styles.filmOff}>
                 <Sprite path={CHARS[key].art} emoji={CHARS[key].zh} shape="tall" size="40px" label={step.n >= 2 && i === 0 ? L(CHARS[key], lang) : ''} />
@@ -285,7 +285,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
             <span className={styles.filmSum}>{step.n >= 1 ? '4 × 3 = 12' : '4 × 3'}</span>
             <span className={styles.filmPurse}>
               {Array.from({length: step.n === 0 ? 0 : step.n === 1 ? 1 : 3}, (_, i) => (
-                <Sprite key={i} path="sultan/token-coin.webp" emoji="🪙" shape="token" size="22px" />
+                <Sprite key={i} path="sultan/token-coin.webp" shape="token" size="22px" />
               ))}
             </span>
           </div>
@@ -307,8 +307,8 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
                 />
                 <span className={styles.filmBid}>
                   {step.n === 0 ? '?' : coins}
-                  {step.n >= 1 ? <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="16px" /> : null}
-                  {crowned && step.n >= 2 ? <Sprite path="sultan/token-crown.webp" emoji="👑" shape="icon" size="16px" /> : null}
+                  {step.n >= 1 ? <Sprite path="sultan/token-coin.webp" shape="token" size="16px" /> : null}
+                  {crowned && step.n >= 2 ? <Sprite path="sultan/token-crown.webp" shape="icon" size="16px" /> : null}
                 </span>
               </span>
             ))}
@@ -319,15 +319,15 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
             <Sprite path={CHARS.merchant.art} emoji={CHARS.merchant.zh} shape="tall" size="40px" className={step.n >= 1 ? styles.filmDim : undefined} />
             <span className={styles.filmPurse}>
               {Array.from({length: step.n === 0 ? 3 : 0}, (_, i) => (
-                <Sprite key={i} path="sultan/token-coin.webp" emoji="🪙" shape="token" size="22px" />
+                <Sprite key={i} path="sultan/token-coin.webp" shape="token" size="22px" />
               ))}
             </span>
             {step.n >= 1 ? (
               <>
                 <span className={styles.filmArrow}>→</span>
                 <span className={styles.filmPile}>
-                  <Sprite path={DISTRICT['imperial-treasury'].art} emoji="🏛️" size="48px" />
-                  <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="22px" />
+                  <Sprite path={DISTRICT['imperial-treasury'].art} size="48px" />
+                  <Sprite path="sultan/token-coin.webp" shape="token" size="22px" />
                 </span>
               </>
             ) : null}
@@ -350,7 +350,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
           <div className={styles.filmRow}>
             <span className={styles.filmPurse}>
               {Array.from({length: 3}, (_, i) => (
-                <Sprite key={i} path="sultan/token-coin.webp" emoji="🪙" shape="token" size="22px" />
+                <Sprite key={i} path="sultan/token-coin.webp" shape="token" size="22px" />
               ))}
             </span>
             {step.n >= 1
@@ -363,8 +363,8 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
                     <Sprite path={CHARS[key].art} emoji={CHARS[key].zh} shape="tall" size="36px" />
                     <span className={styles.filmBid}>
                       {coins}
-                      <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="14px" />
-                      {crowned && step.n >= 2 ? <Sprite path="sultan/token-crown.webp" emoji="👑" shape="icon" size="16px" /> : null}
+                      <Sprite path="sultan/token-coin.webp" shape="token" size="14px" />
+                      {crowned && step.n >= 2 ? <Sprite path="sultan/token-crown.webp" shape="icon" size="16px" /> : null}
                     </span>
                   </span>
                 ))
@@ -374,7 +374,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
         {step.scene === 'turn' ? (
           <div className={styles.filmRow}>
             <span className={step.n === 0 ? styles.filmOn : styles.filmDim}>
-              <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="36px" label="2" />
+              <Sprite path="sultan/token-coin.webp" shape="token" size="36px" label="2" />
             </span>
             <span className={styles.filmArrow}>→</span>
             <span className={step.n === 1 ? styles.filmOn : styles.filmDim}>
@@ -382,16 +382,16 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
             </span>
             <span className={styles.filmArrow}>→</span>
             <span className={step.n === 2 ? styles.filmOn : styles.filmDim}>
-              <Sprite path={DISTRICT.tavern.art} emoji="🏛️" size="40px" label={String(DISTRICT.tavern.cost)} />
+              <Sprite path={DISTRICT.tavern.art} size="40px" label={String(DISTRICT.tavern.cost)} />
             </span>
           </div>
         ) : null}
         {step.scene === 'dup' ? (
           <div className={styles.filmRow}>
-            <Sprite path={DISTRICT.tavern.art} emoji="🏛️" size="52px" label={String(DISTRICT.tavern.cost)} />
+            <Sprite path={DISTRICT.tavern.art} size="52px" label={String(DISTRICT.tavern.cost)} />
             {step.n >= 1 ? (
               <span className={step.n >= 2 ? styles.filmReject : undefined}>
-                <Sprite path={DISTRICT.tavern.art} emoji="🏛️" size="52px" label={String(DISTRICT.tavern.cost)} />
+                <Sprite path={DISTRICT.tavern.art} size="52px" label={String(DISTRICT.tavern.cost)} />
               </span>
             ) : (
               <span className={styles.filmSlot} />
@@ -443,7 +443,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
                     {step.n >= 2 ? (
                       <span className={styles.filmTierPay}>
                         {TIER_PAY[frame]}
-                        <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="14px" />
+                        <Sprite path="sultan/token-coin.webp" shape="token" size="14px" />
                       </span>
                     ) : (
                       <span className={styles.filmTierPay} style={{color: FRAMES[frame].tint}}>
@@ -476,15 +476,15 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
               <Sprite path={CHARS.fighter.art} emoji={CHARS.fighter.zh} shape="tall" size="40px" tint={FRAMES.blue.tint} />
               {step.n >= 1 ? <FilmEvent kind="pyrrhic" frame="blue" size={32} /> : null}
             </span>
-            <span className={styles.filmArrow}>{step.n >= 2 ? '✓' : '⚔'}</span>
+            <span className={styles.filmArrow}>{step.n >= 2 ? '✓' : 'vs'}</span>
             <span className={`${styles.filmCol}${step.n >= 1 ? ` ${styles.filmOn}` : ''}`}>
               <Sprite path={CHARS.general.art} emoji={CHARS.general.zh} shape="tall" size="40px" tint={FRAMES.blue.tint} />
               {step.n >= 1 ? <FilmEvent kind="pyrrhic" frame="brown" size={32} /> : null}
             </span>
             {step.n >= 2 ? (
               <span className={styles.filmPurse}>
-                <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="20px" />
-                <Sprite path="sultan/token-coin.webp" emoji="🪙" shape="token" size="20px" />
+                <Sprite path="sultan/token-coin.webp" shape="token" size="20px" />
+                <Sprite path="sultan/token-coin.webp" shape="token" size="20px" />
               </span>
             ) : null}
           </div>
@@ -532,7 +532,7 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
             <span className={step.n >= 1 ? styles.filmOn : styles.filmDim}>
               <Sprite path={CHARS.king.art} emoji={CHARS.king.zh} shape="tall" size="48px" tint={FRAMES.gold.tint} />
               <span className={styles.filmBid}>
-                {step.n >= 1 ? <Sprite path="sultan/token-crown.webp" emoji="👑" shape="icon" size="20px" /> : null}
+                {step.n >= 1 ? <Sprite path="sultan/token-crown.webp" shape="icon" size="20px" /> : null}
                 {step.n >= 2 ? '24' : step.n >= 1 ? '…' : ''}
               </span>
             </span>

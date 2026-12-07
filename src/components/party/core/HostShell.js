@@ -625,7 +625,7 @@ export default function HostShell({mod}) {
                   draft.settings = {...draft.settings, autopilot: !autopilotEnabled(mod, draft)};
                 })
               }>
-              🤖 {st(lang, autopilotEnabled(mod, gameRef.current) ? 'autopilotOnShort' : 'autopilotOffShort')}
+              {st(lang, autopilotEnabled(mod, gameRef.current) ? 'autopilotOnShort' : 'autopilotOffShort')}
             </button>
           )}
           {mod.howTo && (

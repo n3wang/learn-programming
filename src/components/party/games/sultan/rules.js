@@ -2694,15 +2694,15 @@ export function scoreBreakdown(s, id) {
   }
   const couples = (s.hold[id] || []).flatMap((k) => {
     const ps = partnersOf(s, k);
-    return ps.length ? [`${charOf(k).en}♥${ps.map((p) => charOf(p).en).join('&')}`] : [];
+    return ps.length ? [`${charOf(k).en} + ${ps.map((p) => charOf(p).en).join('&')}`] : [];
   });
   const couplesZh = (s.hold[id] || []).flatMap((k) => {
     const ps = partnersOf(s, k);
-    return ps.length ? [`${charOf(k).zh}♥${ps.map((p) => charOf(p).zh).join('、')}`] : [];
+    return ps.length ? [`${charOf(k).zh} + ${ps.map((p) => charOf(p).zh).join('、')}`] : [];
   });
   const couplesEs = (s.hold[id] || []).flatMap((k) => {
     const ps = partnersOf(s, k);
-    return ps.length ? [`${charOf(k).es || charOf(k).en}♥${ps.map((p) => charOf(p).es || charOf(p).en).join('&')}`] : [];
+    return ps.length ? [`${charOf(k).es || charOf(k).en} + ${ps.map((p) => charOf(p).es || charOf(p).en).join('&')}`] : [];
   });
   if (couples.length) {
     effects.push({
