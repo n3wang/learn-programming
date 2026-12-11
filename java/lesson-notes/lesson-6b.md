@@ -1,4 +1,5 @@
 ---
+sidebar_position: 20
 title: Chapter 6b - For Loops
 ---
 
@@ -295,8 +296,4 @@ class Runner {
 </Exercise>
 </ExerciseSet>
 
-
-
-
-
-
+Next: [Check — Ch. 5b–6b](./lesson-6b-check).

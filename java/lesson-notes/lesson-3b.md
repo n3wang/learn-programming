@@ -1,4 +1,5 @@
 ---
+sidebar_position: 10
 title: Chapter 3b - Errors
 ---
 

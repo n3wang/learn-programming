@@ -1,4 +1,5 @@
 ---
+sidebar_position: 22
 title: Chapter 7a - Nested Loops
 ---
 
@@ -388,3 +389,4 @@ class Runner {
 
 </Exercise>
 </ExerciseSet>
+

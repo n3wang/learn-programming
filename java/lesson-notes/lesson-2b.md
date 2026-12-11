@@ -402,8 +402,4 @@ class Runner {
 </Exercise>
 </ExerciseSet>
 
-
-
-
-
-
+Next: [Check — Ch. 1a–2b](./lesson-2b-check).

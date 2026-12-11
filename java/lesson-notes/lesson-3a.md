@@ -1,4 +1,5 @@
 ---
+sidebar_position: 8
 title: Chapter 3a - User Input
 ---
 
@@ -406,5 +407,4 @@ public class Main {
 </Exercise>
 </ExerciseSet>
 
-
-
+Next: [Check — Ch. 2c–3a](./lesson-3a-check).

@@ -1,0 +1,628 @@
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import CodeEditor from '@site/src/components/CodeEditor';
+import {
+  fetchPistonExecute,
+  resolvePistonExecuteUrl,
+} from '@site/src/api/pistonClient';
+import {getDrillPack, shufflePackChallenges} from './javaApiDrill/packs';
+import styles from './javaApiDrill/javaApiDrill.module.css';
+
+function normalize(s) {
+  return String(s || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function collectOutput(data) {
+  const runResult = data.run || {};
+  const compile = data.compile || {};
+  let text = '';
+  if (compile.stderr) text += compile.stderr;
+  if (compile.stdout) text += (text ? '\n' : '') + compile.stdout;
+  if (runResult.stdout) text += (text ? '\n' : '') + runResult.stdout;
+  if (runResult.stderr) text += (text ? '\n' : '') + runResult.stderr;
+  const stdout = String(runResult.stdout || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n$/, '');
+  return {
+    text: text.replace(/\r\n/g, '\n'),
+    stdout,
+    compileFailed: compile.code != null && compile.code !== 0,
+  };
+}
+
+function sourceCheck(code, check) {
+  const re = new RegExp(check.pattern, check.flags || '');
+  const hit = re.test(code);
+  const must = check.must !== false;
+  const pass = must ? hit : !hit;
+  return {
+    pass,
+    detail: pass
+      ? null
+      : must
+        ? `Need: ${check.hint || check.pattern}`
+        : `Do not use: ${check.hint || check.pattern}`,
+  };
+}
+
+function passesTest(output, test) {
+  const source = output.stdout !== undefined ? output.stdout : output.text;
+  const hay = test.exact ? source : normalize(source);
+  if (test.equals != null) {
+    const want = test.exact ? String(test.equals) : normalize(test.equals);
+    return hay === want;
+  }
+  const needles = test.includes || [];
+  return needles.every((n) => hay.includes(test.exact ? n : normalize(n)));
+}
+
+/** Base-code cards show a whole program, so the editor grows to fit it (capped). */
+function editorHeight(challenge) {
+  if (!challenge?.base) return '140px';
+  const lines = String(challenge.starter || '').split('\n').length + 1;
+  return `${Math.min(420, Math.max(140, lines * 20))}px`;
+}
+
+/**
+ * Expected-output preview, like the sample log on lesson exercises: one
+ * output, or input → output rows when the tests feed stdin.
+ */
+function ExpectedPreview({tests}) {
+  const rows = (tests || []).filter((t) => t.equals != null);
+  if (!rows.length) return null;
+  const withInput = rows.some((t) => t.stdin);
+  return (
+    <div className={styles.expected}>
+      <span className={styles.expectedLabel}>Expected output</span>
+      {withInput ? (
+        <table className={styles.expectedTable}>
+          <tbody>
+            {rows.map((t) => (
+              <tr key={t.name}>
+                <td>
+                  <code>{t.stdin || '(no input)'}</code>
+                </td>
+                <td aria-hidden="true">→</td>
+                <td>
+                  <pre>{t.equals}</pre>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <pre className={styles.expectedLog}>{rows[0].equals}</pre>
+      )}
+    </div>
+  );
+}
+
+function buildProgram(challenge, code) {
+  return `${challenge.wrapPrefix || ''}${code}${challenge.wrapSuffix || ''}`;
+}
+
+function isEditableTarget(el) {
+  if (!el || !(el instanceof Element)) return false;
+  if (el.closest('textarea, input, select, [contenteditable="true"], .cm-editor, .cm-content')) {
+    return true;
+  }
+  return false;
+}
+
+const IS_MAC =
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+/**
+ * Avoid browser chords: ⌘R refresh, ⌘N new window, ⌘⇧N incognito, Ctrl+R reload…
+ * Check: ⌘/Ctrl+Enter. Letters: Control on Mac, Alt on Windows/Linux.
+ */
+const KEY = IS_MAC
+  ? {check: '⌘↵', reset: '⌃R', solution: '⌃H', anew: '⌃N', docs: '⌃D', full: '⌃F', start: '↵'}
+  : {
+      check: 'Ctrl+↵',
+      reset: 'Alt+R',
+      solution: 'Alt+H',
+      anew: 'Alt+N',
+      docs: 'Alt+D',
+      full: 'Alt+F',
+      start: '↵',
+    };
+
+/** Letter-action modifier that does not clash with browser chrome. */
+function letterMod(e) {
+  if (IS_MAC) return e.ctrlKey && !e.metaKey && !e.altKey;
+  return e.altKey && !e.ctrlKey && !e.metaKey;
+}
+
+function Kbd({keys}) {
+  return <span className={styles.kbd}>[{keys}]</span>;
+}
+
+export default function JavaApiDrillSimulator({
+  pack: packId = 'after-2b',
+  title,
+}) {
+  const {siteConfig} = useDocusaurusContext();
+  const pack = useMemo(() => getDrillPack(packId), [packId]);
+  const streakGoal = pack.streakGoal || 10;
+  const displayTitle = title || pack.title || 'Check';
+  const rootRef = useRef(null);
+  const [queue, setQueue] = useState(null);
+  const [streak, setStreak] = useState(0);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const [won, setWon] = useState(false);
+  const [showFrame, setShowFrame] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [showSolution, setShowSolution] = useState(false);
+  const [sideError, setSideError] = useState(null);
+  const [copiedSol, setCopiedSol] = useState(false);
+  const actionRef = useRef({});
+  /** Fail or peeking solution → re-insert this card 2 spots later after a pass. */
+  const redoLaterRef = useRef(false);
+
+  const challenge = queue && queue[0];
+  const docs = challenge ? pack.apiDocs?.[challenge.api] : null;
+  const splitOn = splitOpen || showSolution || Boolean(sideError);
+
+  useEffect(() => {
+    const onFs = () => {
+      const el = rootRef.current;
+      setIsFullscreen(Boolean(el && document.fullscreenElement === el));
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    if (document.fullscreenElement === el) {
+      document.exitFullscreen?.().catch(() => {});
+    } else {
+      el.requestFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  const toggleDocs = useCallback(() => setShowFrame((v) => !v), []);
+
+  const clearSide = useCallback(() => {
+    setSideError(null);
+    setShowSolution(false);
+    setSplitOpen(false);
+  }, []);
+
+  const markRedoLater = useCallback(() => {
+    redoLaterRef.current = true;
+  }, []);
+
+  const start = useCallback(() => {
+    const next = shufflePackChallenges(pack);
+    setQueue(next);
+    setStreak(0);
+    setCode(next[0].starter || '');
+    setFeedback(null);
+    setWon(false);
+    setShowFrame(true);
+    setSideError(null);
+    setShowSolution(false);
+    setSplitOpen(false);
+    redoLaterRef.current = false;
+  }, [pack]);
+
+  const resetCard = useCallback(() => {
+    if (!challenge) return;
+    setCode(challenge.starter || '');
+    setFeedback({kind: 'info', text: 'Reset.'});
+    setSideError(null);
+  }, [challenge]);
+
+  const failCard = useCallback(
+    (message) => {
+      markRedoLater();
+      setStreak(0);
+      setSideError(message);
+      setSplitOpen(true);
+      setFeedback({kind: 'fail', text: 'Streak reset · redo in 2'});
+    },
+    [markRedoLater],
+  );
+
+  const toggleSolution = useCallback(() => {
+    setShowSolution((v) => {
+      const next = !v;
+      if (next) {
+        markRedoLater();
+        setSplitOpen(true);
+        setFeedback({kind: 'info', text: 'Peeked · redo in 2'});
+      } else if (!sideError) {
+        setSplitOpen(false);
+      }
+      return next;
+    });
+  }, [markRedoLater, sideError]);
+
+  const copySolution = useCallback(async () => {
+    const text = challenge?.solution;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopiedSol(true);
+    window.setTimeout(() => setCopiedSol(false), 1200);
+  }, [challenge]);
+
+  const run = useCallback(async () => {
+    if (!challenge || busy) return;
+    setBusy(true);
+    setFeedback({kind: 'info', text: '…'});
+
+    for (const rule of challenge.sourceChecks || []) {
+      const row = sourceCheck(code, rule);
+      if (!row.pass) {
+        failCard(row.detail);
+        setBusy(false);
+        return;
+      }
+    }
+
+    try {
+      const endpoint = resolvePistonExecuteUrl(undefined, siteConfig);
+      const program = buildProgram(challenge, code);
+      const tests = challenge.tests || [];
+      for (const test of tests) {
+        const res = await fetchPistonExecute(endpoint, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            language: 'java',
+            version: '*',
+            stdin: test.stdin ?? '',
+            files: [{name: 'Main.java', content: program}],
+            run_timeout: 15000,
+            run_cpu_time: 10000,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          failCard(`Runner: ${err.message || res.statusText}`);
+          setBusy(false);
+          return;
+        }
+        const data = await res.json();
+        const output = collectOutput(data);
+        if (output.compileFailed) {
+          failCard(output.text.slice(0, 800) || 'Compile error');
+          setBusy(false);
+          return;
+        }
+        if (!passesTest(output, test)) {
+          const got = String(output.stdout || output.text || '').trim() || '(empty)';
+          failCard(`Want “${test.equals ?? '?'}”, got “${got.slice(0, 200)}”.`);
+          setBusy(false);
+          return;
+        }
+      }
+
+      const nextStreak = streak + 1;
+      const requeue = redoLaterRef.current;
+      redoLaterRef.current = false;
+      if (nextStreak >= streakGoal) {
+        setStreak(nextStreak);
+        setWon(true);
+        setFeedback({kind: 'ok', text: `${streakGoal}/${streakGoal}`});
+        clearSide();
+        setBusy(false);
+        return;
+      }
+      setStreak(nextStreak);
+      let nextQ = queue.slice(1);
+      if (!nextQ.length) nextQ = shufflePackChallenges(pack);
+      // After a fail/peek, insert this card again two spots later.
+      if (requeue && challenge) {
+        const at = Math.min(2, nextQ.length);
+        nextQ = [...nextQ.slice(0, at), challenge, ...nextQ.slice(at)];
+      }
+      setQueue(nextQ);
+      setCode(nextQ[0].starter || '');
+      clearSide();
+      setFeedback({
+        kind: 'ok',
+        text: requeue ? `${nextStreak}/${streakGoal} · requeued` : `${nextStreak}/${streakGoal}`,
+      });
+    } catch (e) {
+      failCard(`Runner: ${e.message}`);
+    }
+    setBusy(false);
+  }, [busy, challenge, clearSide, code, failCard, pack, queue, siteConfig, streak, streakGoal]);
+
+  const pips = useMemo(
+    () => Array.from({length: streakGoal}, (_, i) => i < streak || won),
+    [streak, streakGoal, won],
+  );
+
+  actionRef.current = {
+    queue,
+    won,
+    busy,
+    start,
+    run,
+    resetCard,
+    toggleFullscreen,
+    toggleDocs,
+    toggleSolution,
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const a = actionRef.current;
+      const root = rootRef.current;
+      if (!root) return;
+      // Capture phase: beat CodeMirror so chords work while typing.
+      const inDrill =
+        root.contains(e.target) || document.fullscreenElement === root || root.contains(document.activeElement);
+      if (!inDrill) return;
+
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const editing = isEditableTarget(e.target);
+      const runMod = e.metaKey || e.ctrlKey;
+
+      // Plain Enter starts / restarts only outside the editor.
+      if (key === 'enter' && !runMod && !e.shiftKey && !e.altKey && !editing) {
+        if (!a.queue || a.won) {
+          e.preventDefault();
+          e.stopPropagation();
+          a.start();
+        }
+        return;
+      }
+
+      // Check: ⌘/Ctrl+Enter (not a browser navigation chord).
+      if (key === 'enter' && runMod && !e.shiftKey && !e.altKey) {
+        if (a.queue && !a.won && !a.busy) {
+          e.preventDefault();
+          e.stopPropagation();
+          a.run();
+        }
+        return;
+      }
+
+      // Letters: ⌃ on Mac, Alt on Win/Linux — never ⌘R / Ctrl+R / ⌘N.
+      if (!letterMod(e) || e.shiftKey) return;
+
+      if (key === 'f') {
+        e.preventDefault();
+        e.stopPropagation();
+        a.toggleFullscreen();
+        return;
+      }
+      if (!a.queue || a.won) return;
+      if (key === 'r') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!a.busy) a.resetCard();
+      } else if (key === 'h') {
+        e.preventDefault();
+        e.stopPropagation();
+        a.toggleSolution();
+      } else if (key === 'n') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!a.busy) a.start();
+      } else if (key === 'd') {
+        e.preventDefault();
+        e.stopPropagation();
+        a.toggleDocs();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  let body;
+  if (!queue) {
+    body = (
+      <>
+        <div className={styles.top}>
+          <h3 className={styles.title}>{displayTitle}</h3>
+          <button
+            type="button"
+            className={`button button--sm button--secondary ${styles.fullScreenBtn}`}
+            onClick={toggleFullscreen}
+            aria-pressed={isFullscreen}>
+            {isFullscreen ? 'Exit full screen' : 'Full screen'} <Kbd keys={KEY.full} />
+          </button>
+        </div>
+        <div className={styles.startScreen}>
+          <p>{streakGoal} cards · fail resets streak · peek → redo in 2</p>
+          <button type="button" className="button button--primary" onClick={start}>
+            Start <Kbd keys={KEY.start} />
+          </button>
+        </div>
+      </>
+    );
+  } else if (won) {
+    body = (
+      <>
+        <div className={styles.top}>
+          <h3 className={styles.title}>Streak complete</h3>
+          <button
+            type="button"
+            className={`button button--sm button--secondary ${styles.fullScreenBtn}`}
+            onClick={toggleFullscreen}
+            aria-pressed={isFullscreen}>
+            {isFullscreen ? 'Exit full screen' : 'Full screen'} <Kbd keys={KEY.full} />
+          </button>
+        </div>
+        <div className={styles.win}>
+          <p>{streakGoal} in a row.</p>
+          <div className={styles.pips} style={{justifyContent: 'center', marginBottom: '0.85rem'}}>
+            {pips.map((on, i) => (
+              <span key={i} className={styles.pip} data-on={on || undefined} />
+            ))}
+          </div>
+          <button type="button" className="button button--primary" onClick={start}>
+            Again <Kbd keys={KEY.start} />
+          </button>
+        </div>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <div className={styles.top}>
+          <h3 className={styles.title}>{displayTitle}</h3>
+          <div className={styles.topRight}>
+            <div className={styles.streak}>
+              <span>
+                {streak}/{streakGoal}
+              </span>
+              <span className={styles.pips} aria-hidden="true">
+                {pips.map((on, i) => (
+                  <span key={i} className={styles.pip} data-on={on || undefined} />
+                ))}
+              </span>
+            </div>
+            <button
+              type="button"
+              className={`button button--sm button--secondary ${styles.fullScreenBtn}`}
+              onClick={toggleFullscreen}
+              aria-pressed={isFullscreen}>
+              {isFullscreen ? 'Exit full screen' : 'Full screen'} <Kbd keys={KEY.full} />
+            </button>
+          </div>
+        </div>
+
+        <div className={`${styles.grid} ${isFullscreen ? styles.gridFs : ''}`}>
+          <section className={`${styles.panel} ${isFullscreen ? styles.panelFs : ''}`}>
+            <span className={styles.apiTag}>{challenge.api}</span>
+            <p className={styles.prompt}>
+              <strong>{challenge.title}.</strong> {challenge.prompt}
+            </p>
+            <ExpectedPreview tests={challenge.tests} />
+            <div className={`${styles.editor} ${splitOn ? styles.editorSplit : ''}`}>
+              <div className={styles.vSplit}>
+                <div className={styles.editorPane}>
+                  <CodeEditor value={code} onChange={setCode} lang="java" height={isFullscreen ? '100%' : editorHeight(challenge)} />
+                </div>
+                {splitOn ? (
+                  <div className={styles.sidePane}>
+                    {sideError ? (
+                      <div className={styles.sideBlock}>
+                        <div className={styles.sideLabel}>Error</div>
+                        <pre className={styles.sideError}>{sideError}</pre>
+                      </div>
+                    ) : null}
+                    {showSolution ? (
+                      <div className={styles.sideBlock}>
+                        <div className={styles.sideLabelRow}>
+                          <div className={styles.sideLabel}>Solution</div>
+                          <button
+                            type="button"
+                            className={styles.copyBtn}
+                            onClick={copySolution}
+                            disabled={!challenge.solution}>
+                            {copiedSol ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                        <pre className={styles.sideSolution}>{challenge.solution || '(none)'}</pre>
+                      </div>
+                    ) : (
+                      <p className={styles.sideHint}>
+                        Solution <Kbd keys={KEY.solution} />
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+            <div className={styles.actions}>
+              <button type="button" className="button button--primary button--sm" disabled={busy} onClick={run}>
+                {busy ? (
+                  '…'
+                ) : (
+                  <>
+                    Check <Kbd keys={KEY.check} />
+                  </>
+                )}
+              </button>
+              <button type="button" className="button button--secondary button--sm" disabled={busy} onClick={resetCard}>
+                Reset <Kbd keys={KEY.reset} />
+              </button>
+              <button type="button" className="button button--secondary button--sm" disabled={busy} onClick={toggleSolution}>
+                {showSolution ? 'Hide' : 'Solution'} <Kbd keys={KEY.solution} />
+              </button>
+              <button type="button" className="button button--secondary button--sm" disabled={busy} onClick={start}>
+                New <Kbd keys={KEY.anew} />
+              </button>
+            </div>
+            {feedback && (
+              <p className={styles.feedback} data-kind={feedback.kind}>
+                {feedback.text}
+              </p>
+            )}
+          </section>
+
+          <aside
+            className={`${styles.panel} ${styles.docsPanel} ${isFullscreen ? `${styles.panelFs} ${styles.docsPanelFs}` : ''}`}>
+            {docs ? (
+              <>
+                <h4 className={styles.docsTitle}>{challenge.api}</h4>
+                <ul className={styles.methods}>
+                  {docs.methods.map((m) => (
+                    <li key={m.name}>
+                      <code>{m.name}</code>
+                    </li>
+                  ))}
+                </ul>
+                {docs.blurb ? <p className={styles.prompt}>{docs.blurb}</p> : null}
+                {docs.url ? (
+                  <>
+                    <div className={styles.docLinks}>
+                      <a className="button button--secondary button--sm" href={docs.url} target="_blank" rel="noreferrer">
+                        Oracle ↗
+                      </a>
+                      <button type="button" className="button button--secondary button--sm" onClick={toggleDocs}>
+                        {showFrame ? 'Hide docs' : 'Show docs'} <Kbd keys={KEY.docs} />
+                      </button>
+                    </div>
+                    {showFrame ? (
+                      <div className={`${styles.docFrameWrap} ${isFullscreen ? styles.docFrameWrapFs : ''}`}>
+                        <iframe
+                          className={styles.docFrame}
+                          title={`${challenge.api} documentation`}
+                          src={docs.url}
+                          sandbox="allow-scripts allow-same-origin allow-popups"
+                        />
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </aside>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <div
+      ref={rootRef}
+      className={`${styles.root} ${isFullscreen ? styles.isFs : ''}`}
+      data-fullscreen={isFullscreen ? 'true' : undefined}>
+      {body}
+    </div>
+  );
+}

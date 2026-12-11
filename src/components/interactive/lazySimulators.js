@@ -182,6 +182,7 @@ export const lazySimulators = {
   UnitFractionTripleSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/UnitFractionTripleSimulator.js')),
   TemperatureRangeSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/TemperatureRangeSimulator.js')),
   InnRoomsTwoVarSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/InnRoomsTwoVarSimulator.js')),
+  JavaApiDrillSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/JavaApiDrillSimulator.js')),
   IntegerFactorizationSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/IntegerFactorizationSimulator.js')),
   LinearInequalityExampleSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/LinearInequalityExampleSimulator.js')),
   LinearInequalityDrillSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/LinearInequalityDrillSimulator.js')),

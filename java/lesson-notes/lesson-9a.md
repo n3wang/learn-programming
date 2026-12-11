@@ -1,4 +1,5 @@
 ---
+sidebar_position: 24
 title: Chapter 9a - Methods
 ---
 
@@ -451,3 +452,5 @@ class Runner {
 
 </Exercise>
 </ExerciseSet>
+
+Next: [Check — Ch. 7a–9a](./lesson-9a-check).

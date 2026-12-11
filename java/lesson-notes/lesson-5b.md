@@ -1,4 +1,5 @@
 ---
+sidebar_position: 18
 title: Chapter 5b - Randomness - Continued
 ---
 

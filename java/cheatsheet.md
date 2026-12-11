@@ -3,6 +3,8 @@ sidebar_position: 4
 title: Cheatsheet
 ---
 
+Checks: [1a–2b](./lesson-notes/lesson-2b-check) · [2c–3a](./lesson-notes/lesson-3a-check) · [3b–4b](./lesson-notes/lesson-4b-check) · [4c–5a](./lesson-notes/lesson-5a-check) · [5b–6b](./lesson-notes/lesson-6b-check) · [7a–9a](./lesson-notes/lesson-9a-check) · [10a](./lesson-notes/lesson-10-check-collections).
+
 ## Programming Cheatsheet
 *To add...*
 

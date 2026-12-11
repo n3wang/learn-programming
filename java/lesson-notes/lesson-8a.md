@@ -1,4 +1,5 @@
 ---
+sidebar_position: 23
 title: Chapter 8a - Arrays
 ---
 

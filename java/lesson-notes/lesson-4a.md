@@ -1,4 +1,5 @@
 ---
+sidebar_position: 11
 title: Chapter 4a - Conditionals
 ---
 

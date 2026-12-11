@@ -1,4 +1,5 @@
 ---
+sidebar_position: 6
 title: Chapter 2c - Built-in Functions and Math
 ---
 

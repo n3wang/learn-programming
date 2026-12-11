@@ -3,6 +3,7 @@ import {pick} from '../../core/partyCore';
 import {L, makeT, st} from '../../core/strings';
 import Sprite from '../../core/Sprite';
 import MathPad, {MathRich, PoolPicker} from '../../core/MathPad';
+import MathExplain from '../../core/MathExplain';
 import SettingHelp from '../../core/SettingHelp';
 import {checkAnswer, lineText, makeQuestion} from '../../core/mathQuestions';
 import {Avatar, Countdown} from '@site/src/components/BetsAndWagers/ui';
@@ -1915,7 +1916,7 @@ function Homework({view, lang, send}) {
       setTotal(t);
       if (t - sent.current.ok + (wrong - sent.current.bad) >= 3) flush(t, wrong);
     } else {
-      setFeedback({got: String(typed).replace(/-/g, '−'), answer: String(q.a || '').replace(/-/g, '−')});
+      setFeedback({got: String(typed).replace(/-/g, '−'), answer: String(q.a || '').replace(/-/g, '−'), question: q});
       const w = wrong + 1;
       setWrong(w);
       flush(total, w, {lines: q.lines, given: typed == null ? '' : String(typed), a: q.a});
@@ -1940,6 +1941,7 @@ function Homework({view, lang, send}) {
           {tu(lang, 'wrongReveal', {got: feedback.got, answer: feedback.answer})}
         </p>
       )}
+      {feedback && <MathExplain key={feedback.question.lines.join('|')} question={feedback.question} lang={lang} />}
       {view.dead && <p className={shell.muted}>{tu(lang, 'practiceHelp')}</p>}
     </div>
   );

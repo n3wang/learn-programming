@@ -5,6 +5,7 @@ import SeatRing from '../../core/SeatRing';
 import Sprite from '../../core/Sprite';
 import {Avatar} from '@site/src/components/BetsAndWagers/ui';
 import MathPad, {MathRich, PoolPicker} from '../../core/MathPad';
+import MathExplain from '../../core/MathExplain';
 import {checkAnswer, lineText} from '../../core/mathQuestions';
 import {BUILT_TILE, CHARS, DISTRICT, EMPTY_TILE, EVENTS, EVENT_ART, FRAMES, MADNESS_ABILITY, ROAD_TILE, TYPES, basePool, charOf, isoDistrict, isoTile} from './data';
 import {ArenaFloor, CityPlot, IsoGrid} from './IsoCity';
@@ -2900,10 +2901,7 @@ function SultanBoard({s, g, lang, hostAct}) {
             onInspect={setInspect}
             onKick={
               hostAct && s.seats.length > 1
-                ? () => {
-                    const who = (g.players[id] && g.players[id].name) || letterOf(s, id);
-                    if (window.confirm(tg(lang, 'kickPlayer', {name: who}))) hostAct({action: 'kick', playerId: id});
-                  }
+                ? () => hostAct({action: 'kick', playerId: id})
                 : null
             }
           />
@@ -4645,6 +4643,7 @@ function PracticePanel({view, lang, send, onClose}) {
               </span>
             </span>
           )}
+          {!last.ok && <MathExplain key={`${practice.asked}`} question={last} lang={lang} />}
         </div>
       )}
       {practice.done ? (
@@ -4668,6 +4667,8 @@ function QuizView({view, lang, send, pausing = false}) {
   const quiz = view.quiz || [];
   const i = quiz.findIndex((q) => !q.state);
   const q = !pausing && i >= 0 ? quiz[i] : null;
+  // Only the problem just answered opens its walkthrough; older ones stay folded.
+  const lastDone = (i >= 0 ? i : quiz.length) - 1;
   return (
     <div className={shell.card}>
       <p className={shell.bigText}>{tg(lang, 'quizTitle')}</p>
@@ -4709,6 +4710,7 @@ function QuizView({view, lang, send, pausing = false}) {
                   {tg(lang, 'quizAnswer')}: <b>{x.a ? <MathRich text={x.a} /> : '—'}</b>
                 </span>
               </span>
+              <MathExplain question={x} lang={lang} defaultOpen={n === lastDone} />
             </li>
           );
         })}

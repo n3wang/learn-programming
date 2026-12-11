@@ -1,4 +1,5 @@
 ---
+sidebar_position: 15
 title: Chapter 4d - String Comparison
 ---
 
