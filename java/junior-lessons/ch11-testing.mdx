@@ -1,0 +1,359 @@
+---
+sidebar_position: 110
+title: 11. Testing
+---
+
+# 11. Testing
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 11 (Testing). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+Testing questions come in four flavors: **test a real-world object** (a pen), **test a piece of software** (a web browser), **write test code** for a function, and **troubleshoot** an existing issue. In each, the interviewer wants to see that you understand the big picture, think about how the pieces fit, stay organized, and stay practical.
+
+After this lesson, take the check: [Check — 11. Testing](./ch11-check).
+
+---
+
+## What the interviewer is looking for
+
+- <Hl c="purple">Big picture:</Hl> who uses it, and what matters most? A bug in checkout matters more than one in the "about" page.
+- <Hl c="purple">How the pieces fit:</Hl> integration points between components often break first.
+- <Hl c="purple">Organization:</Hl> group your tests into categories instead of listing random ideas.
+- <Hl c="purple">Practicality:</Hl> a reasonable plan you could actually run beats an impossible one.
+
+---
+
+## Kinds of tests
+
+<LessonFigure src="/img/java-junior/testing-kinds.svg" alt="Testing pyramid and black-box vs white-box" caption="Many fast unit tests, fewer integration tests, few end-to-end tests" maxWidth={640} />
+
+| Kind | Tests | Knows the code? |
+| --- | --- | --- |
+| <Hl c="green">Unit test</Hl> | one method or class, isolated | yes (white-box) |
+| <Hl c="blue">Integration test</Hl> | several components working together | partly |
+| <Hl c="orange">End-to-end / system</Hl> | the whole product as a user would use it | no (black-box) |
+| <Hl c="purple">Regression test</Hl> | an old bug never comes back | either |
+| Load / stress | behavior at high volume, and where it breaks | no |
+
+**Black-box testing** treats the software as sealed: you choose inputs from the spec. **White-box testing** reads the code, so you can aim at each branch and loop boundary.
+
+---
+
+## Testing a function: the categories
+
+<LessonFigure src="/img/java-junior/test-cases.svg" alt="Test case categories: normal, extremes, null/illegal, strange input" caption="Pick at least one case from every category" maxWidth={640} />
+
+1. <Hl c="green">Normal case</Hl> — does it give the right answer for typical input?
+2. <Hl c="orange">Extremes</Hl> — empty array, one element, a huge input, `Integer.MAX_VALUE`, the boundaries `lo` and `hi` exactly.
+3. <Hl c="red">Nulls and illegal input</Hl> — `null`, negative lengths, the wrong format. The code should fail *gracefully*, not crash.
+4. **Strange input** — already sorted, reverse sorted, all duplicates.
+
+Before writing tests, **define the expected behavior**: should `sort` handle `null`? Sort ascending or descending? Ask, the same way you'd ask before coding.
+
+---
+
+## Testing real objects and software
+
+For "how would you test a pen?" (CtCI 11.5), ask questions first: **who** uses it (a child? a drafter?), **what** for (writing on paper? on fabric?), **what counts as failure**? Then group tests into **functionality** (it writes, the ink color is right), **intended use and fault conditions** (writing at an angle, in the cold, upside down), **safety** (a child chews it), and **durability**.
+
+For software (a web browser, an ATM in 11.6), also think about the **many users and environments**: different OSes, slow networks, concurrent users, and security (can someone withdraw twice?).
+
+---
+
+## Troubleshooting a bug (CtCI 11.2, 11.4)
+
+A program crashes "at random". Don't guess. Narrow it down:
+
+1. **Understand the scenario:** when, on which machines, and how often?
+2. **Look for patterns:** a random crash usually comes from something that varies, such as <Hl c="red">random numbers, the current time, uninitialized memory, a race between threads, or running out of memory or disk</Hl>.
+3. **Isolate:** cut the program down, add logging, and reproduce it on purpose.
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="CtCI 11.1 — Mistakes (overflow)"
+  heading="Exercise 11.1: find the mistake"
+  lang="java"
+  filename="Main.java"
+  prompt={`The book's 11.1 hides a bug in a loop counter that can never go negative. The Java version of that trap is integer overflow: an int silently wraps around past 2,147,483,647.
+
+average(a, b) below returns garbage for large inputs. Fix it WITHOUT changing the return type: compute a + (b − a) / 2, or do the math in long and cast back. The test includes two huge values, two negatives, and a mix.`}
+  sampleLog={`2000000000
+-3
+0
+5`}
+  starter={`public class Main {
+    static int average(int a, int b) {
+        return (a + b) / 2;          // BUG: a + b can overflow
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(average(2_000_000_000, 2_000_000_000));
+        System.out.println(average(-2, -4));
+        System.out.println(average(-7, 7));
+        System.out.println(average(4, 6));
+    }
+}
+`}
+  hint="Widen before adding: ((long) a + b) / 2, then cast the result back to int."
+  solution={`public class Main {
+    static int average(int a, int b) {
+        return (int) (((long) a + b) / 2);
+    }
+}
+`}
+  tests={[{ name: 'big, negative, mixed', equals: '2000000000\n-3\n0\n5' }]}
+/>
+
+<CodeExercise
+  title="Write an assertion helper"
+  heading="Exercise: a tiny test framework"
+  lang="java"
+  filename="Main.java"
+  prompt={`Real projects use JUnit, but every framework comes down to "compare expected with actual and report". Write assertEquals(name, expected, actual):
+
+• if Objects.equals(expected, actual), print PASS name and count a pass;
+• otherwise print FAIL name: expected X but was Y and count a failure.
+
+Then main runs four tests on String methods and prints a summary line. Using Objects.equals means null on either side won't crash the helper.`}
+  sampleLog={`PASS upper
+PASS trim
+FAIL repeat: expected abab but was ababab
+PASS null-safe
+3 passed, 1 failed`}
+  starter={`import java.util.*;
+
+public class Main {
+    static int passed = 0, failed = 0;
+
+    static void assertEquals(String name, Object expected, Object actual) {
+        // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        assertEquals("upper", "ABC", "abc".toUpperCase());
+        assertEquals("trim", "hi", "  hi ".trim());
+        assertEquals("repeat", "abab", "ab".repeat(3));       // a deliberately wrong expectation
+        assertEquals("null-safe", null, null);
+        System.out.println(passed + " passed, " + failed + " failed");
+    }
+}
+`}
+  hint="Objects.equals(expected, actual) handles nulls. Increment the right counter and print."
+  solution={`import java.util.*;
+
+public class Main {
+    static int passed = 0, failed = 0;
+
+    static void assertEquals(String name, Object expected, Object actual) {
+        if (Objects.equals(expected, actual)) {
+            passed++;
+            System.out.println("PASS " + name);
+        } else {
+            failed++;
+            System.out.println("FAIL " + name + ": expected " + expected + " but was " + actual);
+        }
+    }
+}
+`}
+  tests={[{ name: 'report', equals: 'PASS upper\nPASS trim\nFAIL repeat: expected abab but was ababab\nPASS null-safe\n3 passed, 1 failed' }]}
+/>
+
+<CodeExercise
+  title="Choose test cases that catch bugs"
+  heading="Exercise: kill the mutants"
+  lang="java"
+  filename="Main.java"
+  prompt={`clamp(x, lo, hi) returns x pushed into the range [lo, hi]. Below, four BROKEN versions ("mutants") each contain one typical bug: an off-by-one, swapped bounds, a missing lower check, a wrong comparison.
+
+Your job is to fill cases() with test cases {x, lo, hi, expected}. Every case must be correct for the real clamp, and together they must catch (kill) all four mutants. Think in categories: a normal value, the bottom edge, the top edge, below the range, above the range.`}
+  sampleLog={`all cases correct
+killed 4/4`}
+  starter={`public class Main {
+    static int clamp(int x, int lo, int hi) { return Math.max(lo, Math.min(x, hi)); }
+
+    static int mutant1(int x, int lo, int hi) { return Math.max(lo, Math.min(x, hi - 1)); }
+    static int mutant2(int x, int lo, int hi) { return Math.min(lo, Math.max(x, hi)); }
+    static int mutant3(int x, int lo, int hi) { return Math.min(x, hi); }
+    static int mutant4(int x, int lo, int hi) { return x < lo ? lo : x >= hi ? hi - 1 : x; }
+
+    static int[][] cases() {
+        // TODO: {x, lo, hi, expected}
+        return new int[][]{
+            {5, 0, 10, 5},
+        };
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[][] cs = cases();
+        boolean ok = true;
+        for (int[] c : cs) if (clamp(c[0], c[1], c[2]) != c[3]) ok = false;
+        System.out.println(ok ? "all cases correct" : "a case has the wrong expected value");
+        int killed = 0;
+        for (int m = 1; m <= 4; m++) {
+            for (int[] c : cs) {
+                int got = m == 1 ? mutant1(c[0], c[1], c[2]) : m == 2 ? mutant2(c[0], c[1], c[2])
+                        : m == 3 ? mutant3(c[0], c[1], c[2]) : mutant4(c[0], c[1], c[2]);
+                if (got != c[3]) { killed++; break; }
+            }
+        }
+        System.out.println("killed " + killed + "/4");
+    }
+}
+`}
+  hint="You need at least one value below lo and one exactly at hi. Five cases (normal, below, low edge, high edge, above) do it."
+  solution={`public class Main {
+    static int clamp(int x, int lo, int hi) { return Math.max(lo, Math.min(x, hi)); }
+
+    static int mutant1(int x, int lo, int hi) { return Math.max(lo, Math.min(x, hi - 1)); }
+    static int mutant2(int x, int lo, int hi) { return Math.min(lo, Math.max(x, hi)); }
+    static int mutant3(int x, int lo, int hi) { return Math.min(x, hi); }
+    static int mutant4(int x, int lo, int hi) { return x < lo ? lo : x >= hi ? hi - 1 : x; }
+
+    static int[][] cases() {
+        return new int[][]{
+            {5, 0, 10, 5},      // normal
+            {-3, 0, 10, 0},     // below the range
+            {0, 0, 10, 0},      // bottom edge
+            {10, 0, 10, 10},    // top edge
+            {99, 0, 10, 10},    // above the range
+        };
+    }
+}
+`}
+  tests={[{ name: 'all mutants killed', equals: 'all cases correct\nkilled 4/4' }]}
+/>
+
+<CodeExercise
+  title="Validate illegal input"
+  heading="Exercise: defensive parsing"
+  lang="java"
+  filename="Main.java"
+  prompt={`Testers always try null, empty, wrong-type and out-of-range input. Write parseAge(String s) so it survives all of them:
+
+• trim surrounding spaces;
+• return −1 for null, empty, non-numeric, or ages outside 0…150;
+• otherwise return the age.
+
+Catch NumberFormatException instead of letting the program crash.`}
+  sampleLog={`42
+-1
+-1
+-1
+-1
+-1
+0`}
+  starter={`public class Main {
+    static int parseAge(String s) {
+        // TODO
+        return Integer.parseInt(s);
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        String[] inputs = {" 42 ", null, "", "abc", "-5", "200", "0"};
+        for (String in : inputs) {
+            try {
+                System.out.println(parseAge(in));
+            } catch (Exception e) {
+                System.out.println("CRASH " + e.getClass().getSimpleName());
+            }
+        }
+    }
+}
+`}
+  hint="Check null first, then trim and isEmpty, then wrap Integer.parseInt in try/catch (NumberFormatException)."
+  solution={`public class Main {
+    static int parseAge(String s) {
+        if (s == null) return -1;
+        s = s.trim();
+        if (s.isEmpty()) return -1;
+        try {
+            int age = Integer.parseInt(s);
+            return age >= 0 && age <= 150 ? age : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+}
+`}
+  tests={[{ name: 'seven inputs', equals: '42\n-1\n-1\n-1\n-1\n-1\n0' }]}
+/>
+
+<CodeExercise
+  title="CtCI 11.3 — Test a chess move"
+  heading="Exercise 11.3: knight moves"
+  lang="java"
+  filename="Main.java"
+  prompt={`The book asks how you would test canMoveTo(x, y) for a chess piece. First you need correct code! Write knightCanMove(fromR, fromC, toR, toC) on an 8×8 board (rows and columns 0–7):
+
+• both squares must be ON the board;
+• the move must be an L: |dr| = 1 and |dc| = 2, or |dr| = 2 and |dc| = 1.
+
+main runs the cases a good tester would pick: a normal move, a corner, off-board targets, off-board start, staying still, and a non-L move.`}
+  sampleLog={`true
+true
+false
+false
+false
+false`}
+  starter={`public class Main {
+    static boolean knightCanMove(int fromR, int fromC, int toR, int toC) {
+        // TODO
+        return true;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(knightCanMove(3, 3, 5, 4));   // normal L
+        System.out.println(knightCanMove(0, 0, 2, 1));   // from a corner
+        System.out.println(knightCanMove(0, 0, -2, 1));  // target off the board
+        System.out.println(knightCanMove(8, 0, 6, 1));   // start off the board
+        System.out.println(knightCanMove(4, 4, 4, 4));   // not moving
+        System.out.println(knightCanMove(4, 4, 6, 6));   // diagonal, not an L
+    }
+}
+`}
+  hint="A knight move has |dr| * |dc| == 2 (1×2 or 2×1). Check both squares are within 0..7 first."
+  solution={`public class Main {
+    static boolean onBoard(int r, int c) {
+        return r >= 0 && r < 8 && c >= 0 && c < 8;
+    }
+
+    static boolean knightCanMove(int fromR, int fromC, int toR, int toC) {
+        if (!onBoard(fromR, fromC) || !onBoard(toR, toC)) return false;
+        int dr = Math.abs(toR - fromR), dc = Math.abs(toC - fromC);
+        return dr * dc == 2;
+    }
+}
+`}
+  tests={[{ name: 'six cases', equals: 'true\ntrue\nfalse\nfalse\nfalse\nfalse' }]}
+/>
+
+---
+
+## Summary
+
+- Clarify the expected behavior and the users first. Then organize your tests into categories.
+- Function tests: <Hl c="green">normal</Hl>, <Hl c="orange">extremes and boundaries</Hl>, <Hl c="red">null / illegal</Hl>, strange input.
+- Know unit vs integration vs end-to-end vs regression, and black-box vs white-box.
+- Troubleshooting: understand the scenario, find what varies, then isolate it.
+
+Next: [Check — 11. Testing](./ch11-check).
+

@@ -1,0 +1,541 @@
+---
+sidebar_position: 6
+title: "6. Techniques I: Clones, Counting, Heap Rules & Smart Pointers"
+---
+
+# 6. Techniques I: Clones, Counting, Heap Rules & Smart Pointers
+
+> **Inspired by:** Scott Meyers, *More Effective C++* (Chapter 5 "Techniques", Items 25–28). The explanations, examples and exercises are our own, and updated for modern C++: `unique_ptr` instead of `auto_ptr`, `noexcept` instead of exception specifications, and move semantics.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The *Techniques* chapter is a collection of design patterns that C++ makes possible. This lesson covers four of them: **virtual constructors**, **limiting how many objects exist**, **controlling where objects live** (heap or not), and **smart pointers**.
+
+---
+
+## Item 25 — Virtualizing constructors and non-member functions
+
+Constructors can't be virtual, but you often want to create an object "of the same type as this one" or "of the type described in this file". A <Hl c="purple">virtual constructor</Hl> is a virtual function that creates the object:
+
+```cpp
+struct Component {
+    virtual unique_ptr<Component> clone() const = 0;     // "virtual copy constructor"
+};
+struct Graphic : Component {
+    unique_ptr<Component> clone() const override { return unique_ptr<Component>(new Graphic(*this)); }
+};
+```
+
+Non-member functions such as `operator<<` can't be virtual either. Make them <Hl c="green">call a virtual member</Hl>: `os << a` → `a.print(os)`.
+
+---
+
+## Item 26 — Limiting the number of objects of a class
+
+| Goal | Technique |
+| --- | --- |
+| exactly one, created on first use | <Hl c="green">function-local static</Hl> (the "Meyers singleton"): `static Printer& instance() { static Printer p; return p; }` |
+| at most *N* at a time | a static counter; the constructor throws when it is full, the destructor decrements; copies `= delete` |
+| reusable counting | a `Counted<T>` base template holds the counter for each `T` |
+
+A function-local static is built on first use, destroyed at exit, and initialized thread-safely (since C++11).
+
+---
+
+## Item 27 — Requiring or prohibiting heap-based objects
+
+- <Hl c="blue">Heap only:</Hl> make the destructor `private` (or `protected` for base classes). Local variables need an accessible destructor, so they won't compile. Provide `destroy()` → `delete this`, or a factory returning `unique_ptr` with a custom deleter.
+- <Hl c="blue">Never on the heap:</Hl> `static void* operator new(size_t) = delete;` (and `operator new[]`). This only stops `new NoHeap`; a `NoHeap` member inside a heap object is still on the heap.
+- Portably asking "is this object on the heap?" is impossible, so design it in from the start.
+
+---
+
+## Item 28 — Smart pointers
+
+A smart pointer is a class that behaves like a pointer (`*`, `->`) and also **owns** what it points to. The book builds one from scratch (`auto_ptr`); today the standard library provides them:
+
+| Type | Ownership | Copy? |
+| --- | --- | --- |
+| <Hl c="green">`unique_ptr<T>`</Hl> | exactly one owner | <Hl c="red">no</Hl>; move only |
+| `shared_ptr<T>` | shared, reference counted; the last owner deletes | yes (increments the count) |
+| `weak_ptr<T>` | observes a `shared_ptr` without owning | yes; breaks reference cycles |
+
+Design rules from building one yourself: <Hl c="red">no implicit conversion to the raw pointer</Hl>, an `explicit operator bool` for testing, and a clear rule for what copying means (transfer, share, or forbid). `auto_ptr`'s "copy that steals" was so surprising that it was removed in C++17.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Virtual copy constructor (clone)"
+  heading="Exercise: Virtual copy constructor (clone)"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A Newsletter owns a list of Components (TextBlock, Graphic) through unique_ptr<Component>. Copying a newsletter must copy each component as its REAL type, but constructors can't be virtual.
+
+Add the "virtual constructor" idiom: a pure virtual clone() in Component, overridden in each subclass to return a new copy of itself (make it a unique_ptr<Component>). Then write Newsletter's copy constructor so it clones every component.`}
+  sampleLog={`original: [text: Hello] [graphic: logo.png]
+copy: [text: Hello] [graphic: logo.png]
+independent: 1`}
+  starter={`struct Component {
+    virtual ~Component() = default;
+    virtual string show() const = 0;
+    // TODO: clone
+};
+
+struct TextBlock : Component {
+    string text;
+    explicit TextBlock(string t) : text(std::move(t)) {}
+    string show() const override { return "[text: " + text + "]"; }
+};
+
+struct Graphic : Component {
+    string file;
+    explicit Graphic(string f) : file(std::move(f)) {}
+    string show() const override { return "[graphic: " + file + "]"; }
+};
+
+struct Newsletter {
+    vector<unique_ptr<Component>> parts;
+    Newsletter() = default;
+    // TODO: Newsletter(const Newsletter& other)
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+string render(const Newsletter& n) {
+    string out;
+    for (const auto& p : n.parts) out += (out.empty() ? "" : " ") + p->show();
+    return out;
+}
+
+int main() {
+    Newsletter a;
+    a.parts.push_back(unique_ptr<Component>(new TextBlock("Hello")));
+    a.parts.push_back(unique_ptr<Component>(new Graphic("logo.png")));
+    Newsletter b = a;
+    cout << "original: " << render(a) << endl;
+    cout << "copy: " << render(b) << endl;
+    cout << "independent: " << (a.parts[0].get() != b.parts[0].get()) << endl;
+    return 0;
+}
+`}
+  hint="In Component: virtual unique_ptr<Component> clone() const = 0;. Each subclass returns unique_ptr<Component>(new X(*this)). The copy constructor pushes p->clone() for every part."
+  solution={`struct Component {
+    virtual ~Component() = default;
+    virtual string show() const = 0;
+    virtual unique_ptr<Component> clone() const = 0;
+};
+
+struct TextBlock : Component {
+    string text;
+    explicit TextBlock(string t) : text(std::move(t)) {}
+    string show() const override { return "[text: " + text + "]"; }
+    unique_ptr<Component> clone() const override { return unique_ptr<Component>(new TextBlock(*this)); }
+};
+
+struct Graphic : Component {
+    string file;
+    explicit Graphic(string f) : file(std::move(f)) {}
+    string show() const override { return "[graphic: " + file + "]"; }
+    unique_ptr<Component> clone() const override { return unique_ptr<Component>(new Graphic(*this)); }
+};
+
+struct Newsletter {
+    vector<unique_ptr<Component>> parts;
+    Newsletter() = default;
+    Newsletter(const Newsletter& other) {
+        for (const auto& p : other.parts) parts.push_back(p->clone());
+    }
+};
+`}
+  sourceChecks={[{name: 'clone', pattern: 'virtual\\s+unique_ptr<\\s*Component\\s*>\\s+clone', must: true, hint: 'virtual unique_ptr<Component> clone() const = 0;'}]}
+  tests={[{"name": "deep copy", "equals": "original: [text: Hello] [graphic: logo.png]\ncopy: [text: Hello] [graphic: logo.png]\nindependent: 1"}]}
+/>
+
+<CodeExercise
+  title="Virtual non-member operator<<"
+  heading="Exercise: Virtual non-member operator<<"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`operator<< must be a non-member (the stream is on the left), and non-members can't be virtual. The trick: write ONE non-member operator<< that calls a virtual member print(ostream&).
+
+Add virtual void print(ostream& os) const to Animal, override it in Dog and Cat, and write the single operator<< that calls it.`}
+  sampleLog={`Dog(Rex)
+Cat(Tom)
+Animal(?)`}
+  starter={`struct Animal {
+    virtual ~Animal() = default;
+    // TODO: virtual print
+};
+
+struct Dog : Animal {
+    string name = "Rex";
+};
+
+struct Cat : Animal {
+    string name = "Tom";
+};
+
+// TODO: ostream& operator<<(ostream& os, const Animal& a)
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<unique_ptr<Animal>> zoo;
+    zoo.push_back(unique_ptr<Animal>(new Dog));
+    zoo.push_back(unique_ptr<Animal>(new Cat));
+    zoo.push_back(unique_ptr<Animal>(new Animal));
+    for (const auto& a : zoo) cout << *a << endl;
+    return 0;
+}
+`}
+  hint="virtual void print(ostream& os) const in Animal, an override in each subclass, and operator<< calls a.print(os); then returns os."
+  solution={`struct Animal {
+    virtual ~Animal() = default;
+    virtual void print(ostream& os) const { os << "Animal(?)"; }
+};
+
+struct Dog : Animal {
+    string name = "Rex";
+    void print(ostream& os) const override { os << "Dog(" << name << ")"; }
+};
+
+struct Cat : Animal {
+    string name = "Tom";
+    void print(ostream& os) const override { os << "Cat(" << name << ")"; }
+};
+
+ostream& operator<<(ostream& os, const Animal& a) {
+    a.print(os);
+    return os;
+}
+`}
+  sourceChecks={[{name: 'virtual print', pattern: 'virtual\\s+void\\s+print', must: true, hint: 'virtual void print(ostream& os) const'}]}
+  tests={[{"name": "dispatch", "equals": "Dog(Rex)\nCat(Tom)\nAnimal(?)"}]}
+/>
+
+<CodeExercise
+  title="Limit the number of objects"
+  heading="Exercise: Limit the number of objects"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A print spooler may only have 2 Printer objects at a time.
+
+• Keep a static count. The constructor throws TooManyObjects when the count would go above maxObjects; otherwise it increments it. The destructor decrements it.
+• Delete the copy operations (a copy would be a third object).
+
+When the constructor throws, the object was never created, so its destructor won't run. Increment only AFTER the check.`}
+  sampleLog={`created 2
+error: too many printers
+after scope: 0
+created again: 1`}
+  starter={`class Printer {
+public:
+    static const int maxObjects = 2;
+    static int count;
+    Printer() {
+        // TODO
+    }
+    ~Printer() {
+        // TODO
+    }
+};
+int Printer::count = 0;
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+struct TooManyObjects : runtime_error {
+    TooManyObjects() : runtime_error("too many printers") {}
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    {
+        Printer a, b;
+        cout << "created " << Printer::count << endl;
+        try {
+            Printer c;
+        } catch (const TooManyObjects& e) {
+            cout << "error: " << e.what() << endl;
+        }
+    }
+    cout << "after scope: " << Printer::count << endl;
+    Printer d;
+    cout << "created again: " << Printer::count << endl;
+    return 0;
+}
+`}
+  hint="Constructor: if (count >= maxObjects) throw TooManyObjects(); count++;. Destructor: count--;. Also = delete the copies."
+  solution={`class Printer {
+public:
+    static const int maxObjects = 2;
+    static int count;
+    Printer() {
+        if (count >= maxObjects) throw TooManyObjects();
+        count++;
+    }
+    ~Printer() { count--; }
+    Printer(const Printer&) = delete;
+    Printer& operator=(const Printer&) = delete;
+};
+int Printer::count = 0;
+`}
+  sourceChecks={[{name: 'copy deleted', pattern: 'Printer\\s*\\(\\s*const\\s+Printer\\s*&\\s*\\)\\s*=\\s*delete', must: true, hint: 'Printer(const Printer&) = delete;'}]}
+  tests={[{"name": "limit 2", "equals": "created 2\nerror: too many printers\nafter scope: 0\ncreated again: 1"}]}
+/>
+
+<CodeExercise
+  title="Heap-only and no-heap classes"
+  heading="Exercise: Heap-only and no-heap classes"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Write two classes:
+
+1. HeapOnly: objects must be created with new, so make the destructor PRIVATE (a local variable could never be destroyed, so the compiler rejects it). Add a public void destroy() that does delete this. A static create() returns new HeapOnly().
+2. NoHeap: objects must never be created with new, so delete its operator new (static void* operator new(size_t) = delete;) and also the array form (operator new[]).
+
+main can only use them the allowed way.`}
+  sampleLog={`heap object 1 alive
+destroyed
+stack object ok`}
+  starter={`class HeapOnly {
+public:
+    static int alive;
+    static HeapOnly* create() { return new HeapOnly(); }
+    ~HeapOnly() { alive--; cout << "destroyed" << endl; }   // TODO: make private, add destroy()
+private:
+    HeapOnly() { alive++; }
+};
+int HeapOnly::alive = 0;
+
+class NoHeap {
+public:
+    // TODO: forbid new
+    void hello() const { cout << "stack object ok" << endl; }
+};
+`}
+  wrapPrefix={`#include <cstddef>
+#include <iostream>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    HeapOnly* h = HeapOnly::create();
+    cout << "heap object " << HeapOnly::alive << " alive" << endl;
+    h->destroy();
+    NoHeap n;
+    n.hello();
+    return 0;
+}
+`}
+  hint="Move ~HeapOnly() under private: and add void destroy() { delete this; }. In NoHeap: static void* operator new(size_t) = delete; (and the [] form)."
+  solution={`class HeapOnly {
+public:
+    static int alive;
+    static HeapOnly* create() { return new HeapOnly(); }
+    void destroy() { delete this; }
+private:
+    HeapOnly() { alive++; }
+    ~HeapOnly() { alive--; cout << "destroyed" << endl; }
+};
+int HeapOnly::alive = 0;
+
+class NoHeap {
+public:
+    static void* operator new(size_t) = delete;
+    static void* operator new[](size_t) = delete;
+    void hello() const { cout << "stack object ok" << endl; }
+};
+`}
+  sourceChecks={[{name: 'destroy()', pattern: 'void\\s+destroy\\s*\\(\\s*\\)\\s*\\{\\s*delete\\s+this', must: true, hint: 'void destroy() { delete this; }'}, {name: 'private destructor', pattern: 'private:(?:(?!public:)[\\s\\S])*~HeapOnly', must: true, hint: 'put ~HeapOnly() under private:'}, {name: 'operator new deleted', pattern: 'operator\\s+new\\s*\\(\\s*(std::)?size_t\\s*\\)\\s*=\\s*delete', must: true, hint: 'static void* operator new(size_t) = delete;'}]}
+  tests={[{"name": "allowed uses", "equals": "heap object 1 alive\ndestroyed\nstack object ok"}]}
+/>
+
+<CodeExercise
+  title="Build a mini unique_ptr"
+  heading="Exercise: Build a mini unique_ptr"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Smart pointers look like pointers but own what they point to. Write Owned<T>, a small unique_ptr:
+
+• explicit Owned(T* p = nullptr); the destructor deletes the pointee.
+• No copying (two owners would delete twice). Moving transfers ownership: the move constructor and move assignment are noexcept and leave the source null; move assignment deletes what it held before.
+• T& operator*() const, T* operator->() const, T* get() const.
+• T* release(): gives up ownership without deleting.
+• explicit operator bool() const: true when it holds something.`}
+  sampleLog={`value 5
+moved: a empty 1, b holds 5
+bye 9
+bye 5
+released 7
+bye 7
+alive 0`}
+  starter={`template <class T>
+class Owned {
+    T* ptr;
+public:
+    explicit Owned(T* p = nullptr) : ptr(p) {}
+    // TODO: destructor, no copy, move ops, *, ->, get, release, explicit bool
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+struct Item {
+    static int alive;
+    int v;
+    explicit Item(int v) : v(v) { alive++; }
+    ~Item() { alive--; cout << "bye " << v << endl; }
+};
+int Item::alive = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    {
+        Owned<Item> a(new Item(5));
+        cout << "value " << a->v << endl;
+        Owned<Item> b(std::move(a));
+        cout << "moved: a empty " << !a << ", b holds " << (*b).v << endl;
+        Owned<Item> c(new Item(9));
+        c = std::move(b);              // c deletes its Item 9, then takes over 5
+    }
+    Owned<Item> d(new Item(7));
+    Item* raw = d.release();
+    cout << "released " << raw->v << endl;
+    delete raw;
+    cout << "alive " << Item::alive << endl;
+    return 0;
+}
+`}
+  hint="Move constructor copies ptr and nulls the source. Move assignment deletes ptr first. release() returns ptr after setting it to nullptr."
+  solution={`template <class T>
+class Owned {
+    T* ptr;
+public:
+    explicit Owned(T* p = nullptr) : ptr(p) {}
+    ~Owned() { delete ptr; }
+    Owned(const Owned&) = delete;
+    Owned& operator=(const Owned&) = delete;
+    Owned(Owned&& other) noexcept : ptr(other.ptr) { other.ptr = nullptr; }
+    Owned& operator=(Owned&& other) noexcept {
+        if (this != &other) {
+            delete ptr;
+            ptr = other.ptr;
+            other.ptr = nullptr;
+        }
+        return *this;
+    }
+    T& operator*() const { return *ptr; }
+    T* operator->() const { return ptr; }
+    T* get() const { return ptr; }
+    T* release() {
+        T* p = ptr;
+        ptr = nullptr;
+        return p;
+    }
+    explicit operator bool() const { return ptr != nullptr; }
+};
+`}
+  sourceChecks={[{name: 'copy deleted', pattern: 'Owned\\s*\\(\\s*const\\s+Owned\\s*&\\s*\\)\\s*=\\s*delete', must: true, hint: 'Owned(const Owned&) = delete;'}, {name: 'explicit bool', pattern: 'explicit\\s+operator\\s+bool', must: true, hint: 'explicit operator bool() const'}]}
+  tests={[{"name": "ownership", "equals": "value 5\nmoved: a empty 1, b holds 5\nbye 9\nbye 5\nreleased 7\nbye 7\nalive 0"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-6-techniques"
+  title="Techniques I check"
+  questions={[
+    {
+      prompt: 'What is a “virtual constructor”?',
+      choices: ['A constructor marked virtual', 'A virtual function that creates an object whose type depends on the object it is called on, like clone() or a factory reading from a stream', 'A template constructor', 'A deleted constructor'],
+      answer: 1,
+      why: 'Constructors cannot be virtual, so a virtual member function creates the object instead.',
+    },
+    {
+      prompt: 'How do you make operator<< behave virtually?',
+      choices: ['Declare it virtual', 'Write one non-member operator<< that calls a virtual member such as print(ostream&)', 'Use dynamic_cast inside', 'Overload it for every class'],
+      answer: 1,
+      why: 'The non-member forwards to the virtual member.',
+    },
+    {
+      prompt: 'The simplest way to have exactly one object of a class (lazily created, thread-safe since C++11)?',
+      choices: ['A global variable', 'A function-local static: static Printer& instance() { static Printer p; return p; }', 'new in main', 'A static pointer and a mutex'],
+      answer: 1,
+      why: 'Local statics are built the first time control passes through, and that initialization is thread-safe.',
+    },
+    {
+      prompt: 'Making the destructor private makes a class…',
+      choices: ['Impossible to use', 'Heap-only: local variables need an accessible destructor, so objects must come from new and be released through a member like destroy()', 'Stack-only', 'Abstract'],
+      answer: 1,
+      why: 'Use protected instead if the class must be inherited from.',
+    },
+    {
+      prompt: 'How do you stop clients from creating objects of a class with new?',
+      choices: ['Make the constructor private', 'Declare operator new (and operator new[]) deleted or private in the class', 'Make the destructor virtual', 'It cannot be done'],
+      answer: 1,
+      why: 'It does not stop the object from being a member of a heap-allocated object, though.',
+    },
+    {
+      prompt: 'Why does unique_ptr forbid copying?',
+      choices: ['Performance', 'Two copies would both delete the same object; ownership is transferred with std::move instead', 'It is a bug', 'Copies need RTTI'],
+      answer: 1,
+      why: 'This fixes the old auto_ptr, whose “copy” silently transferred ownership.',
+    },
+    {
+      prompt: 'When do you need shared_ptr instead of unique_ptr?',
+      choices: ['Always', 'When several owners share one object and the last one should delete it (reference counting); otherwise prefer unique_ptr', 'For arrays', 'Never'],
+      answer: 1,
+      why: 'Break cycles with weak_ptr.',
+    },
+    {
+      prompt: 'Why should a smart pointer’s conversion to bool be explicit?',
+      choices: ['Speed', 'An implicit conversion would make nonsense like p1 + p2 or int x = p compile', 'It is required by the standard', 'To allow copying'],
+      answer: 1,
+      why: 'explicit operator bool still works in if (p) and !p.',
+    },
+  ]}
+/>
+
+## Summary
+
+- `clone()` (and factories) are virtual constructors. Make non-member operators call a virtual member.
+- Use a function-local static for one instance, and a counter that throws for *N*.
+- A private destructor means heap only; a deleted `operator new` means no `new`.
+- Prefer `unique_ptr`; use `shared_ptr` / `weak_ptr` for shared ownership. Smart pointers convert to `bool` only explicitly.
+
+
+Next: [Check 2 — Efficiency & Techniques I](./check-2).

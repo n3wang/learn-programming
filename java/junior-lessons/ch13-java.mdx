@@ -1,0 +1,464 @@
+---
+sidebar_position: 130
+title: 13. Java
+---
+
+# 13. Java
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 13 (Java). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+This chapter is about the **Java language itself**: the questions an interviewer asks to check you really know Java, not just algorithms. Most can be answered by knowing how the language behaves, so each section ends with something you can run.
+
+After this lesson, take the check: [Check — 13. Java](./ch13-check).
+
+---
+
+## Overloading vs overriding
+
+<LessonFigure src="/img/java-junior/overload-override.svg" alt="Overloading in one class vs overriding in a subclass" caption="Overloading is resolved at compile time; overriding at runtime" maxWidth={640} />
+
+- <Hl c="blue">Overloading:</Hl> the **same name with different parameter lists**, usually in the same class. The compiler picks the version from the argument types.
+- <Hl c="orange">Overriding:</Hl> a subclass method with the **same signature** replaces the parent's. The JVM picks it from the object's runtime class. Use `@Override` so the compiler catches typos.
+
+`static` methods can't be overridden: a subclass with the same static method only *hides* the parent's.
+
+---
+
+## Keywords people mix up (CtCI 13.3)
+
+| Word | Meaning |
+| --- | --- |
+| <Hl c="blue">`final`</Hl> | a variable can't be reassigned, a method can't be overridden, a class can't be extended |
+| <Hl c="green">`finally`</Hl> | a block after `try` that always runs, for cleanup |
+| <Hl c="red">`finalize()`</Hl> | an old GC hook; **deprecated**, so don't rely on it. Use try-with-resources instead. |
+
+`final` on a *reference* only freezes the variable: `final List<Integer> xs` can still have items added.
+
+**Private constructor** (13.1): nobody outside can call `new`. It's used for singletons, static-only utility classes like `Math`, and static factory methods. Inner classes of the same outer class *can* still call it.
+
+---
+
+## The collection map family (CtCI 13.5)
+
+<LessonFigure src="/img/java-junior/java-maps.svg" alt="HashMap, TreeMap and LinkedHashMap iteration orders" caption="Same puts, three different iteration orders" maxWidth={640} />
+
+| | <Hl c="blue">HashMap</Hl> | <Hl c="green">TreeMap</Hl> | <Hl c="orange">LinkedHashMap</Hl> |
+| --- | --- | --- | --- |
+| Lookup | O(1) average | O(log n) | O(1) average |
+| Order | none (don't rely on it) | sorted by key | insertion (or access) order |
+| Null key | one allowed | <Hl c="red">no</Hl> (it needs `compareTo`) | one allowed |
+| Use when | you just need lookups | you need sorted keys, `firstKey`, `floorKey` | you need a stable order, an LRU cache |
+
+---
+
+## Generics vs C++ templates (CtCI 13.4)
+
+Java generics use <Hl c="purple">type erasure</Hl>. The compiler checks the types, then removes them, so `List<String>` and `List<Integer>` are the *same class* at runtime. As a result:
+
+- you can't use primitives: `List<int>` is illegal, so you write `List<Integer>` and rely on autoboxing;
+- you can't write `new T()` or check `x instanceof List<String>`;
+- a static field is shared by all instantiations.
+
+C++ templates generate a separate copy of the code for each type, so `vector<int>` works and is a different class from `vector<double>`.
+
+---
+
+## Reflection (CtCI 13.6)
+
+Reflection inspects and invokes classes at runtime by name: `Class<?> c = obj.getClass()`, then `c.getMethods()`, `c.getMethod("name", int.class).invoke(obj, 5)`, `c.getDeclaredFields()`. It's <Hl c="green">useful</Hl> for frameworks, debuggers and serializers, but it's <Hl c="red">slower and loses compile-time checking</Hl>.
+
+---
+
+## Lambdas and streams (CtCI 13.7, 13.8)
+
+A **lambda** is a short anonymous function: `x -> x * 2`, `(a, b) -> a.compareTo(b)`. It fills in any **functional interface**, meaning an interface with one abstract method (`Comparator`, `Runnable`, `Predicate<T>`, `Function<T, R>`).
+
+```java
+int europe = countries.stream()
+        .filter(c -> c.continent().equals("Europe"))   // keep some
+        .mapToInt(Country::population)                 // transform (method reference)
+        .sum();                                        // combine
+```
+
+<Hl c="purple">Pipeline:</Hl> a source (`.stream()`), then intermediate steps (`filter`, `map`, `sorted`, `limit`, which are lazy), then one terminal step (`sum`, `collect`, `forEach`, `count`).
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="CtCI 13.2 — Return from Finally"
+  heading="Exercise 13.2: try / finally"
+  lang="java"
+  filename="Main.java"
+  prompt={`A finally block runs whether the try block returns normally, returns early, or throws. Write process(String s):
+
+• print opening;
+• in a try block: if s is null, throw IllegalArgumentException("null input"); otherwise return s.length();
+• in a finally block: print closing.
+
+main shows finally running in both cases. (finally is skipped only if the JVM itself stops, e.g. System.exit, or the thread is killed.)`}
+  sampleLog={`opening
+closing
+5
+opening
+closing
+caught: null input`}
+  starter={`public class Main {
+    static int process(String s) {
+        System.out.println("opening");
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(process("hello"));
+        try {
+            process(null);
+        } catch (IllegalArgumentException e) {
+            System.out.println("caught: " + e.getMessage());
+        }
+    }
+}
+`}
+  hint="Put the throw and the return inside try { … } and the closing print inside finally { … }."
+  solution={`public class Main {
+    static int process(String s) {
+        System.out.println("opening");
+        try {
+            if (s == null) throw new IllegalArgumentException("null input");
+            return s.length();
+        } finally {
+            System.out.println("closing");
+        }
+    }
+}
+`}
+  sourceChecks={[{ name: 'uses finally', pattern: 'finally\\s*\\{', must: true, hint: 'try { … } finally { … }' }]}
+  tests={[{ name: 'both paths', equals: 'opening\nclosing\n5\nopening\nclosing\ncaught: null input' }]}
+/>
+
+<CodeExercise
+  title="CtCI 13.5 — TreeMap, HashMap, LinkedHashMap"
+  heading="Exercise 13.5: pick the right map"
+  lang="java"
+  filename="Main.java"
+  prompt={`Count word frequencies twice:
+
+1. firstSeen(words) must print the counts in the order each word FIRST appeared → LinkedHashMap.
+2. alphabetical(words) must print them sorted by word → TreeMap.
+
+Both use merge(w, 1, Integer::sum). A HashMap would give no useful order at all.`}
+  sampleLog={`{to=2, be=2, or=1, not=1}
+{be=2, not=1, or=1, to=2}`}
+  starter={`import java.util.*;
+
+public class Main {
+    static Map<String, Integer> firstSeen(String[] words) {
+        Map<String, Integer> m = new HashMap<>();   // TODO: right map?
+        for (String w : words) m.merge(w, 1, Integer::sum);
+        return m;
+    }
+
+    static Map<String, Integer> alphabetical(String[] words) {
+        Map<String, Integer> m = new HashMap<>();   // TODO: right map?
+        for (String w : words) m.merge(w, 1, Integer::sum);
+        return m;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        String[] words = "to be or not to be".split(" ");
+        System.out.println(firstSeen(words));
+        System.out.println(alphabetical(words));
+    }
+}
+`}
+  hint="Insertion order → new LinkedHashMap<>(); sorted keys → new TreeMap<>()."
+  solution={`import java.util.*;
+
+public class Main {
+    static Map<String, Integer> firstSeen(String[] words) {
+        Map<String, Integer> m = new LinkedHashMap<>();
+        for (String w : words) m.merge(w, 1, Integer::sum);
+        return m;
+    }
+
+    static Map<String, Integer> alphabetical(String[] words) {
+        Map<String, Integer> m = new TreeMap<>();
+        for (String w : words) m.merge(w, 1, Integer::sum);
+        return m;
+    }
+}
+`}
+  tests={[{ name: 'two orders', equals: '{to=2, be=2, or=1, not=1}\n{be=2, not=1, or=1, to=2}' }]}
+/>
+
+<CodeExercise
+  title="CtCI 13.4 — Generics"
+  heading="Exercise 13.4: a bounded generic method"
+  lang="java"
+  filename="Main.java"
+  prompt={`Java generics are checked by the compiler, then ERASED: at runtime a List<String> is just a List. Bounds tell the compiler what a T can do.
+
+Write static <T extends Comparable<T>> T maxOf(List<T> items): it returns the largest item, or null for an empty list. The bound T extends Comparable<T> is what lets you call compareTo.`}
+  sampleLog={`9
+pear
+null`}
+  starter={`import java.util.*;
+
+public class Main {
+    // TODO: static <T extends Comparable<T>> T maxOf(List<T> items)
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(maxOf(List.of(4, 9, 2)));
+        System.out.println(maxOf(List.of("apple", "pear", "fig")));
+        System.out.println(maxOf(new ArrayList<Integer>()));
+    }
+}
+`}
+  hint="Start with best = null and replace it whenever best == null or x.compareTo(best) > 0."
+  solution={`import java.util.*;
+
+public class Main {
+    static <T extends Comparable<T>> T maxOf(List<T> items) {
+        T best = null;
+        for (T x : items) {
+            if (best == null || x.compareTo(best) > 0) best = x;
+        }
+        return best;
+    }
+}
+`}
+  sourceChecks={[{ name: 'bounded type', pattern: 'T\\s+extends\\s+Comparable', must: true, hint: '<T extends Comparable<T>>' }]}
+  tests={[{ name: 'ints, strings, empty', equals: '9\npear\nnull' }]}
+/>
+
+<CodeExercise
+  title="CtCI 13.6 — Object Reflection"
+  heading="Exercise 13.6: reflection"
+  lang="java"
+  filename="Main.java"
+  prompt={`Reflection lets a program inspect and call classes, methods and fields by NAME at runtime. Frameworks use it for things like JUnit finding @Test methods, or Spring creating beans.
+
+Write call(Object target, String methodName, int arg): look up the method with getClass().getMethod(methodName, int.class), invoke it, and return the result. If the method doesn't exist, return the string "no such method".`}
+  sampleLog={`10
+25
+no such method`}
+  starter={`public class Main {
+    public static class Calculator {
+        public int doubleIt(int x) { return x * 2; }
+        public int square(int x) { return x * x; }
+    }
+
+    static Object call(Object target, String methodName, int arg) {
+        // TODO
+        return null;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Calculator c = new Calculator();
+        System.out.println(call(c, "doubleIt", 5));
+        System.out.println(call(c, "square", 5));
+        System.out.println(call(c, "cube", 5));
+    }
+}
+`}
+  hint="getMethod(name, int.class) then m.invoke(target, arg). Catch NoSuchMethodException first, then ReflectiveOperationException."
+  solution={`public class Main {
+    public static class Calculator {
+        public int doubleIt(int x) { return x * 2; }
+        public int square(int x) { return x * x; }
+    }
+
+    static Object call(Object target, String methodName, int arg) {
+        try {
+            java.lang.reflect.Method m = target.getClass().getMethod(methodName, int.class);
+            return m.invoke(target, arg);
+        } catch (NoSuchMethodException e) {
+            return "no such method";
+        } catch (ReflectiveOperationException e) {
+            return "error: " + e;
+        }
+    }
+}
+`}
+  sourceChecks={[{ name: 'uses reflection', pattern: 'getMethod\\s*\\(', must: true, hint: 'target.getClass().getMethod(methodName, int.class)' }]}
+  tests={[{ name: 'by name', equals: '10\n25\nno such method' }]}
+/>
+
+<CodeExercise
+  title="CtCI 13.7 — Lambda Expressions"
+  heading="Exercise 13.7: streams"
+  lang="java"
+  filename="Main.java"
+  prompt={`Country has a name, a continent and a population. Using streams (no for loops):
+
+1. getPopulation(countries, continent): filter by continent, mapToInt to the population, then sum.
+2. largestNames(countries, n): the names of the n most populous countries, largest first. Sort with Comparator.comparingInt(...).reversed(), then limit(n), map to the name, and collect to a List.`}
+  sampleLog={`230
+[Gamma, Delta]`}
+  starter={`import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+    static class Country {
+        private final String name, continent;
+        private final int population;
+        Country(String name, String continent, int population) {
+            this.name = name;
+            this.continent = continent;
+            this.population = population;
+        }
+        String name() { return name; }
+        String continent() { return continent; }
+        int population() { return population; }
+    }
+
+    static int getPopulation(List<Country> countries, String continent) {
+        // TODO
+        return 0;
+    }
+
+    static List<String> largestNames(List<Country> countries, int n) {
+        // TODO
+        return List.of();
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        List<Country> cs = List.of(
+                new Country("Alpha", "Europe", 80),
+                new Country("Beta", "Europe", 150),
+                new Country("Gamma", "Asia", 900),
+                new Country("Delta", "Asia", 300),
+                new Country("Epsilon", "Africa", 120));
+        System.out.println(getPopulation(cs, "Europe"));
+        System.out.println(largestNames(cs, 2));
+    }
+}
+`}
+  hint="filter(c -> c.continent().equals(continent)).mapToInt(Country::population).sum()"
+  solution={`import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+    static class Country {
+        private final String name, continent;
+        private final int population;
+        Country(String name, String continent, int population) {
+            this.name = name;
+            this.continent = continent;
+            this.population = population;
+        }
+        String name() { return name; }
+        String continent() { return continent; }
+        int population() { return population; }
+    }
+
+    static int getPopulation(List<Country> countries, String continent) {
+        return countries.stream()
+                .filter(c -> c.continent().equals(continent))
+                .mapToInt(Country::population)
+                .sum();
+    }
+
+    static List<String> largestNames(List<Country> countries, int n) {
+        return countries.stream()
+                .sorted(Comparator.comparingInt(Country::population).reversed())
+                .limit(n)
+                .map(Country::name)
+                .collect(Collectors.toList());
+    }
+}
+`}
+  sourceChecks={[{ name: 'no for loop', pattern: '\\bfor\\s*\\(', must: false, hint: 'use stream operations' }]}
+  tests={[{ name: 'sum and top 2', equals: '230\n[Gamma, Delta]' }]}
+/>
+
+<CodeExercise
+  title="equals and hashCode"
+  heading="Exercise: equals and hashCode"
+  lang="java"
+  filename="Main.java"
+  prompt={`HashSet and HashMap first look up an object's hashCode bucket, then call equals. Override only equals, and two "equal" points land in different buckets, so the set keeps duplicates.
+
+Override BOTH in Point: equal when x and y match, and hashCode = Objects.hash(x, y). The contract: if a.equals(b), then a.hashCode() == b.hashCode().`}
+  sampleLog={`1
+true`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class Point {
+        final int x, y;
+        Point(int x, int y) { this.x = x; this.y = y; }
+
+        // TODO: equals and hashCode
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Set<Point> set = new HashSet<>();
+        set.add(new Point(1, 2));
+        set.add(new Point(1, 2));
+        System.out.println(set.size());
+        System.out.println(set.contains(new Point(1, 2)));
+    }
+}
+`}
+  hint="equals takes Object (not Point!). Check instanceof, cast, compare x and y. hashCode returns Objects.hash(x, y)."
+  solution={`import java.util.*;
+
+public class Main {
+    static class Point {
+        final int x, y;
+        Point(int x, int y) { this.x = x; this.y = y; }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Point)) return false;
+            Point p = (Point) o;
+            return x == p.x && y == p.y;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(x, y);
+        }
+    }
+}
+`}
+  tests={[{ name: 'dedupes', equals: '1\ntrue' }]}
+/>
+
+---
+
+## Summary
+
+- Overload = compile time, by argument types. Override = runtime, by object type. Use `@Override`.
+- `final` / `finally` / `finalize`: constant, always-runs cleanup, and a deprecated GC hook.
+- Choose `HashMap` for speed, `TreeMap` for sorted keys, `LinkedHashMap` for insertion or access order.
+- Generics use erasure (no primitives, no `new T()`). Templates generate code per type.
+- Reflection works by name at runtime. Lambdas + streams give you filter → map → reduce.
+- Override `equals` **and** `hashCode` together.
+
+Next: [Check — 13. Java](./ch13-check).
+

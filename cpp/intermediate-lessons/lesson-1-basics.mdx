@@ -1,0 +1,416 @@
+---
+sidebar_position: 1
+title: "1. Basics: Pointers, References & Casts"
+---
+
+# 1. Basics: Pointers, References & Casts
+
+> **Inspired by:** Scott Meyers, *More Effective C++* (Chapter 1 "Basics", Items 1–4). The explanations, examples and exercises are our own, and updated for modern C++: `unique_ptr` instead of `auto_ptr`, `noexcept` instead of exception specifications, and move semantics.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+This track picks up where the C++ basics stop. It is organized like the six chapters of *More Effective C++*: basics, operators, exceptions, efficiency, techniques and design. Each lesson explains why the rule exists, then makes you write the code.
+
+This first lesson covers four "basics" that trip up even experienced programmers: when to use a **pointer** or a **reference**, which **cast** to use, why **arrays and polymorphism** don't mix, and when to leave out a **default constructor**.
+
+---
+
+## Item 1 — Pointers vs references
+
+| | <Hl c="orange">Pointer</Hl> `T*` | <Hl c="orange">Reference</Hl> `T&` |
+| --- | --- | --- |
+| Can be null | yes, so callers must check | <Hl c="green">no</Hl>: there is always an object |
+| Re-seatable | yes (`p = &other;`) | no: `r = other;` assigns *into* the referred object |
+| Must be initialized | no | <Hl c="green">yes</Hl> |
+| Use it when | "maybe nothing", or it must change targets | there is always exactly one object |
+
+```cpp
+string& r = s1;   // r IS s1 from now on
+r = s2;           // copies s2's VALUE into s1; r still refers to s1
+```
+
+<Hl c="red">There is no such thing as a null reference.</Hl> `int& r = *p;` with a null `p` is already undefined behavior, so code never needs to test a reference for null. Operators that must be assignable, like `operator[]`, return references.
+
+---
+
+## Item 2 — Prefer C++-style casts
+
+A C cast `(T)x` can do almost anything, and you can't search your code for it. C++ splits it into four named casts, each with one job:
+
+| Cast | Use for | Example |
+| --- | --- | --- |
+| <Hl c="green">`static_cast`</Hl> | ordinary, well-defined conversions | `static_cast<double>(sum)` |
+| `const_cast` | removing `const` / `volatile` (and nothing else) | calling an old API that does not modify |
+| <Hl c="purple">`dynamic_cast`</Hl> | safe downcasts in a polymorphic hierarchy | `dynamic_cast<Circle*>(shape)` → `nullptr` if it is not one |
+| <Hl c="red">`reinterpret_cast`</Hl> | low-level bit reinterpretation | rarely portable; avoid |
+
+The compiler refuses to let `static_cast` remove `const`, or `const_cast` change a type. Each cast says exactly what you intended.
+
+---
+
+## Item 3 — Never treat arrays polymorphically
+
+<LessonFigure src="/img/cpp-intermediate/array-stride.svg" alt="Base pointer stepping by sizeof(Base) through Derived objects" caption="arr[i] means *(arr + i), and the step size comes from the static type" maxWidth={640} />
+
+Inheritance lets a `Derived*` act as a `Base*`, but an **array** of `Derived` is not an array of `Base`. Indexing computes addresses with `sizeof(Base)`, so every element after the first is read from the wrong place. `delete[] basePtr` on a `Derived` array is also undefined. <Hl c="green">Keep polymorphic objects behind pointers</Hl>: `vector<unique_ptr<Base>>`. (A concrete class should usually not be a base class anyway; see [Lesson 8](./lesson-8-design).)
+
+---
+
+## Item 4 — Avoid gratuitous default constructors
+
+A default constructor is fine when "empty" makes sense (an empty string or vector). But if an object needs data to be meaningful (an `EquipmentPiece` needs an id), a default constructor forces every member function to handle a <Hl c="red">half-initialized object</Hl>. Leave it out, and use:
+
+- `vector` with `reserve` + `emplace_back` to build elements in place with real arguments;
+- an array of pointers (or smart pointers) when you need fixed-size storage;
+- the cost: some templates require a default constructor, and that requirement shows up in their documentation.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Pointer or reference?"
+  heading="Exercise: Pointer or reference?"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Two functions, two different jobs:
+
+1. findById(roster, id) might find NOTHING, so it returns a pointer: const Student* (nullptr when there is no match).
+2. addPoints(s, pts) always works on a real student, so it takes a reference: Student&. It can never be null, and the caller doesn't write &.
+
+main prints the found names, a miss, and a score after addPoints.`}
+  sampleLog={`Ana
+(none)
+Ben 95`}
+  starter={`const Student* findById(const vector<Student>& roster, int id) {
+    // TODO
+    return nullptr;
+}
+
+void addPoints(Student s, int pts) {   // TODO: fix the parameter type
+    s.score += pts;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+struct Student {
+    int id;
+    string name;
+    int score;
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<Student> roster = {{1, "Ana", 88}, {2, "Ben", 90}};
+    const Student* a = findById(roster, 1);
+    cout << (a ? a->name : "(none)") << endl;
+    const Student* z = findById(roster, 9);
+    cout << (z ? z->name : "(none)") << endl;
+    addPoints(roster[1], 5);
+    cout << roster[1].name << " " << roster[1].score << endl;
+    return 0;
+}
+`}
+  hint="Loop with const Student& s and return &s on a match. Change addPoints to take Student&."
+  solution={`const Student* findById(const vector<Student>& roster, int id) {
+    for (const Student& s : roster) {
+        if (s.id == id) return &s;
+    }
+    return nullptr;
+}
+
+void addPoints(Student& s, int pts) {
+    s.score += pts;
+}
+`}
+  sourceChecks={[{name: 'reference parameter', pattern: 'addPoints\\s*\\(\\s*Student\\s*&', must: true, hint: 'void addPoints(Student& s, int pts)'}]}
+  tests={[{"name": "find, miss, update", "equals": "Ana\n(none)\nBen 95"}]}
+/>
+
+<CodeExercise
+  title="Named casts instead of C casts"
+  heading="Exercise: Named casts instead of C casts"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Rewrite the C-style casts with the C++ casts that say what you mean:
+
+• average: convert the int sum to double with static_cast before dividing (otherwise 7 / 2 == 3).
+• show: the old C function legacyPrint takes a non-const char* but never writes through it, so strip the const with const_cast.
+
+Named casts are easy to search for, and the compiler rejects the dangerous mix-ups that a C cast silently allows.`}
+  sampleLog={`3.5
+legacy: hello`}
+  starter={`double average(int sum, int count) {
+    return (double)sum / count;            // TODO: C++ cast
+}
+
+void show(const string& s) {
+    legacyPrint((char*)s.c_str());         // TODO: C++ cast
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+// An old C API: takes char* but only reads it.
+void legacyPrint(char* text) {
+    cout << "legacy: " << text << endl;
+}
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << average(7, 2) << endl;
+    show("hello");
+    return 0;
+}
+`}
+  hint="static_cast<double>(sum) / count and legacyPrint(const_cast<char*>(s.c_str()))."
+  solution={`double average(int sum, int count) {
+    return static_cast<double>(sum) / count;
+}
+
+void show(const string& s) {
+    legacyPrint(const_cast<char*>(s.c_str()));
+}
+`}
+  sourceChecks={[{name: 'no C-style casts', pattern: '\\(\\s*(double|char\\s*\\*)\\s*\\)', must: false, hint: 'use static_cast / const_cast'}, {name: 'static_cast', pattern: 'static_cast<double>', must: true, hint: 'static_cast<double>(sum)'}, {name: 'const_cast', pattern: 'const_cast<char\\s*\\*>', must: true, hint: 'const_cast<char*>(s.c_str())'}]}
+  tests={[{"name": "two calls", "equals": "3.5\nlegacy: hello"}]}
+/>
+
+<CodeExercise
+  title="dynamic_cast for safe downcasts"
+  heading="Exercise: dynamic_cast for safe downcasts"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A vector holds different shapes behind Shape pointers. Write totalCircleRadius(shapes): use dynamic_cast<const Circle*> on each one. It returns nullptr when the object is NOT a Circle, so it is safe, unlike static_cast, which would just trust you.
+
+dynamic_cast needs a polymorphic base (at least one virtual function).`}
+  sampleLog={`2 circles, radius sum 4.5`}
+  starter={`double totalCircleRadius(const vector<unique_ptr<Shape>>& shapes, int& count) {
+    double sum = 0;
+    count = 0;
+    // TODO
+    return sum;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+struct Shape {
+    virtual ~Shape() = default;
+};
+struct Circle : Shape {
+    double radius;
+    explicit Circle(double r) : radius(r) {}
+};
+struct Square : Shape {
+    double side;
+    explicit Square(double s) : side(s) {}
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<unique_ptr<Shape>> shapes;
+    shapes.push_back(unique_ptr<Shape>(new Circle(1.5)));
+    shapes.push_back(unique_ptr<Shape>(new Square(2)));
+    shapes.push_back(unique_ptr<Shape>(new Circle(3)));
+    int n = 0;
+    double r = totalCircleRadius(shapes, n);
+    cout << n << " circles, radius sum " << r << endl;
+    return 0;
+}
+`}
+  hint="if (const Circle* c = dynamic_cast<const Circle*>(s.get())) { sum += c->radius; count++; }"
+  solution={`double totalCircleRadius(const vector<unique_ptr<Shape>>& shapes, int& count) {
+    double sum = 0;
+    count = 0;
+    for (const auto& s : shapes) {
+        if (const Circle* c = dynamic_cast<const Circle*>(s.get())) {
+            sum += c->radius;
+            count++;
+        }
+    }
+    return sum;
+}
+`}
+  sourceChecks={[{name: 'dynamic_cast', pattern: 'dynamic_cast<', must: true, hint: 'dynamic_cast<const Circle*>(s.get())'}]}
+  tests={[{"name": "mixed shapes", "equals": "2 circles, radius sum 4.5"}]}
+/>
+
+<CodeExercise
+  title="Never treat arrays polymorphically"
+  heading="Exercise: Never treat arrays polymorphically"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`printAll(const Base* arr, int n) walks the array with arr[i], stepping sizeof(Base) bytes. Pass it an array of Derived objects (which are bigger) and it reads from the middle of objects: undefined behavior.
+
+Rewrite printAll to take const vector<unique_ptr<Base>>& and call the virtual describe() on each element. Pointers are all the same size, so stepping through them is always safe.`}
+  sampleLog={`base 1
+derived 2 (+x)
+derived 3 (+x)`}
+  starter={`void printAll(const Base* arr, int n) {     // TODO: take a vector of unique_ptr<Base> instead
+    for (int i = 0; i < n; i++) cout << arr[i].describe() << endl;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+struct Base {
+    int id;
+    explicit Base(int i) : id(i) {}
+    virtual ~Base() = default;
+    virtual string describe() const { return "base " + to_string(id); }
+};
+struct Derived : Base {
+    double extra = 0.5;               // makes Derived bigger than Base
+    explicit Derived(int i) : Base(i) {}
+    string describe() const override { return "derived " + to_string(id) + " (+x)"; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<unique_ptr<Base>> items;
+    items.push_back(unique_ptr<Base>(new Base(1)));
+    items.push_back(unique_ptr<Base>(new Derived(2)));
+    items.push_back(unique_ptr<Base>(new Derived(3)));
+    printAll(items);
+    return 0;
+}
+`}
+  hint="void printAll(const vector<unique_ptr<Base>>& items) { for (const auto& p : items) cout << p->describe() << endl; }"
+  solution={`void printAll(const vector<unique_ptr<Base>>& items) {
+    for (const auto& p : items) cout << p->describe() << endl;
+}
+`}
+  sourceChecks={[{name: 'no array-of-Base parameter', pattern: 'const\\s+Base\\s*\\*\\s*arr', must: false, hint: 'take the vector'}]}
+  tests={[{"name": "three items", "equals": "base 1\nderived 2 (+x)\nderived 3 (+x)"}]}
+/>
+
+<CodeExercise
+  title="Avoid gratuitous default constructors"
+  heading="Exercise: Avoid gratuitous default constructors"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`An EquipmentPiece without an id makes no sense, so the class has NO default constructor. That is good design, but it means you can't write EquipmentPiece pieces[3];.
+
+Write makePieces(n): reserve space, then emplace_back each piece with ids 100, 101, … so the vector builds every object in place with a real id. Don't add a default constructor!`}
+  sampleLog={`built 100
+built 101
+built 102
+3 pieces, last id 102`}
+  starter={`vector<EquipmentPiece> makePieces(int n) {
+    vector<EquipmentPiece> pieces;
+    // TODO
+    return pieces;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+class EquipmentPiece {
+public:
+    int id;
+    explicit EquipmentPiece(int id) : id(id) { cout << "built " << id << endl; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<EquipmentPiece> v = makePieces(3);
+    cout << v.size() << " pieces, last id " << v.back().id << endl;
+    return 0;
+}
+`}
+  hint="pieces.reserve(n); then pieces.emplace_back(100 + i) in a loop. reserve avoids reallocations, so each object is built exactly once."
+  solution={`vector<EquipmentPiece> makePieces(int n) {
+    vector<EquipmentPiece> pieces;
+    pieces.reserve(n);
+    for (int i = 0; i < n; i++) pieces.emplace_back(100 + i);
+    return pieces;
+}
+`}
+  sourceChecks={[{name: 'no default constructor', pattern: 'EquipmentPiece\\s*\\(\\s*\\)', must: false, hint: 'keep the id required'}, {name: 'emplace_back', pattern: 'emplace_back', must: true, hint: 'pieces.emplace_back(100 + i)'}]}
+  tests={[{"name": "three pieces", "equals": "built 100\nbuilt 101\nbuilt 102\n3 pieces, last id 102"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-1-basics"
+  title="Basics check"
+  questions={[
+    {
+      prompt: 'Which is TRUE about references compared with pointers?',
+      choices: ['A reference can be null', 'A reference must be initialized and always refers to the same object', 'A reference can be re-seated with =', 'References support arithmetic'],
+      answer: 1,
+      why: 'Use a reference when there is always an object and it never changes. Use a pointer when "no object" is possible, or when you need to re-point it.',
+    },
+    {
+      prompt: 'operator[] on a container should return…',
+      choices: ['A pointer, so callers can check for null', 'A reference, so v[i] = x assigns into the element with no * needed', 'A copy', 'void'],
+      answer: 1,
+      why: 'Returning a pointer would force callers to write *v[i] = x.',
+    },
+    {
+      prompt: 'Which cast removes const?',
+      choices: ['static_cast', 'const_cast', 'dynamic_cast', 'reinterpret_cast'],
+      answer: 1,
+      why: 'Writing through it is undefined behavior if the object was really defined const. Use it only for APIs that do not modify.',
+    },
+    {
+      prompt: 'dynamic_cast<Circle*>(shapePtr) returns nullptr when…',
+      choices: ['shapePtr is a Circle', 'The object is not a Circle (or derived from one)', 'Circle has no virtual functions', 'Always'],
+      answer: 1,
+      why: 'For references, it throws std::bad_cast instead.',
+    },
+    {
+      prompt: 'Why is reinterpret_cast the most dangerous cast?',
+      choices: ['It is slow', 'It reinterprets raw bits (e.g. a function pointer as an int), so the result is implementation-defined and rarely portable', 'It removes const', 'It only works with templates'],
+      answer: 1,
+      why: 'Avoid it outside low-level code.',
+    },
+    {
+      prompt: 'A function takes const Base* arr and uses arr[i]. You pass an array of Derived (bigger than Base). What happens?',
+      choices: ['Works fine thanks to virtual functions', 'Undefined behavior: arr[i] steps by sizeof(Base), landing inside Derived objects', 'Compile error', 'It slices but works'],
+      answer: 1,
+      why: 'Deleting such an array through a Base* (delete[]) is undefined too. Store pointers instead.',
+    },
+    {
+      prompt: 'Why might you deliberately NOT give a class a default constructor?',
+      choices: ['To save memory', 'If an object has no meaning without some data (an id), a default constructor creates half-valid objects that every method must check', 'Default constructors are deprecated', 'Templates cannot use them'],
+      answer: 1,
+      why: 'The cost: arrays and some old containers need workarounds (vector + emplace_back, or an array of pointers).',
+    },
+  ]}
+/>
+
+## Summary
+
+- <Hl c="orange">Reference</Hl> = always an object, never re-seated. <Hl c="orange">Pointer</Hl> = may be null, may change.
+- Use named casts: `static_cast`, `const_cast`, `dynamic_cast`, and (rarely) `reinterpret_cast`.
+- Never index or `delete[]` a `Derived` array through a `Base*`. Store pointers.
+- Leave out the default constructor when an object needs data to make sense.
+
+
+Next: [2. Operators: Conversions, ++ and new](./lesson-2-operators).

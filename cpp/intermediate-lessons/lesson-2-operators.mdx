@@ -1,0 +1,404 @@
+---
+sidebar_position: 2
+title: "2. Operators: Conversions, ++ and new"
+---
+
+# 2. Operators: Conversions, ++ and new
+
+> **Inspired by:** Scott Meyers, *More Effective C++* (Chapter 2 "Operators", Items 5–8). The explanations, examples and exercises are our own, and updated for modern C++: `unique_ptr` instead of `auto_ptr`, `noexcept` instead of exception specifications, and move semantics.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Operators make user types feel built-in, which is exactly why getting them wrong is so confusing. This lesson covers **implicit conversions**, the two forms of **++**, why some operators must **never be overloaded**, and what `new` really does.
+
+---
+
+## Item 5 — Be wary of user-defined conversion functions
+
+The compiler can quietly convert types using:
+
+1. <Hl c="orange">single-argument constructors</Hl>: `Rational(int)` turns `5` into a `Rational`;
+2. <Hl c="orange">conversion operators</Hl>: `operator double()` turns a `Rational` into a `double`.
+
+That sounds convenient until it isn't. With `operator double()`, `cout << r` compiles even though you never wrote `operator<<`, and prints `0.5`. With an implicit `Array(int size)`, the typo `a == b[i]` compiles as "compare `a` with a temporary `Array` of size `b[i]`".
+
+<Hl c="green">Fix:</Hl> mark them `explicit`. Then the conversion happens only when you ask (`static_cast<double>(r)`, `Rational(3)`). Prefer named functions like `asDouble()` when a conversion is rarely needed.
+
+---
+
+## Item 6 — Prefix vs postfix ++ and --
+
+```cpp
+UPInt& operator++();          // prefix:  ++x   increment and fetch
+UPInt operator++(int);        // postfix: x++   fetch and increment (dummy int)
+```
+
+- Prefix returns a **reference** to the updated object. Postfix returns the **old value by copy**.
+- Implement postfix *in terms of* prefix, so they can never disagree.
+- Older advice returned a `const` copy from postfix to forbid `x++++`. In modern C++ that blocks move semantics, so return a plain copy.
+- Postfix creates a temporary, so for class types <Hl c="green">prefer ++i</Hl> when you don't need the old value.
+
+---
+
+## Item 7 — Never overload `&&`, `||`, or `,`
+
+The built-in versions have special rules: `&&` and `||` **short-circuit**, and the comma operator evaluates **left to right**. A user-defined `operator&&` is just a function call. <Hl c="red">Both arguments are evaluated first</Hl>, in an unspecified order, so code like `p && p->ok()` breaks. The language allows these overloads, but they can't keep the semantics users expect, so don't write them.
+
+---
+
+## Item 8 — The different meanings of `new` and `delete`
+
+| You write | What happens |
+| --- | --- |
+| <Hl c="blue">`new Widget(7)`</Hl> (the *new operator*) | 1. calls `operator new(sizeof(Widget))` for raw memory, 2. runs the constructor |
+| <Hl c="purple">`operator new(size)`</Hl> | only allocates raw memory, like `malloc`. **This** is what you can overload |
+| <Hl c="purple">`new (buf) Widget(7)`</Hl> (placement new) | only runs the constructor, in memory you supply |
+| `delete p` | runs the destructor, then calls `operator delete(p)` |
+| `new T[n]` / `delete[] p` | the array forms. <Hl c="red">Never mix them with `new` / `delete`</Hl> |
+
+Placement new is how containers like `vector` build elements in memory they reserved earlier. Objects built that way are destroyed with an explicit destructor call.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="explicit conversions"
+  heading="Exercise: explicit conversions"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Rational has two silent conversions that cause surprises:
+• a one-argument constructor Rational(int), so 5 quietly becomes a Rational;
+• operator double(), so a Rational quietly becomes a double. With it, cout << r prints 0.5 instead of 1/2, because the conversion wins over a missing operator<<.
+
+Mark the constructor explicit and make the conversion an explicit operator double(). Then add a real operator<< that prints num/den. main shows the conversion still works when you ASK for it with static_cast.`}
+  sampleLog={`1/2
+0.5
+3/1`}
+  starter={`class Rational {
+public:
+    int num, den;
+    Rational(int n, int d = 1) : num(n), den(d) {}        // TODO: explicit
+    operator double() const { return double(num) / den; } // TODO: explicit
+};
+
+// TODO: ostream& operator<<(ostream& os, const Rational& r)
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Rational half(1, 2);
+    cout << half << endl;
+    cout << static_cast<double>(half) << endl;
+    cout << Rational(3) << endl;
+    return 0;
+}
+`}
+  hint="explicit Rational(int n, int d = 1), explicit operator double() const, and return os << r.num << '/' << r.den; (with a string /)."
+  solution={`class Rational {
+public:
+    int num, den;
+    explicit Rational(int n, int d = 1) : num(n), den(d) {}
+    explicit operator double() const { return double(num) / den; }
+};
+
+ostream& operator<<(ostream& os, const Rational& r) {
+    return os << r.num << "/" << r.den;
+}
+`}
+  sourceChecks={[{name: 'explicit constructor', pattern: 'explicit\\s+Rational\\s*\\(', must: true, hint: 'explicit Rational(int n, int d = 1)'}, {name: 'explicit conversion', pattern: 'explicit\\s+operator\\s+double', must: true, hint: 'explicit operator double() const'}]}
+  tests={[{"name": "prints", "equals": "1/2\n0.5\n3/1"}]}
+/>
+
+<CodeExercise
+  title="Prefix and postfix ++"
+  heading="Exercise: Prefix and postfix ++"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Give Counter both increments:
+• prefix ++c: increment, then return *this by reference (Counter&);
+• postfix c++: takes a dummy int parameter, saves a copy of the old value, calls the PREFIX version, and returns the old copy by value.
+
+Writing postfix in terms of prefix keeps the two consistent. Postfix has to make a copy, so prefer ++c when you don't need the old value.`}
+  sampleLog={`2 1
+2 2
+4`}
+  starter={`class Counter {
+public:
+    int value = 0;
+    // TODO: Counter& operator++()
+    // TODO: Counter operator++(int)
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Counter c;
+    ++c;
+    Counter before = c++;
+    cout << c.value << " " << before.value << endl;
+    Counter& same = ++c;
+    same.value--;
+    cout << c.value << " " << same.value << endl;
+    ++++c;
+    cout << c.value << endl;
+    return 0;
+}
+`}
+  hint="Prefix: ++value; return *this. Postfix: Counter old = *this; ++*this; return old;"
+  solution={`class Counter {
+public:
+    int value = 0;
+
+    Counter& operator++() {
+        ++value;
+        return *this;
+    }
+
+    Counter operator++(int) {
+        Counter old = *this;
+        ++*this;
+        return old;
+    }
+};
+`}
+  sourceChecks={[{name: 'postfix uses prefix', pattern: '\\+\\+\\s*\\*\\s*this', must: true, hint: '++*this inside operator++(int)'}]}
+  tests={[{"name": "both forms", "equals": "2 1\n2 2\n4"}]}
+/>
+
+<CodeExercise
+  title="Short-circuit and overloaded &&"
+  heading="Exercise: Short-circuit and overloaded &&"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Built-in && and || stop early: in p && p->ok(), the right side never runs when p is null. If you OVERLOAD operator&&, it becomes an ordinary function call: both arguments are evaluated first, in an unspecified order, so short-circuiting is lost.
+
+The given Check type overloads operator&& (bad!). Write allPass(checks), which returns true when every check passes and calls run() on as few checks as possible: use the built-in && on bools, or return as soon as one fails. main counts the run() calls.`}
+  sampleLog={`false, ran 2
+true, ran 3`}
+  starter={`bool allPass(vector<Check>& checks) {
+    // TODO: stop at the first failure
+    return false;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+struct Check {
+    static int runs;
+    bool result;
+    explicit Check(bool r) : result(r) {}
+    bool run() { runs++; return result; }
+};
+int Check::runs = 0;
+
+// A BAD idea: this overload evaluates both sides, so there is no short-circuit.
+bool operator&&(Check& a, Check& b) { return a.run() & b.run(); }
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<Check> a = {Check(true), Check(false), Check(true)};
+    bool r1 = allPass(a);
+    cout << boolalpha << r1 << ", ran " << Check::runs << endl;
+    Check::runs = 0;
+    vector<Check> b = {Check(true), Check(true), Check(true)};
+    bool r2 = allPass(b);
+    cout << r2 << ", ran " << Check::runs << endl;
+    return 0;
+}
+`}
+  hint="Loop: if (!c.run()) return false; and return true after the loop."
+  solution={`bool allPass(vector<Check>& checks) {
+    for (Check& c : checks) {
+        if (!c.run()) return false;
+    }
+    return true;
+}
+`}
+  sourceChecks={[{name: 'no overloaded && use', pattern: '\\)\\s*&&\\s*[a-zA-Z_]+\\s*\\[|Check\\s*&&', must: false, hint: 'compare bools, not Check objects'}]}
+  tests={[{"name": "stops early", "equals": "false, ran 2\ntrue, ran 3"}]}
+/>
+
+<CodeExercise
+  title="Placement new"
+  heading="Exercise: Placement new"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`The new OPERATOR (new Widget(7)) does two things: it calls operator new to get raw memory, then runs the constructor. Placement new does only the second part, in memory you already own:
+
+1. Construct a Widget(7) inside buffer with new (buffer) Widget(7).
+2. Use it.
+3. Destroy it by calling the destructor explicitly: w->~Widget(). NEVER call delete on it, because delete would try to free memory that new didn't allocate.`}
+  sampleLog={`ctor 7
+value 7
+dtor 7
+same address: 1`}
+  starter={`void demo() {
+    alignas(Widget) unsigned char buffer[sizeof(Widget)];
+    // TODO: placement-new a Widget(7) into buffer, print its value, destroy it
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <new>
+using namespace std;
+
+struct Widget {
+    int value;
+    explicit Widget(int v) : value(v) { cout << "ctor " << v << endl; }
+    ~Widget() { cout << "dtor " << value << endl; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    demo();
+    return 0;
+}
+`}
+  hint="Widget* w = new (buffer) Widget(7); then w->~Widget(); (no delete)."
+  solution={`void demo() {
+    alignas(Widget) unsigned char buffer[sizeof(Widget)];
+    Widget* w = new (buffer) Widget(7);
+    cout << "value " << w->value << endl;
+    w->~Widget();
+    cout << "same address: " << (static_cast<void*>(w) == static_cast<void*>(buffer)) << endl;
+}
+`}
+  sourceChecks={[{name: 'placement new', pattern: 'new\\s*\\(\\s*buffer\\s*\\)', must: true, hint: 'new (buffer) Widget(7)'}, {name: 'no delete', pattern: '\\bdelete\\b', must: false, hint: 'call the destructor instead'}]}
+  tests={[{"name": "lifecycle", "equals": "ctor 7\nvalue 7\ndtor 7\nsame address: 1"}]}
+/>
+
+<CodeExercise
+  title="Class-specific operator new"
+  heading="Exercise: Class-specific operator new"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`You can't change what the new operator does, but you CAN change how memory is allocated by overloading operator new and operator delete for one class.
+
+Give Node a static operator new(size_t size) that counts allocations in Node::allocs and gets the memory from ::operator new(size). Give it a matching static operator delete(void* p) that counts frees and calls ::operator delete(p). The constructor still runs as usual.`}
+  sampleLog={`allocs 3, frees 3`}
+  starter={`struct Node {
+    static int allocs, frees;
+    int value;
+    explicit Node(int v) : value(v) {}
+    // TODO: operator new / operator delete
+};
+int Node::allocs = 0;
+int Node::frees = 0;
+`}
+  wrapPrefix={`#include <iostream>
+#include <new>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<Node*> nodes;
+    for (int i = 0; i < 3; i++) nodes.push_back(new Node(i));
+    for (Node* n : nodes) delete n;
+    cout << "allocs " << Node::allocs << ", frees " << Node::frees << endl;
+    return 0;
+}
+`}
+  hint="static void* operator new(size_t size) { allocs++; return ::operator new(size); } and the mirror operator delete."
+  solution={`struct Node {
+    static int allocs, frees;
+    int value;
+    explicit Node(int v) : value(v) {}
+
+    static void* operator new(size_t size) {
+        allocs++;
+        return ::operator new(size);
+    }
+
+    static void operator delete(void* p) {
+        frees++;
+        ::operator delete(p);
+    }
+};
+int Node::allocs = 0;
+int Node::frees = 0;
+`}
+  sourceChecks={[{name: 'operator new', pattern: 'operator\\s+new\\s*\\(\\s*(std::)?size_t', must: true, hint: 'static void* operator new(size_t size)'}]}
+  tests={[{"name": "counted", "equals": "allocs 3, frees 3"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-2-operators"
+  title="Operators check"
+  questions={[
+    {
+      prompt: 'Why are implicit conversions (single-argument constructors, conversion operators) risky?',
+      choices: ['They are slow', 'The compiler applies them silently, so mistakes like comparing an Array with an int compile and do the wrong thing', 'They are not allowed in C++', 'They break inheritance'],
+      answer: 1,
+      why: 'Mark single-argument constructors and conversion operators explicit unless the conversion is truly natural.',
+    },
+    {
+      prompt: 'How does the compiler tell prefix and postfix operator++ apart?',
+      choices: ['By the return type', 'The postfix version takes a dummy int parameter', 'By the const qualifier', 'It cannot'],
+      answer: 1,
+      why: 'operator++() is prefix and operator++(int) is postfix. The int is always 0 and never used.',
+    },
+    {
+      prompt: 'Why should you prefer ++i to i++ for class types like iterators?',
+      choices: ['It is safer', 'Postfix must create and return a copy of the old value; prefix does not', 'Postfix is undefined', 'Prefix works on const objects'],
+      answer: 1,
+      why: 'For ints the compiler optimizes the copy away, but for user types it may not.',
+    },
+    {
+      prompt: 'Why should you never overload &&, || or the comma operator?',
+      choices: ['They cannot be overloaded', 'Overloads turn them into ordinary function calls: both operands are always evaluated (no short-circuit), in an unspecified order', 'They are slow', 'Only member overloads are allowed'],
+      answer: 1,
+      why: 'Users rely on short-circuit semantics such as p && p->x.',
+    },
+    {
+      prompt: 'What is the difference between the new operator and operator new?',
+      choices: ['They are the same', 'The new operator (new T) calls operator new to allocate raw memory, then runs the constructor; operator new only allocates', 'operator new runs constructors', 'The new operator only allocates'],
+      answer: 1,
+      why: 'You can overload operator new to customize allocation, but not the new operator.',
+    },
+    {
+      prompt: 'You built an object with placement new in your own buffer. How do you end its life?',
+      choices: ['delete p', 'Call the destructor explicitly (p->~T()), then reuse or release the buffer yourself', 'free(p)', 'Do nothing'],
+      answer: 1,
+      why: 'delete would try to free memory that operator new never allocated.',
+    },
+    {
+      prompt: 'new T[n] must be paired with…',
+      choices: ['delete', 'delete[]', 'free', 'operator delete'],
+      answer: 1,
+      why: 'Mixing the array and non-array forms is undefined behavior. Better still, use vector<T>.',
+    },
+  ]}
+/>
+
+## Summary
+
+- Make single-argument constructors and conversion operators `explicit` unless the conversion is natural.
+- `++x` returns a reference, `x++` returns the old value by copy. Write postfix using prefix.
+- Never overload `&&`, `||` or `,`, because you lose short-circuiting and the evaluation order.
+- The *new operator* = `operator new` (allocate) + constructor. Placement new = constructor only.
+
+
+Next: [3. Exceptions and RAII](./lesson-3-exceptions).

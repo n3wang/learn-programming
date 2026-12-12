@@ -1,0 +1,468 @@
+---
+sidebar_position: 7
+title: "7. Techniques II: Reference Counting, Proxies & Double Dispatch"
+---
+
+# 7. Techniques II: Reference Counting, Proxies & Double Dispatch
+
+> **Inspired by:** Scott Meyers, *More Effective C++* (Chapter 5 "Techniques", Items 29–31). The explanations, examples and exercises are our own, and updated for modern C++: `unique_ptr` instead of `auto_ptr`, `noexcept` instead of exception specifications, and move semantics.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The rest of the *Techniques* chapter: **reference counting** (sharing one value among many objects), **proxy classes** (objects that stand in for other objects), and making a function **virtual on two objects** at once.
+
+---
+
+## Item 29 — Reference counting
+
+<LessonFigure src="/img/cpp-intermediate/refcount-cow.svg" alt="Two strings sharing one counted value, then splitting on write" caption="Copies share; the first write makes a private copy" maxWidth={640} />
+
+Many objects with the same value can **share one representation** with a counter:
+
+- copy → point at the same value, `++refs` (O(1), no allocation);
+- destroy → `--refs`; the last one deletes the value;
+- <Hl c="purple">write → copy-on-write</Hl>: if the value is shared, make a private copy first.
+
+The pitfalls the book explains:
+- handing out references (`char&`) or pointers into a shared value, so a later copy shares it while someone can still write: mark the value **unshareable** once a reference escapes;
+- thread safety: the counter needs atomic updates (as `shared_ptr` does).
+
+Today you rarely write the counter yourself: <Hl c="green">`shared_ptr<T>`</Hl> *is* reference counting. `std::string` gave up COW in C++11 because of exactly these pitfalls.
+
+---
+
+## Item 30 — Proxy classes
+
+<LessonFigure src="/img/cpp-intermediate/proxy-class.svg" alt="data[r] returns a RowProxy whose [c] returns the cell" caption="A proxy remembers where it came from and finishes the job later" maxWidth={640} />
+
+A <Hl c="purple">proxy</Hl> is an object that stands in for another one:
+
+| Use | How |
+| --- | --- |
+| multi-dimensional `a[r][c]` | `a[r]` returns a `RowProxy`, whose `operator[]` returns the cell |
+| reads vs writes in `s[i]` | `s[i]` returns a `CharProxy`: `operator char()` = read, `operator=(char)` = write (copy-on-write only here) |
+| suppressing conversions | a proxy type in a constructor's signature blocks unwanted implicit conversions (`explicit` does this directly today) |
+
+<Hl c="red">Limits:</Hl> a proxy is not the real object. `&s[i]` has the wrong type, calling the real type's member functions through it needs forwarding, and the language applies only **one** user-defined conversion implicitly. `vector<bool>::reference` is the famous standard-library proxy, with all these surprises.
+
+---
+
+## Item 31 — Making functions virtual with respect to more than one object
+
+<LessonFigure src="/img/cpp-intermediate/double-dispatch.svg" alt="A 3 by 3 table of collision results" caption="Each (a, b) pair has its own behavior" maxWidth={560} />
+
+`collide(a, b)` must pick its behavior from the dynamic types of **both** objects, but a virtual call only looks at one. Options:
+
+1. <Hl c="purple">Two virtual calls</Hl> (the visitor idea): `a.collide(b)` → inside it `*this` has a known type → `b.hitBy(*this)` picks the overload. Fast and type-safe, but every class must list every other class.
+2. **A lookup table** from (type, type) to a function: adding a type doesn't change existing classes, at the cost of RTTI and a lookup.
+3. Modern C++: `std::variant<Ship, Station, Asteroid>` + `std::visit` with two arguments handles every pair, checked by the compiler.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Copy-on-write string"
+  heading="Exercise: Copy-on-write string"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Build reference counting by hand. CowString points at a shared Value { int refs; string data; }.
+
+• Constructor: new Value with refs = 1.
+• Copy constructor: share the other's Value and ++refs.
+• Destructor: --refs, and delete the Value when it reaches 0.
+• char get(int i) const: reading never copies.
+• void set(int i, char c): if the Value is shared (refs > 1), detach first: --refs on the old one, and make a private copy with refs = 1. Then write.
+(Copy assignment is deleted to keep the exercise short.)`}
+  sampleLog={`a=hello b=hello shared refs 2
+a=hello b=jello refs 1 1
+Values alive after scope: 0`}
+  starter={`class CowString {
+    struct Value {
+        int refs;
+        string data;
+    };
+    Value* v;
+public:
+    explicit CowString(const string& s) : v(new Value{1, s}) {}
+    CowString(const CowString& o) : v(new Value{1, o.v->data}) {}   // TODO: share instead
+    ~CowString() { delete v; }                                      // TODO: count down
+    CowString& operator=(const CowString&) = delete;
+    char get(int i) const { return v->data[i]; }
+    void set(int i, char c) { v->data[i] = c; }                    // TODO: detach if shared
+    int refs() const { return v->refs; }
+    const string& str() const { return v->data; }
+    static int alive;
+};
+int CowString::alive = 0;
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    {
+        CowString a("hello");
+        CowString b(a);
+        cout << "a=" << a.str() << " b=" << b.str() << (a.get(0) == b.get(0) ? " shared" : "") << " refs " << a.refs() << endl;
+        b.set(0, 'j');
+        cout << "a=" << a.str() << " b=" << b.str() << " refs " << a.refs() << " " << b.refs() << endl;
+    }
+    cout << "Values alive after scope: " << CowString::alive << endl;
+    return 0;
+}
+`}
+  hint="Copy: v(o.v) { v->refs++; }. Destructor: if (--v->refs == 0) delete v;. set: if (v->refs > 1) { v->refs--; v = new Value(1, v->data); }. Give Value a constructor and destructor that update alive."
+  solution={`class CowString {
+    struct Value {
+        int refs;
+        string data;
+        Value(int r, const string& d) : refs(r), data(d) { alive++; }
+        ~Value() { alive--; }
+    };
+    Value* v;
+public:
+    explicit CowString(const string& s) : v(new Value(1, s)) {}
+    CowString(const CowString& o) : v(o.v) { v->refs++; }
+    ~CowString() {
+        if (--v->refs == 0) delete v;
+    }
+    CowString& operator=(const CowString&) = delete;
+    char get(int i) const { return v->data[i]; }
+    void set(int i, char c) {
+        if (v->refs > 1) {
+            v->refs--;
+            v = new Value(1, v->data);
+        }
+        v->data[i] = c;
+    }
+    int refs() const { return v->refs; }
+    const string& str() const { return v->data; }
+    static int alive;
+};
+int CowString::alive = 0;
+`}
+  sourceChecks={[{name: 'shares on copy', pattern: 'v\\s*\\(\\s*o\\.v\\s*\\)', must: true, hint: 'CowString(const CowString& o) : v(o.v) { v->refs++; }'}]}
+  tests={[{"name": "share then split", "equals": "a=hello b=hello shared refs 2\na=hello b=jello refs 1 1\nValues alive after scope: 0"}]}
+/>
+
+<CodeExercise
+  title="Array2D with a row proxy"
+  heading="Exercise: Array2D with a row proxy"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`C++ has no operator[][]. To make grid[r][c] work on a class, grid[r] returns a small proxy object that remembers the row, and the proxy's own operator[] returns the cell.
+
+Write Array2D::RowProxy (holding a pointer to the Array2D and the row) with int& operator[](int c), and Array2D::operator[](int r) returning RowProxy. Store cells in one vector<int> in row-major order: index r * cols + c.`}
+  sampleLog={`0 1 2 3
+10 11 12 13
+20 21 22 23
+sum 138`}
+  starter={`class Array2D {
+    int rows, cols;
+    vector<int> cells;
+public:
+    Array2D(int r, int c) : rows(r), cols(c), cells(r * c, 0) {}
+    int height() const { return rows; }
+    int width() const { return cols; }
+    // TODO: class RowProxy and operator[]
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Array2D grid(3, 4);
+    for (int r = 0; r < grid.height(); r++)
+        for (int c = 0; c < grid.width(); c++) grid[r][c] = r * 10 + c;
+    int sum = 0;
+    for (int r = 0; r < grid.height(); r++) {
+        for (int c = 0; c < grid.width(); c++) {
+            cout << grid[r][c] << (c + 1 < grid.width() ? " " : "");
+            sum += grid[r][c];
+        }
+        cout << endl;
+    }
+    cout << "sum " << sum << endl;
+    return 0;
+}
+`}
+  hint="RowProxy stores (Array2D*, row); its operator[] returns owner->cells[row * owner->cols + c]. Array2D::operator[] returns RowProxy(this, r)."
+  solution={`class Array2D {
+    int rows, cols;
+    vector<int> cells;
+public:
+    Array2D(int r, int c) : rows(r), cols(c), cells(r * c, 0) {}
+    int height() const { return rows; }
+    int width() const { return cols; }
+
+    class RowProxy {
+        Array2D* owner;
+        int row;
+    public:
+        RowProxy(Array2D* a, int r) : owner(a), row(r) {}
+        int& operator[](int c) { return owner->cells[row * owner->cols + c]; }
+    };
+
+    RowProxy operator[](int r) { return RowProxy(this, r); }
+};
+`}
+  sourceChecks={[{name: 'proxy class', pattern: 'class\\s+RowProxy|struct\\s+RowProxy', must: true, hint: 'class RowProxy { … };'}]}
+  tests={[{"name": "3x4 grid", "equals": "0 1 2 3\n10 11 12 13\n20 21 22 23\nsum 138"}]}
+/>
+
+<CodeExercise
+  title="Reads vs writes through a proxy"
+  heading="Exercise: Reads vs writes through a proxy"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A non-const operator[] can't tell whether s[i] is being read or written, so a copy-on-write string must copy even for reads. A proxy CAN tell:
+
+• Text::operator[](int i) returns a CharProxy.
+• CharProxy::operator char() const means a READ: return the character, never copy.
+• CharProxy& operator=(char c) means a WRITE: if the buffer is shared (use_count() > 1), make a private copy first (count it in Text::copies), then write.
+
+Text holds a shared_ptr<string>.`}
+  sampleLog={`reads ok: hello hello copies 0
+after write: hello jello copies 1`}
+  starter={`class Text {
+public:
+    static int copies;
+    shared_ptr<string> buf;
+    explicit Text(const string& s) : buf(make_shared<string>(s)) {}
+
+    char& operator[](int i) {          // TODO: return a CharProxy instead
+        if (buf.use_count() > 1) {
+            buf = make_shared<string>(*buf);
+            copies++;
+        }
+        return (*buf)[i];
+    }
+};
+int Text::copies = 0;
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Text a("hello");
+    Text b = a;
+    string ra, rb;
+    for (int i = 0; i < 5; i++) {
+        char ca = a[i];
+        char cb = b[i];
+        ra += ca;
+        rb += cb;
+    }
+    cout << "reads ok: " << ra << " " << rb << " copies " << Text::copies << endl;
+    b[0] = 'j';
+    cout << "after write: " << *a.buf << " " << *b.buf << " copies " << Text::copies << endl;
+    return 0;
+}
+`}
+  hint="Nested class CharProxy { Text& text; int index; } with operator char() const for reads and operator=(char) that copies when use_count() > 1, then writes."
+  solution={`class Text {
+public:
+    static int copies;
+    shared_ptr<string> buf;
+    explicit Text(const string& s) : buf(make_shared<string>(s)) {}
+
+    class CharProxy {
+        Text& text;
+        int index;
+    public:
+        CharProxy(Text& t, int i) : text(t), index(i) {}
+        operator char() const { return (*text.buf)[index]; }
+        CharProxy& operator=(char c) {
+            if (text.buf.use_count() > 1) {
+                text.buf = make_shared<string>(*text.buf);
+                copies++;
+            }
+            (*text.buf)[index] = c;
+            return *this;
+        }
+    };
+
+    CharProxy operator[](int i) { return CharProxy(*this, i); }
+};
+int Text::copies = 0;
+`}
+  sourceChecks={[{name: 'conversion for reads', pattern: 'operator\\s+char\\s*\\(\\s*\\)\\s*const', must: true, hint: 'operator char() const'}]}
+  tests={[{"name": "reads free, write copies", "equals": "reads ok: hello hello copies 0\nafter write: hello jello copies 1"}]}
+/>
+
+<CodeExercise
+  title="Double dispatch"
+  heading="Exercise: Double dispatch"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`What happens when two GameObjects collide depends on BOTH real types (see the table above). A single virtual call only knows one of them.
+
+Use two virtual calls. a.collide(b) is virtual on a: inside Ship::collide(GameObject& other), the type of *this is known, so call other.hitBy(*this). hitBy is overloaded for Ship&, Station& and Asteroid&, and is virtual on other, so the second call finds the second type.
+
+Fill in the three classes using the table: same types (ship+ship bounce, asteroid+asteroid split, station+station nothing), ship+station dock, ship+asteroid damage, station+asteroid shield.`}
+  sampleLog={`Ship-Ship: bounce
+Ship-Station: dock
+Station-Ship: dock
+Asteroid-Ship: damage
+Station-Asteroid: shield
+Asteroid-Asteroid: split
+Station-Station: nothing`}
+  starter={`struct Ship;
+struct Station;
+struct Asteroid;
+
+struct GameObject {
+    virtual ~GameObject() = default;
+    virtual string name() const = 0;
+    virtual string collide(GameObject& other) = 0;
+    virtual string hitBy(Ship&) = 0;
+    virtual string hitBy(Station&) = 0;
+    virtual string hitBy(Asteroid&) = 0;
+};
+
+// TODO: struct Ship, Station, Asteroid
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+void crash(GameObject& a, GameObject& b) {
+    cout << a.name() << "-" << b.name() << ": " << a.collide(b) << endl;
+}
+
+int main() {
+    Ship ship, ship2;
+    Station station, station2;
+    Asteroid rock, rock2;
+    crash(ship, ship2);
+    crash(ship, station);
+    crash(station, ship);
+    crash(rock, ship);
+    crash(station, rock);
+    crash(rock, rock2);
+    crash(station, station2);
+    return 0;
+}
+`}
+  hint="Each class: collide(GameObject& other) { return other.hitBy(*this); }, plus three hitBy overrides that return the table entry."
+  solution={`struct Ship;
+struct Station;
+struct Asteroid;
+
+struct GameObject {
+    virtual ~GameObject() = default;
+    virtual string name() const = 0;
+    virtual string collide(GameObject& other) = 0;
+    virtual string hitBy(Ship&) = 0;
+    virtual string hitBy(Station&) = 0;
+    virtual string hitBy(Asteroid&) = 0;
+};
+
+struct Ship : GameObject {
+    string name() const override { return "Ship"; }
+    string collide(GameObject& other) override { return other.hitBy(*this); }
+    string hitBy(Ship&) override { return "bounce"; }
+    string hitBy(Station&) override { return "dock"; }
+    string hitBy(Asteroid&) override { return "damage"; }
+};
+
+struct Station : GameObject {
+    string name() const override { return "Station"; }
+    string collide(GameObject& other) override { return other.hitBy(*this); }
+    string hitBy(Ship&) override { return "dock"; }
+    string hitBy(Station&) override { return "nothing"; }
+    string hitBy(Asteroid&) override { return "shield"; }
+};
+
+struct Asteroid : GameObject {
+    string name() const override { return "Asteroid"; }
+    string collide(GameObject& other) override { return other.hitBy(*this); }
+    string hitBy(Ship&) override { return "damage"; }
+    string hitBy(Station&) override { return "shield"; }
+    string hitBy(Asteroid&) override { return "split"; }
+};
+`}
+  sourceChecks={[{name: 'second dispatch', pattern: 'other\\.hitBy\\s*\\(\\s*\\*this\\s*\\)', must: true, hint: 'return other.hitBy(*this);'}, {name: 'no type switches', pattern: 'dynamic_cast|typeid', must: false, hint: 'use the two virtual calls'}]}
+  tests={[{"name": "all pairs", "equals": "Ship-Ship: bounce\nShip-Station: dock\nStation-Ship: dock\nAsteroid-Ship: damage\nStation-Asteroid: shield\nAsteroid-Asteroid: split\nStation-Station: nothing"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-7-techniques"
+  title="Techniques II check"
+  questions={[
+    {
+      prompt: 'What does reference counting save?',
+      choices: ['CPU only', 'Memory and copying: equal values share one representation, and the object deletes itself when the last user is gone', 'Nothing', 'Virtual calls'],
+      answer: 1,
+      why: 'It also gives simple shared ownership (shared_ptr is a reference-counted smart pointer).',
+    },
+    {
+      prompt: 'In a copy-on-write string, when does a real copy happen?',
+      choices: ['On every copy', 'Just before a write to a shared value', 'On every read', 'Never'],
+      answer: 1,
+      why: 'Lazy evaluation again (Item 17).',
+    },
+    {
+      prompt: 'A COW string hands out a char& from its non-const operator[]. Why is that dangerous?',
+      choices: ['It is slow', 'The reference stays usable after a later copy shares the buffer, so a write through it changes both strings; the value must be marked unshareable', 'char& is not allowed', 'It leaks'],
+      answer: 1,
+      why: 'This is one reason std::string implementations stopped using COW (C++11 forbids it).',
+    },
+    {
+      prompt: 'Why can a proxy tell reads from writes when a plain operator[] cannot?',
+      choices: ['It uses RTTI', 'A read uses its conversion operator (operator char), a write uses its operator=, so different functions run', 'It is const', 'It caches'],
+      answer: 1,
+      why: 'Item 30.',
+    },
+    {
+      prompt: 'A known limitation of proxies is…',
+      choices: ['They cannot be copied', 'They are not the real type: &s[i] gives a proxy pointer, and only one user-defined conversion is applied implicitly, so some calls fail', 'They are always slower', 'They need threads'],
+      answer: 1,
+      why: 'Proxies are useful but not perfectly transparent; see vector<bool>::reference.',
+    },
+    {
+      prompt: 'What is double dispatch?',
+      choices: ['Calling a function twice', 'Choosing behavior from the dynamic types of TWO objects, e.g. with two chained virtual calls', 'Multiple inheritance', 'Overloading'],
+      answer: 1,
+      why: 'One virtual call resolves a; inside it *this has a static type, so other.hitBy(*this) resolves b.',
+    },
+    {
+      prompt: 'Main drawback of the two-virtual-calls approach?',
+      choices: ['It is slow', 'Every class must know every other class: adding a new type changes all of them', 'It needs RTTI', 'It cannot return values'],
+      answer: 1,
+      why: 'Alternatives: a table of functions keyed by (type, type), or std::variant + std::visit.',
+    },
+  ]}
+/>
+
+## Summary
+
+- Reference counting shares values. Write through copy-on-write, and be careful with references that escape. In practice, use `shared_ptr`.
+- Proxies give you `a[r][c]`, read/write detection and lazy copies, but they are not perfectly transparent.
+- Double dispatch uses two chained virtual calls (or a table, or `std::visit`).
+
+
+Next: [8. Design: Future-proof C++](./lesson-8-design).

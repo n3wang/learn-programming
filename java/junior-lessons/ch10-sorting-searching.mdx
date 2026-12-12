@@ -1,0 +1,312 @@
+---
+sidebar_position: 100
+title: 10. Sorting & Searching
+---
+
+# 10. Sorting & Searching
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 10 (Sorting and Searching). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+You will rarely write a sort from scratch on the job, but interviewers love sorting and searching. They test recursion, array indexes and Big O all at once. Many "clever" answers are really <Hl c="purple">"sort first, then scan"</Hl> or <Hl c="purple">"it's sorted, so binary search it"</Hl>.
+
+After this lesson, take the check: [Check — Sorting & Searching](./ch10-check).
+
+---
+
+## The common sorts
+
+| Sort | Runtime (avg / worst) | Extra memory | Idea |
+| --- | --- | --- | --- |
+| Bubble | <Hl c="red">`O(n²)`</Hl> / <Hl c="red">`O(n²)`</Hl> | <Hl c="green">`O(1)`</Hl> | swap neighbors that are out of order, repeat |
+| Selection | <Hl c="red">`O(n²)`</Hl> / <Hl c="red">`O(n²)`</Hl> | <Hl c="green">`O(1)`</Hl> | find the smallest, put it in front, repeat |
+| <Hl c="purple">Merge</Hl> | <Hl c="blue">`O(n log n)`</Hl> / <Hl c="blue">`O(n log n)`</Hl> | <Hl c="blue">`O(n)`</Hl> | split in half, sort each half, merge |
+| <Hl c="purple">Quick</Hl> | <Hl c="blue">`O(n log n)`</Hl> / <Hl c="red">`O(n²)`</Hl> | <Hl c="green">`O(log n)`</Hl> | partition around a pivot, recurse on each side |
+| Radix | <Hl c="blue">`O(kn)`</Hl> | <Hl c="blue">`O(n)`</Hl> | sort integers digit by digit (`k` = number of digits) |
+
+In Java, `Arrays.sort(int[])` uses a dual-pivot quicksort, and `Arrays.sort(Object[])` / `Collections.sort` use a stable merge sort (TimSort).
+
+### Merge sort
+
+<LessonFigure src="/img/java-junior/merge-sort.svg" alt="An array split down to single elements and merged back in sorted order" caption="Split down to single items, then merge back in order" maxWidth={620} />
+
+There are `log n` levels, and each level merges `n` items in total, so merge sort is <Hl c="blue">`O(n log n)`</Hl>. The merge step needs a helper array (<Hl c="blue">`O(n)`</Hl> space).
+
+### Quick sort
+
+<LessonFigure src="/img/java-junior/quick-sort-partition.svg" alt="Array partitioned around pivot 30 into smaller and larger sides" caption="Partition: smaller left, larger right, pivot in its final spot" maxWidth={620} />
+
+If the pivot keeps landing near the middle, you get `log n` levels. If it is always the smallest or largest element (for example, a naive pivot on already-sorted input), you get `n` levels and <Hl c="red">`O(n²)`</Hl>.
+
+---
+
+## Binary search
+
+On a <Hl c="blue">sorted</Hl> array, compare with the middle element and throw away half the range each time. That's <Hl c="green">`O(log n)`</Hl>.
+
+<LessonFigure src="/img/java-junior/binary-search.svg" alt="Three steps of binary search narrowing the range to find 23" caption="Each step halves the range" maxWidth={620} />
+
+The classic bugs are `lo < hi` instead of `lo <= hi`, `mid` instead of `mid ± 1` (an infinite loop), and `(lo + hi) / 2` overflowing for huge arrays.
+
+### Variations
+
+Interviewers bend binary search: a rotated array, a list with no `size()`, a sorted array with empty strings scattered in it. The question is always <Hl c="purple">"which half can I safely throw away?"</Hl>
+
+<LessonFigure src="/img/java-junior/rotated-array.svg" alt="A rotated sorted array made of two sorted runs" caption="Rotated array: at least one half is always sorted" maxWidth={600} />
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="Warm-up — Binary Search"
+  heading="Exercise: binary search"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write binarySearch(a, target) for a sorted int[]: return the index of target, or −1 if it isn't there.
+
+Keep lo and hi. Compute mid = lo + (hi − lo) / 2, which can't overflow the way (lo + hi) / 2 can. Move lo or hi past mid each round, and loop while lo <= hi.`}
+  sampleLog={`5
+-1
+0`}
+  starter={`public class Main {
+    static int binarySearch(int[] a, int target) {
+        // TODO
+        return -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[] a = {2, 5, 8, 12, 16, 23, 38, 56, 72, 91};
+        System.out.println(binarySearch(a, 23));
+        System.out.println(binarySearch(a, 24));
+        System.out.println(binarySearch(a, 2));
+    }
+}
+`}
+  hint="while (lo <= hi) — with < you would miss the last remaining element."
+  solution={`public class Main {
+    static int binarySearch(int[] a, int target) {
+        int lo = 0, hi = a.length - 1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            if (a[mid] == target) return mid;
+            if (a[mid] < target) lo = mid + 1;
+            else hi = mid - 1;
+        }
+        return -1;
+    }
+}
+`}
+  tests={[{ name: 'found / missing / first', equals: '5\n-1\n0' }]}
+/>
+
+<CodeExercise
+  title="Merge Sort"
+  heading="Exercise: merge sort"
+  lang="java"
+  filename="Main.java"
+  prompt={`Finish mergeSort. Split the range in half, sort each half recursively, then merge(): copy the range into helper, then repeatedly copy the smaller front element of the two halves back into a. At the end, copy whatever is left of the LEFT half. (The right half's leftovers are already in place.)`}
+  sampleLog={`[3, 5, 9, 10, 27, 38, 43, 82]`}
+  starter={`import java.util.*;
+
+public class Main {
+    static void mergeSort(int[] a, int[] helper, int lo, int hi) {
+        if (lo >= hi) return;
+        int mid = (lo + hi) / 2;
+        mergeSort(a, helper, lo, mid);
+        mergeSort(a, helper, mid + 1, hi);
+        merge(a, helper, lo, mid, hi);
+    }
+
+    static void merge(int[] a, int[] helper, int lo, int mid, int hi) {
+        // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[] a = {38, 27, 43, 3, 9, 82, 10, 5};
+        mergeSort(a, new int[a.length], 0, a.length - 1);
+        System.out.println(Arrays.toString(a));
+    }
+}
+`}
+  hint="Use <= when comparing so equal values keep their order. That makes the sort stable."
+  solution={`import java.util.*;
+
+public class Main {
+    static void mergeSort(int[] a, int[] helper, int lo, int hi) {
+        if (lo >= hi) return;
+        int mid = (lo + hi) / 2;
+        mergeSort(a, helper, lo, mid);
+        mergeSort(a, helper, mid + 1, hi);
+        merge(a, helper, lo, mid, hi);
+    }
+
+    static void merge(int[] a, int[] helper, int lo, int mid, int hi) {
+        for (int i = lo; i <= hi; i++) helper[i] = a[i];
+        int left = lo, right = mid + 1, cur = lo;
+        while (left <= mid && right <= hi) {
+            if (helper[left] <= helper[right]) a[cur++] = helper[left++];
+            else a[cur++] = helper[right++];
+        }
+        while (left <= mid) a[cur++] = helper[left++];
+    }
+}
+`}
+  sourceChecks={[{ name: 'no Arrays.sort', pattern: 'Arrays\\.sort', must: false, hint: 'write the merge yourself' }]}
+  tests={[{ name: 'sorted', equals: '[3, 5, 9, 10, 27, 38, 43, 82]' }]}
+/>
+
+<CodeExercise
+  title="CtCI 10.1 — Sorted Merge"
+  heading="Exercise 10.1: Sorted Merge"
+  lang="java"
+  filename="Main.java"
+  prompt={`Array a is sorted and has room (empty slots at the end) to also hold array b, which is sorted too. Write merge(a, countA, b): merge b into a in place, keeping it sorted.
+
+Fill from the BACK. Compare the last real element of a with the last element of b and write the larger one into the last free slot. That way you never overwrite a value of a before you've used it. When b runs out you're done, because a's leftovers are already in place.`}
+  sampleLog={`[1, 2, 3, 4, 6, 7, 9]`}
+  starter={`import java.util.*;
+
+public class Main {
+    static void merge(int[] a, int countA, int[] b) {
+        // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[] a = {1, 4, 7, 9, 0, 0, 0};
+        merge(a, 4, new int[]{2, 3, 6});
+        System.out.println(Arrays.toString(a));
+    }
+}
+`}
+  hint="Loop while (ib >= 0). Take from a only if ia >= 0 && a[ia] > b[ib]."
+  solution={`import java.util.*;
+
+public class Main {
+    static void merge(int[] a, int countA, int[] b) {
+        int ia = countA - 1, ib = b.length - 1, write = countA + b.length - 1;
+        while (ib >= 0) {
+            if (ia >= 0 && a[ia] > b[ib]) a[write--] = a[ia--];
+            else a[write--] = b[ib--];
+        }
+    }
+}
+`}
+  tests={[{ name: 'merged', equals: '[1, 2, 3, 4, 6, 7, 9]' }]}
+/>
+
+<CodeExercise
+  title="CtCI 10.2 — Group Anagrams"
+  heading="Exercise 10.2: Group Anagrams"
+  lang="java"
+  filename="Main.java"
+  prompt={`Sort a list of words so that anagrams sit next to each other. Groups appear in the order their first word appears.
+
+Two words are anagrams exactly when their SORTED letters match. Use a LinkedHashMap<String, List<String>> (it remembers insertion order) from the sorted-letter key to the words, then concatenate the lists.`}
+  sampleLog={`[acre, race, care, dog, god, act]`}
+  starter={`import java.util.*;
+
+public class Main {
+    static List<String> groupAnagrams(List<String> words) {
+        // TODO
+        return words;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(groupAnagrams(List.of("acre", "dog", "race", "act", "god", "care")));
+    }
+}
+`}
+  hint="char[] letters = w.toCharArray(); Arrays.sort(letters); String key = new String(letters);"
+  solution={`import java.util.*;
+
+public class Main {
+    static List<String> groupAnagrams(List<String> words) {
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        for (String w : words) {
+            char[] letters = w.toCharArray();
+            Arrays.sort(letters);
+            groups.computeIfAbsent(new String(letters), k -> new ArrayList<>()).add(w);
+        }
+        List<String> result = new ArrayList<>();
+        for (List<String> g : groups.values()) result.addAll(g);
+        return result;
+    }
+}
+`}
+  tests={[{ name: 'grouped', equals: '[acre, race, care, dog, god, act]' }]}
+/>
+
+<CodeExercise
+  title="CtCI 10.3 — Search in Rotated Array"
+  heading="Exercise 10.3: Search in Rotated Array"
+  lang="java"
+  filename="Main.java"
+  prompt={`A sorted array of DISTINCT ints was rotated some unknown number of times (see the diagram). Write search(a, x) in O(log n), returning the index or −1.
+
+At each step, one half is in order. If a[lo] <= a[mid], the left half is sorted: if x lies in [a[lo], a[mid]), go left, otherwise go right. If not, the right half is sorted: if x lies in (a[mid], a[hi]], go right, otherwise go left.`}
+  sampleLog={`8
+4
+-1`}
+  starter={`public class Main {
+    static int search(int[] a, int x) {
+        // TODO
+        return -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[] a = {15, 16, 19, 20, 25, 1, 3, 4, 5, 7, 10, 14};
+        System.out.println(search(a, 5));
+        System.out.println(search(a, 25));
+        System.out.println(search(a, 6));
+    }
+}
+`}
+  hint="Decide which half is sorted by comparing a[lo] with a[mid], then check whether x lies inside that sorted half."
+  solution={`public class Main {
+    static int search(int[] a, int x) {
+        int lo = 0, hi = a.length - 1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            if (a[mid] == x) return mid;
+            if (a[lo] <= a[mid]) {
+                if (x >= a[lo] && x < a[mid]) hi = mid - 1;
+                else lo = mid + 1;
+            } else {
+                if (x > a[mid] && x <= a[hi]) lo = mid + 1;
+                else hi = mid - 1;
+            }
+        }
+        return -1;
+    }
+}
+`}
+  tests={[{ name: 'three targets', equals: '8\n4\n-1' }]}
+/>
+
+---
+
+## Summary
+
+- Know merge sort (stable, <Hl c="blue">`O(n log n)`</Hl>, <Hl c="blue">`O(n)`</Hl> space) and quick sort (in place, <Hl c="blue">`O(n log n)`</Hl> on average, <Hl c="red">`O(n²)`</Hl> worst case).
+- Binary search: sorted input, `lo <= hi`, `mid = lo + (hi − lo) / 2`, move past `mid`.
+- Merging into the back of an array avoids overwriting values. Sorting each word's letters gives an anagram key.
+- For a twisted search, ask <Hl c="purple">"which half can I throw away?"</Hl>
+
+Next: [Check — Sorting & Searching](./ch10-check).

@@ -1,0 +1,454 @@
+---
+sidebar_position: 150
+title: 15. Threads & Locks
+---
+
+# 15. Threads & Locks
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 15 (Threads and Locks). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+In a Microsoft, Google or Amazon interview it's rare to have to *implement* a threaded algorithm, unless you're on a team where it really matters. But you **are** expected to understand threads, races and deadlocks, and to write simple, correct concurrent Java.
+
+After this lesson, take the check: [Check — 15. Threads & Locks](./ch15-check).
+
+---
+
+## Processes vs threads (CtCI 15.1)
+
+<LessonFigure src="/img/java-junior/process-vs-thread.svg" alt="Processes with separate memory; threads sharing a process heap" caption="Threads in one process share the heap; each has its own stack and program counter" maxWidth={640} />
+
+- A <Hl c="blue">process</Hl> is a running program with its **own memory**. Processes talk via pipes, files or sockets, and switching between them is relatively expensive.
+- A <Hl c="orange">thread</Hl> runs inside a process. Threads **share the heap**, globals and open files, but each has its own stack and registers. Creating and switching threads is cheap, and sharing data is easy, which makes them <Hl c="red">racy</Hl>.
+- A **context switch** saves one thread's state and loads another's. To *measure* it (15.2), bounce a token between two threads many times and subtract the work time.
+
+---
+
+## Threads in Java
+
+```java
+// 1) a Runnable (preferred: your class can still extend something else)
+Thread t = new Thread(() -> System.out.println("hi from " + Thread.currentThread().getName()));
+t.start();     // start() creates a new thread; run() would just call the method here
+t.join();      // wait for it to finish
+
+// 2) extend Thread: works, but uses up your one superclass
+class Worker extends Thread { public void run() { … } }
+
+// 3) in real code: a thread pool
+ExecutorService pool = Executors.newFixedThreadPool(4);
+Future<Integer> f = pool.submit(() -> 6 * 7);
+System.out.println(f.get());   // 42 (waits for the result)
+pool.shutdown();
+```
+
+---
+
+## Race conditions and synchronization
+
+<LessonFigure src="/img/java-junior/race-condition.svg" alt="Two threads both read 5 and both write 6" caption="count++ is three steps; interleaving them loses an update" maxWidth={640} />
+
+| Tool | What it gives you |
+| --- | --- |
+| <Hl c="green">`synchronized`</Hl> method/block | only one thread at a time inside it, per object (the monitor lock) |
+| <Hl c="green">`ReentrantLock`</Hl> | the same idea, explicit: `lock()` … `finally { unlock(); }`, plus `tryLock` and timeouts |
+| <Hl c="blue">`AtomicInteger`</Hl> | lock-free atomic operations (`incrementAndGet`, `compareAndSet`) |
+| <Hl c="blue">`volatile`</Hl> | every thread **sees** the latest write (visibility), but <Hl c="red">`count++` is still not atomic</Hl> |
+| `wait()` / `notify()` | wait inside `synchronized` until a condition changes. Prefer `java.util.concurrent` tools. |
+| `CountDownLatch`, `Semaphore`, `BlockingQueue` | ready-made coordination: gates, permits, producer–consumer |
+
+Rule of thumb: **share as little as possible**. Data only one thread touches doesn't need locks.
+
+---
+
+## Deadlocks
+
+<LessonFigure src="/img/java-junior/deadlock.svg" alt="T1 holds lock A and waits for B; T2 holds B and waits for A" caption="A circular wait: each thread holds what the other needs" maxWidth={600} />
+
+A deadlock needs **all four** of these conditions:
+
+1. **Mutual exclusion:** a resource can be held by only one thread at a time.
+2. **Hold and wait:** a thread holds one lock while waiting for another.
+3. **No preemption:** you can't force a thread to give a lock back.
+4. <Hl c="red">Circular wait:</Hl> T1 waits for T2, which waits for T1.
+
+Break any one and deadlock becomes impossible. The usual fix is <Hl c="purple">lock ordering</Hl>: every thread takes locks in the same global order. That's the classic answer to the **Dining Philosophers** problem (15.3): number the chopsticks, and always pick up the lower number first. `tryLock` with a timeout (back off and retry) breaks *hold and wait* instead.
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="Start and join threads"
+  heading="Exercise: split the work"
+  lang="java"
+  filename="Main.java"
+  prompt={`Sum 1…1,000,000 with TWO threads. Thread A sums the first half into partial[0], and thread B sums the second half into partial[1].
+
+1. Create each thread with a lambda: new Thread(() -> { … }).
+2. start() both. (run() would just call the code on the CURRENT thread!)
+3. join() both before reading partial, otherwise you may read it before they finish.
+
+Each thread writes its own array slot, so they don't race.`}
+  sampleLog={`500000500000`}
+  starter={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static long parallelSum(int n) throws InterruptedException {
+        long[] partial = new long[2];
+        int mid = n / 2;
+        // TODO: thread A sums 1..mid, thread B sums mid+1..n; start both, join both
+        return partial[0] + partial[1];
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        try {
+            System.out.println(parallelSum(1_000_000));
+        } catch (InterruptedException e) {
+            System.out.println("interrupted");
+        }
+    }
+}
+`}
+  hint="Two new Thread(() -> { for … }) objects; call start() on both, then join() on both."
+  solution={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static long parallelSum(int n) throws InterruptedException {
+        long[] partial = new long[2];
+        int mid = n / 2;
+        Thread a = new Thread(() -> {
+            for (int i = 1; i <= mid; i++) partial[0] += i;
+        });
+        Thread b = new Thread(() -> {
+            for (int i = mid + 1; i <= n; i++) partial[1] += i;
+        });
+        a.start();
+        b.start();
+        a.join();
+        b.join();
+        return partial[0] + partial[1];
+    }
+}
+`}
+  sourceChecks={[{ name: 'starts threads', pattern: '\\.start\\(\\)', must: true, hint: 'a.start(); b.start();' }, { name: 'joins', pattern: '\\.join\\(\\)', must: true, hint: 'a.join(); b.join();' }]}
+  tests={[{ name: 'sum', equals: '500000500000' }]}
+/>
+
+<CodeExercise
+  title="Fix the race condition"
+  heading="Exercise: a thread-safe counter"
+  lang="java"
+  filename="Main.java"
+  prompt={`Four threads each call increment() 10,000 times, so the answer should be 40,000. But count++ is really read → add → write, and two threads can interleave and lose updates.
+
+Make Counter thread-safe. Any ONE of these works:
+• mark increment (and get) synchronized;
+• use an AtomicInteger and incrementAndGet();
+• guard the update with a ReentrantLock (unlock in finally).`}
+  sampleLog={`40000`}
+  starter={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static class Counter {
+        private int count = 0;
+
+        void increment() { count++; }
+
+        int get() { return count; }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Counter c = new Counter();
+        List<Thread> threads = new ArrayList<>();
+        for (int t = 0; t < 4; t++) {
+            Thread th = new Thread(() -> {
+                for (int i = 0; i < 10_000; i++) c.increment();
+            });
+            threads.add(th);
+            th.start();
+        }
+        for (Thread th : threads) {
+            try { th.join(); } catch (InterruptedException e) { }
+        }
+        System.out.println(c.get());
+    }
+}
+`}
+  hint="Simplest: private final AtomicInteger count = new AtomicInteger(); and count.incrementAndGet()."
+  solution={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static class Counter {
+        private final AtomicInteger count = new AtomicInteger();
+
+        void increment() { count.incrementAndGet(); }
+
+        int get() { return count.get(); }
+    }
+}
+`}
+  sourceChecks={[{ name: 'thread-safe', pattern: 'synchronized|AtomicInteger|\\.lock\\(\\)', must: true, hint: 'synchronized, AtomicInteger or a Lock' }]}
+  tests={[{ name: 'no lost updates', equals: '40000' }]}
+/>
+
+<CodeExercise
+  title="CtCI 15.5 — Call In Order"
+  heading="Exercise 15.5: Call In Order"
+  lang="java"
+  filename="Main.java"
+  prompt={`Foo has first(), second() and third(). Three threads call them, and they may START in any order, but the output must always be first, second, third.
+
+Use two CountDownLatch(1) objects as one-shot gates:
+• first() prints, then opens gate1 (countDown);
+• second() waits on gate1 (await), prints, then opens gate2;
+• third() waits on gate2, then prints.
+
+main deliberately starts the threads in reverse order.`}
+  sampleLog={`first
+second
+third`}
+  starter={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static class Foo {
+        // TODO: two latches
+
+        void first() throws InterruptedException {
+            System.out.println("first");
+        }
+
+        void second() throws InterruptedException {
+            System.out.println("second");
+        }
+
+        void third() throws InterruptedException {
+            System.out.println("third");
+        }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Foo foo = new Foo();
+        Thread c = new Thread(() -> { try { foo.third(); } catch (InterruptedException e) { } });
+        Thread b = new Thread(() -> { try { foo.second(); } catch (InterruptedException e) { } });
+        Thread a = new Thread(() -> { try { Thread.sleep(50); foo.first(); } catch (InterruptedException e) { } });
+        c.start();
+        b.start();
+        a.start();
+        try { a.join(); b.join(); c.join(); } catch (InterruptedException e) { }
+    }
+}
+`}
+  hint="gate1.countDown() at the end of first(), gate1.await() at the start of second(); same pattern with gate2 for third()."
+  solution={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static class Foo {
+        private final CountDownLatch gate1 = new CountDownLatch(1);
+        private final CountDownLatch gate2 = new CountDownLatch(1);
+
+        void first() throws InterruptedException {
+            System.out.println("first");
+            gate1.countDown();
+        }
+
+        void second() throws InterruptedException {
+            gate1.await();
+            System.out.println("second");
+            gate2.countDown();
+        }
+
+        void third() throws InterruptedException {
+            gate2.await();
+            System.out.println("third");
+        }
+    }
+}
+`}
+  sourceChecks={[{ name: 'waits', pattern: '\\.await\\(\\)', must: true, hint: 'gate.await()' }]}
+  tests={[{ name: 'always in order', equals: 'first\nsecond\nthird' }]}
+/>
+
+<CodeExercise
+  title="Producer–consumer"
+  heading="Exercise: BlockingQueue"
+  lang="java"
+  filename="Main.java"
+  prompt={`A producer thread makes jobs and a consumer thread processes them. A BlockingQueue does all the coordination: put() waits while the queue is full, and take() waits while it is empty.
+
+Finish consume(queue): take() items and add them to sum until you take the POISON value −1, which means "no more work". Return the sum. The producer and the queue (capacity 2, so the producer really has to wait) are given.`}
+  sampleLog={`5050`}
+  starter={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static int consume(BlockingQueue<Integer> queue) throws InterruptedException {
+        int sum = 0;
+        // TODO
+        return sum;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        BlockingQueue<Integer> queue = new ArrayBlockingQueue<>(2);
+        Thread producer = new Thread(() -> {
+            try {
+                for (int i = 1; i <= 100; i++) queue.put(i);
+                queue.put(-1);
+            } catch (InterruptedException e) { }
+        });
+        producer.start();
+        try {
+            System.out.println(consume(queue));
+            producer.join();
+        } catch (InterruptedException e) {
+            System.out.println("interrupted");
+        }
+    }
+}
+`}
+  hint="Loop: int x = queue.take(); if (x == -1) break; sum += x;"
+  solution={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static int consume(BlockingQueue<Integer> queue) throws InterruptedException {
+        int sum = 0;
+        while (true) {
+            int x = queue.take();
+            if (x == -1) break;
+            sum += x;
+        }
+        return sum;
+    }
+}
+`}
+  sourceChecks={[{ name: 'uses take', pattern: '\\.take\\(\\)', must: true, hint: 'queue.take()' }]}
+  tests={[{ name: 'sum of 1..100', equals: '5050' }]}
+/>
+
+<CodeExercise
+  title="CtCI 15.4 — Deadlock-Free Class"
+  heading="Exercise 15.4: lock ordering"
+  lang="java"
+  filename="Main.java"
+  prompt={`transfer(from, to, amount) must lock BOTH accounts. If thread 1 locks A then B while thread 2 locks B then A, each can hold one lock and wait forever for the other: a deadlock.
+
+Fix this with a global lock ORDER: always lock the account with the smaller id first, whatever the direction of the transfer. That breaks the "circular wait" condition. main runs thousands of transfers in both directions at once and checks that no money was lost.`}
+  sampleLog={`total 2000
+finished`}
+  starter={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static class Account {
+        final int id;
+        int balance;
+        final ReentrantLock lock = new ReentrantLock();
+        Account(int id, int balance) { this.id = id; this.balance = balance; }
+    }
+
+    static void transfer(Account from, Account to, int amount) {
+        // TODO: lock both (smaller id first), move the money, unlock in finally
+        from.balance -= amount;
+        to.balance += amount;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Account a = new Account(1, 1000), b = new Account(2, 1000);
+        Thread t1 = new Thread(() -> { for (int i = 0; i < 20_000; i++) transfer(a, b, 1); });
+        Thread t2 = new Thread(() -> { for (int i = 0; i < 20_000; i++) transfer(b, a, 1); });
+        t1.start();
+        t2.start();
+        try { t1.join(); t2.join(); } catch (InterruptedException e) { }
+        System.out.println("total " + (a.balance + b.balance));
+        System.out.println("finished");
+    }
+}
+`}
+  hint="Pick first = the account with the smaller id. Lock first, then second; unlock both in nested finally blocks."
+  solution={`import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.util.concurrent.locks.*;
+
+public class Main {
+    static class Account {
+        final int id;
+        int balance;
+        final ReentrantLock lock = new ReentrantLock();
+        Account(int id, int balance) { this.id = id; this.balance = balance; }
+    }
+
+    static void transfer(Account from, Account to, int amount) {
+        Account first = from.id < to.id ? from : to;
+        Account second = first == from ? to : from;
+        first.lock.lock();
+        try {
+            second.lock.lock();
+            try {
+                from.balance -= amount;
+                to.balance += amount;
+            } finally {
+                second.lock.unlock();
+            }
+        } finally {
+            first.lock.unlock();
+        }
+    }
+}
+`}
+  sourceChecks={[{ name: 'locks', pattern: '\\.lock\\(\\)', must: true, hint: 'first.lock.lock();' }, { name: 'orders by id', pattern: '\\.id\\s*[<>]', must: true, hint: 'from.id < to.id ? from : to' }]}
+  tests={[{ name: 'no deadlock, no lost money', equals: 'total 2000\nfinished' }]}
+/>
+
+---
+
+## Summary
+
+- Processes have separate memory; threads share a heap, which makes them fast but racy.
+- `start()` (not `run()`) launches a thread, and `join()` waits for it. Real code uses an `ExecutorService`.
+- Protect shared mutable state with `synchronized`, a `Lock`, or atomics. `volatile` gives visibility, not atomicity.
+- Deadlock needs mutual exclusion, hold-and-wait, no preemption and a circular wait. Break the circle with **lock ordering**.
+
+Next: [Check — 15. Threads & Locks](./ch15-check).
+

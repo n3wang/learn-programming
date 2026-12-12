@@ -1,0 +1,321 @@
+---
+sidebar_position: 6.5
+title: "Check 2 — Efficiency & Techniques I"
+sidebar_label: "✅ Check 2 — Efficiency & Techniques I"
+---
+
+# ✅ Check 2 — Efficiency & Techniques I
+
+**Covers:** [4. Efficiency I](./lesson-4-efficiency) · [5. Efficiency II](./lesson-5-efficiency-2) · [6. Techniques I](./lesson-6-techniques)
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Each code exercise combines an efficiency idea with a technique: overloads with op=, lazy singletons, and shared ownership with caching.
+
+## Part A — Multiple choice
+
+<MultipleChoice
+  id="cpp-int-check-2a"
+  title="Part A — Efficiency"
+  questions={[
+    {
+      prompt: 'Your program is slow. The first step is…',
+      choices: ['Inline every function', 'Run a profiler on realistic input to find the hot 20%', 'Replace iostream with printf everywhere', 'Remove all virtual functions'],
+      answer: 1,
+      why: 'Item 16: intuition about bottlenecks is usually wrong.',
+    },
+    {
+      prompt: 'Copy-on-write strings are an example of…',
+      choices: ['Over-eager evaluation', 'Lazy evaluation: the copy is deferred until a write actually happens', 'Prefetching', 'RVO'],
+      answer: 1,
+      why: 'Item 17.',
+    },
+    {
+      prompt: 'Caching results in an unordered_map and growing a vector to double size are both examples of…',
+      choices: ['Lazy evaluation', 'Amortizing expected computations (over-eager evaluation)', 'Temporaries', 'RTTI'],
+      answer: 1,
+      why: 'Item 18: pay early or in bulk because you expect to need the result.',
+    },
+    {
+      prompt: 'void f(const string& s); f("abc"); — what happens?',
+      choices: ['Compile error', 'A temporary string is built from "abc" and bound to s, then destroyed after the call', 's refers to the literal', 'Undefined behavior'],
+      answer: 1,
+      why: 'Item 19. With void f(string& s) it would not compile.',
+    },
+    {
+      prompt: 'Which return statement lets the compiler build the result directly in the caller (guaranteed since C++17)?',
+      choices: ['Rational r(a); r *= b; return r;', 'return Rational(a.n * b.n, a.d * b.d);', 'return *new Rational(...);', 'static Rational r; ...; return r;'],
+      answer: 1,
+      why: 'Returning a prvalue (a constructor call) gives guaranteed elision. A named local is usually elided too (NRVO), but that is not guaranteed.',
+    },
+    {
+      prompt: 'Which pair is the recommended way to write + and +=?',
+      choices: ['Two independent implementations', 'Member +=, non-member + that copies its left side and applies +=', '+= in terms of +', 'Only +'],
+      answer: 1,
+      why: 'Item 22.',
+    },
+    {
+      prompt: 'A class gains its first virtual function. What changes for each object?',
+      choices: ['Nothing', 'It grows by one hidden vptr', 'It gets a copy of the vtable', 'It becomes heap-only'],
+      answer: 1,
+      why: 'Item 24.',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-2b"
+  title="Part B — Techniques I"
+  questions={[
+    {
+      prompt: 'Copying a container of unique_ptr<Shape> correctly requires…',
+      choices: ['Copying the pointers', 'A virtual clone() so each element is copied as its real type', 'dynamic_cast to every type', 'memcpy'],
+      answer: 1,
+      why: 'Item 25: a virtual copy constructor.',
+    },
+    {
+      prompt: 'static Logger& instance() { static Logger l; return l; } — when is l constructed?',
+      choices: ['At program start', 'The first time instance() is called (thread-safely since C++11)', 'Every call', 'Never'],
+      answer: 1,
+      why: 'Item 26: local statics are lazy.',
+    },
+    {
+      prompt: 'A class with a private destructor…',
+      choices: ['Cannot be created at all', 'Can only be created on the heap and destroyed through a member such as destroy()', 'Cannot be inherited from', 'Has no vtable'],
+      answer: 1,
+      why: 'Item 27.',
+    },
+    {
+      prompt: 'unique_ptr<T> b = a; (a is a unique_ptr<T>) — result?',
+      choices: ['b shares the object', 'Compile error: unique_ptr is move-only; write std::move(a)', 'a is copied deeply', 'Runtime error'],
+      answer: 1,
+      why: 'Item 28: there is exactly one owner.',
+    },
+    {
+      prompt: 'Two shared_ptr objects point at each other (a cycle). What happens when the last outside owner goes away?',
+      choices: ['Both are deleted', 'Neither is deleted: each count stays at 1, so they leak; make one link a weak_ptr', 'One is deleted', 'Undefined behavior'],
+      answer: 1,
+      why: 'weak_ptr observes without owning.',
+    },
+  ]}
+/>
+
+---
+
+## Part B — Code
+
+<CodeExercise
+  title="Money arithmetic"
+  heading="Exercise: Money arithmetic"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Money stores cents in a long long. Implement the efficient operator family:
+
+• Money& operator+=(const Money& o): a member that returns *this.
+• Money& operator+=(long long cents): an overload, so adding a plain number builds no temporary Money.
+• Money operator+(Money a, const Money& b) and Money operator+(Money a, long long cents): non-members built on +=.
+
+The constructor is explicit, so 5 never turns into Money by accident.`}
+  sampleLog={`$12.50
+$13.75
+$26.25`}
+  starter={`class Money {
+public:
+    long long cents;
+    explicit Money(long long c) : cents(c) {}
+    // TODO: two operator+= overloads
+};
+
+// TODO: two operator+ built on +=
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+ostream& operator<<(ostream& os, const Money& m) {
+    long long c = m.cents % 100;
+    return os << "$" << m.cents / 100 << "." << (c < 10 ? "0" : "") << c;
+}
+
+int main() {
+    Money price(1000), tax(250);
+    Money total = price + tax;
+    cout << total << endl;
+    total += 125;
+    cout << total << endl;
+    cout << total + total + (-125) << endl;
+    return 0;
+}
+`}
+  hint="Both += overloads change cents and return *this. Each + takes its left side by value, applies +=, and returns it."
+  solution={`class Money {
+public:
+    long long cents;
+    explicit Money(long long c) : cents(c) {}
+    Money& operator+=(const Money& o) {
+        cents += o.cents;
+        return *this;
+    }
+    Money& operator+=(long long c) {
+        cents += c;
+        return *this;
+    }
+};
+
+Money operator+(Money a, const Money& b) {
+    a += b;
+    return a;
+}
+
+Money operator+(Money a, long long c) {
+    a += c;
+    return a;
+}
+`}
+  sourceChecks={[{name: 'explicit', pattern: 'explicit\\s+Money', must: true, hint: 'keep the constructor explicit'}, {name: '+ uses +=', pattern: 'a\\s*\\+=', must: true, hint: 'a += b; return a;'}]}
+  tests={[{"name": "sums", "equals": "$12.50\n$13.75\n$26.25"}]}
+/>
+
+<CodeExercise
+  title="Lazy singleton logger"
+  heading="Exercise: Lazy singleton logger"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Write a Logger that exists exactly once and is only created when first used:
+
+• static Logger& instance() holding a function-local static Logger;
+• a private constructor that prints Logger created;
+• deleted copy operations;
+• void log(const string& msg) that prints the line number and the message, counting lines from 1.`}
+  sampleLog={`start
+Logger created
+1: boot
+2: ready
+same object: 1`}
+  starter={`class Logger {
+public:
+    // TODO
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << "start" << endl;
+    Logger::instance().log("boot");
+    Logger::instance().log("ready");
+    cout << "same object: " << (&Logger::instance() == &Logger::instance()) << endl;
+    return 0;
+}
+`}
+  hint="static Logger& instance() { static Logger logger; return logger; } with the constructor under private:."
+  solution={`class Logger {
+    int lines = 0;
+    Logger() { cout << "Logger created" << endl; }
+public:
+    static Logger& instance() {
+        static Logger logger;
+        return logger;
+    }
+    Logger(const Logger&) = delete;
+    Logger& operator=(const Logger&) = delete;
+    void log(const string& msg) {
+        cout << ++lines << ": " << msg << endl;
+    }
+};
+`}
+  sourceChecks={[{name: 'local static', pattern: 'static\\s+Logger\\s+\\w+\\s*;', must: true, hint: 'static Logger logger; inside instance()'}]}
+  tests={[{"name": "created once, lazily", "equals": "start\nLogger created\n1: boot\n2: ready\nsame object: 1"}]}
+/>
+
+<CodeExercise
+  title="Shared images, cached thumbnails"
+  heading="Exercise: Shared images, cached thumbnails"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Documents share big immutable Images: copying a Document must NOT copy the image data. Use shared_ptr<const Image>.
+
+1. Document holds shared_ptr<const Image> image; copying a Document is just the default copy.
+2. thumbnail() is computed lazily and cached in a mutable string (Image::renders counts the work).
+
+main copies a document 3 times, then asks every copy for its thumbnail twice.`}
+  sampleLog={`owners 4
+thumb: [photo.jpg 64px]
+renders 4, image copies 0`}
+  starter={`struct Document {
+    Image image;                       // TODO: share it
+    explicit Document(const string& file) : image(file) {}
+    string thumbnail() const {
+        return image.render(64);       // TODO: cache it
+    }
+    long owners() const { return 1; }  // TODO: use_count
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+struct Image {
+    static int renders, copies;
+    string file;
+    explicit Image(string f) : file(std::move(f)) {}
+    Image(const Image& o) : file(o.file) { copies++; }
+    string render(int px) const {
+        renders++;
+        return "[" + file + " " + to_string(px) + "px]";
+    }
+};
+int Image::renders = 0;
+int Image::copies = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    Document a("photo.jpg");
+    vector<Document> copies(3, a);
+    cout << "owners " << a.owners() << endl;
+    string t;
+    for (int round = 0; round < 2; round++) {
+        t = a.thumbnail();
+        for (const Document& d : copies) t = d.thumbnail();
+    }
+    cout << "thumb: " << t << endl;
+    cout << "renders " << Image::renders << ", image copies " << Image::copies << endl;
+    return 0;
+}
+`}
+  hint="shared_ptr<const Image> image built with make_shared; mutable string thumb filled the first time; owners() returns image.use_count()."
+  solution={`struct Document {
+    shared_ptr<const Image> image;
+    mutable string thumb;
+    explicit Document(const string& file) : image(make_shared<const Image>(file)) {}
+    string thumbnail() const {
+        if (thumb.empty()) thumb = image->render(64);
+        return thumb;
+    }
+    long owners() const { return image.use_count(); }
+};
+`}
+  sourceChecks={[{name: 'shared_ptr', pattern: 'shared_ptr<\\s*const\\s+Image\\s*>', must: true, hint: 'shared_ptr<const Image> image;'}, {name: 'mutable cache', pattern: 'mutable', must: true, hint: 'mutable string thumb;'}]}
+  tests={[{"name": "shared + cached", "equals": "owners 4\nthumb: [photo.jpg 64px]\nrenders 4, image copies 0"}]}
+/>
+
+
+Next: [7. Techniques II: Reference Counting, Proxies & Double Dispatch](./lesson-7-techniques-2).

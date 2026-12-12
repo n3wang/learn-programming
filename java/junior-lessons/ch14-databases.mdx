@@ -1,0 +1,192 @@
+---
+sidebar_position: 140
+title: 14. Databases
+---
+
+import {RENTAL_SEED, RENTAL_TABLES} from '@site/src/components/SqlExercise/ctciRentalSeed';
+
+# 14. Databases
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 14 (Databases). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+If databases are on your résumé, expect to write SQL and design a small schema. All exercises here use one **rental company** database, our own version of the book's apartment example. Open the tables under any exercise to see the data.
+
+After this lesson, take the check: [Check — 14. Databases](./ch14-check).
+
+---
+
+## The schema we'll query
+
+<LessonFigure src="/img/java-junior/db-schema.svg" alt="tenants, leases, units, buildings and repairs tables with keys" caption="leases is a join table: a tenant can lease many units, and a unit can have many tenants" maxWidth={660} />
+
+- A <Hl c="blue">primary key</Hl> (PK) uniquely identifies a row: `tenant_id`, `unit_id`, …
+- A <Hl c="orange">foreign key</Hl> (FK) points at another table's PK: `units.building_id → buildings`.
+- **One-to-many:** one building has many units, so the FK lives on the "many" side (`units`).
+- **Many-to-many:** tenants ↔ units needs a <Hl c="purple">join table</Hl> (`leases`) holding pairs of FKs.
+
+---
+
+## SQL in one screen
+
+```sql
+SELECT   b.city, COUNT(*) AS units          -- 5. pick / compute columns
+FROM     units u                            -- 1. start from a table
+JOIN     buildings b ON b.building_id = u.building_id   -- 2. combine tables
+WHERE    u.rent > 1000                      -- 3. filter ROWS
+GROUP BY b.city                             -- 4. make groups
+HAVING   COUNT(*) >= 2                      -- 6. filter GROUPS
+ORDER BY units DESC;                        -- 7. sort
+```
+
+The database runs the clauses in the numbered order, not the written order. That's why <Hl c="red">WHERE can't use an aggregate</Hl> (the groups don't exist yet), and HAVING can.
+
+**Implicit vs explicit joins.** `FROM a, b WHERE a.id = b.a_id` is the old implicit style. `FROM a JOIN b ON a.id = b.a_id` says the same thing explicitly, and it is clearer and harder to get wrong.
+
+---
+
+## Join types
+
+<LessonFigure src="/img/java-junior/sql-joins.svg" alt="Venn diagrams for INNER, LEFT, RIGHT and FULL OUTER JOIN" caption="Which rows each JOIN keeps; missing matches are filled with NULL" maxWidth={640} />
+
+| Join | Keeps |
+| --- | --- |
+| <Hl c="green">INNER JOIN</Hl> | only rows that match on both sides |
+| <Hl c="blue">LEFT (OUTER) JOIN</Hl> | every left row, with NULLs where the right side has no match |
+| RIGHT (OUTER) JOIN | every right row (just a LEFT JOIN written the other way round) |
+| FULL OUTER JOIN | every row from both sides |
+
+Two LEFT JOIN tricks you'll use all the time:
+
+- **Count including zero:** `LEFT JOIN … COUNT(r.repair_id)`. COUNT of a column skips NULLs, so an empty group counts 0.
+- **Anti-join ("rows with no match"):** `LEFT JOIN … WHERE right.id IS NULL`.
+
+<Hl c="red">Careful:</Hl> a condition on the right table in WHERE (`WHERE r.status = 'open'`) throws away the NULL rows and turns your LEFT JOIN back into an INNER JOIN. Put it in the `ON` clause instead.
+
+---
+
+## Changing data
+
+```sql
+INSERT INTO repairs (repair_id, unit_id, issue, status) VALUES (8, 203, 'paint', 'open');
+
+UPDATE repairs SET status = 'closed'
+WHERE status = 'open'
+  AND unit_id IN (SELECT unit_id FROM units WHERE building_id = 1);   -- CtCI 14.3
+
+DELETE FROM leases WHERE tenant_id = 5;
+```
+
+<Hl c="red">An UPDATE or DELETE without WHERE changes every row.</Hl> Run the same WHERE as a SELECT first, to preview what will change. Exercise 14.3 below does exactly that.
+
+---
+
+## Normalization vs denormalization
+
+<LessonFigure src="/img/java-junior/normalization.svg" alt="Normalized units and buildings tables vs a denormalized units table with building names" caption="Store each fact once, or copy it for faster reads" maxWidth={640} />
+
+- <Hl c="green">Normalized:</Hl> each fact is stored once (the building name lives only in `buildings`). Updates are easy and consistent, but reads need JOINs.
+  - **1NF:** one value per cell, with no lists in a column.
+  - **2NF:** every non-key column depends on the *whole* key.
+  - **3NF:** no column depends on another non-key column (no `units.building_city`).
+- <Hl c="orange">Denormalized:</Hl> facts are copied into the rows that read them. Reads are fast with no JOIN, but an update must touch every copy, and copies can drift out of sync. It's common in large, read-heavy systems (CtCI 14.5).
+
+---
+
+## Designing a database (CtCI 14.6, 14.7)
+
+1. **Handle ambiguity:** can a tenant rent several units? Can a unit have co-tenants? The answers decide the relationships.
+2. **Define the core objects:** each becomes a table (Tenant, Unit, Building, Lease, Repair).
+3. **Analyze relationships:** one-to-many → an FK on the many side; many-to-many → a join table. A relationship with its own data (the lease's start date) belongs on the join table.
+4. **Investigate actions:** walk through the common queries ("open repairs per building") and check that they're simple and fast. Add <Hl c="green">indexes</Hl> on columns you filter or join by (like `repairs.unit_id`): they turn a full scan into a B-tree lookup, at the cost of slower writes and more storage.
+
+For **large systems**, JOINs across huge tables get slow, so expect denormalization, caching and sharding (see Ch. 9).
+
+---
+
+## Interview exercises
+
+  <SqlExercise
+    title="CtCI 14.1 — Multiple Apartments"
+    prompt={"List every tenant who leases MORE THAN ONE unit, with how many. Format: name|units. Order by name."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "Ana|2\nChen|3"}]}
+    sourceChecks={[{name: 'HAVING', pattern: '\\bHAVING\\b', flags: 'i', hint: 'HAVING COUNT(*) > 1'}]}
+    hint="JOIN tenants to leases, GROUP BY the tenant, and filter the groups with HAVING COUNT(*) > 1."
+    solution={"SELECT\n  t.name,\n  COUNT(*) AS units\nFROM tenants t\nJOIN leases l ON l.tenant_id = t.tenant_id\nGROUP BY t.tenant_id, t.name\nHAVING COUNT(*) > 1\nORDER BY t.name;"}
+  />
+
+  <SqlExercise
+    title="CtCI 14.2 — Open Requests"
+    prompt={"List EVERY building with its number of OPEN repairs, including buildings with zero. Format: building|open_repairs. Order by building name."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "Elm Tower|2\nOak Court|0\nPine Lofts|2"}]}
+    sourceChecks={[{name: 'LEFT JOIN', pattern: '\\bLEFT\\s+(OUTER\\s+)?JOIN\\b', flags: 'i', hint: 'LEFT JOIN'}]}
+    hint="Use LEFT JOINs so empty buildings survive, put status = 'open' in the ON clause (not WHERE), and COUNT(r.repair_id), which ignores NULLs."
+    solution={"SELECT\n  b.name,\n  COUNT(r.repair_id) AS open_repairs\nFROM buildings b\nLEFT JOIN units u ON u.building_id = b.building_id\nLEFT JOIN repairs r ON r.unit_id = u.unit_id AND r.status = 'open'\nGROUP BY b.building_id, b.name\nORDER BY b.name;"}
+  />
+
+  <SqlExercise
+    title="Vacant units (anti-join)"
+    prompt={"Find units that have NO lease at all. Format: unit_id|rent. Order by unit_id."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "203|1050"}]}
+    sourceChecks={[{name: 'IS NULL', pattern: 'IS\\s+NULL', flags: 'i', hint: 'WHERE l.unit_id IS NULL'}]}
+    hint="LEFT JOIN leases, then keep only the rows where the lease side IS NULL."
+    solution={"SELECT\n  u.unit_id,\n  u.rent\nFROM units u\nLEFT JOIN leases l ON l.unit_id = u.unit_id\nWHERE l.unit_id IS NULL\nORDER BY u.unit_id;"}
+  />
+
+  <SqlExercise
+    title="Average rent per city"
+    prompt={"For each city, show the average unit rent rounded to 1 decimal and the number of units. Format: city|avg_rent|units. Order by avg_rent, highest first."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "Denver|1475.0|2\nAustin|1198.3|6"}]}
+    sourceChecks={[{name: 'GROUP BY', pattern: 'GROUP\\s+BY', flags: 'i', hint: 'GROUP BY b.city'}, {name: 'AVG', pattern: '\\bAVG\\s*\\(', flags: 'i', hint: 'AVG(u.rent)'}]}
+    hint="JOIN units to buildings, GROUP BY city, ROUND(AVG(rent), 1), ORDER BY it DESC."
+    solution={"SELECT\n  b.city,\n  ROUND(AVG(u.rent), 1) AS avg_rent,\n  COUNT(*) AS units\nFROM units u\nJOIN buildings b ON b.building_id = u.building_id\nGROUP BY b.city\nORDER BY avg_rent DESC;"}
+  />
+
+  <SqlExercise
+    title="CtCI 14.3 — Close All Requests (preview)"
+    prompt={"Before running an UPDATE, preview exactly which rows it will change. List the OPEN repairs in the building named 'Elm Tower', using a subquery (IN) to find its units. Format: repair_id|unit_id|issue. Order by repair_id."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "2|102|broken heater\n3|102|door lock"}]}
+    sourceChecks={[{name: 'subquery', pattern: '\\bIN\\s*\\(\\s*SELECT', flags: 'i', hint: 'unit_id IN (SELECT …)'}]}
+    hint="WHERE status = open AND unit_id IN (SELECT the unit ids of Elm Tower)."
+    solution={"SELECT\n  repair_id,\n  unit_id,\n  issue\nFROM repairs\nWHERE status = 'open'\n  AND unit_id IN (\n    SELECT u.unit_id\n    FROM units u\n    JOIN buildings b ON b.building_id = u.building_id\n    WHERE b.name = 'Elm Tower'\n  )\nORDER BY repair_id;"}
+  />
+
+  <SqlExercise
+    title="Priciest unit per building"
+    prompt={"For each building, show its most expensive unit. Format: building|unit_id|rent. Order by building name. (A correlated subquery compares each unit with the MAX of its own building.)"}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "Elm Tower|102|1350\nOak Court|202|1500\nPine Lofts|301|1700"}]}
+    sourceChecks={[{name: 'MAX', pattern: '\\bMAX\\s*\\(', flags: 'i', hint: 'MAX(rent)'}]}
+    hint="WHERE u.rent = (SELECT MAX(u2.rent) FROM units u2 WHERE u2.building_id = u.building_id)"
+    solution={"SELECT\n  b.name,\n  u.unit_id,\n  u.rent\nFROM units u\nJOIN buildings b ON b.building_id = u.building_id\nWHERE u.rent = (\n  SELECT MAX(u2.rent)\n  FROM units u2\n  WHERE u2.building_id = u.building_id\n)\nORDER BY b.name;"}
+  />
+
+---
+
+## Summary
+
+- PKs identify rows, FKs link tables, and many-to-many needs a join table.
+- Execution order: FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY.
+- <Hl c="green">INNER</Hl> keeps matches; <Hl c="blue">LEFT</Hl> keeps every left row (count-with-zero, anti-join). Filter the right side in `ON`.
+- Preview UPDATE/DELETE with a SELECT. Normalize by default; denormalize hot read paths.
+
+Next: [Check — 14. Databases](./ch14-check).
+

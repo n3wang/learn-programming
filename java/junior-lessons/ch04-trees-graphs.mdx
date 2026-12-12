@@ -1,0 +1,501 @@
+---
+sidebar_position: 40
+title: 4. Trees & Graphs
+---
+
+# 4. Trees & Graphs
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 4 (Trees and Graphs). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+A <Hl c="blue">tree</Hl> is a node with zero or more child nodes, where each child is itself a tree and there are no cycles. A <Hl c="blue">graph</Hl> is a set of nodes joined by edges, with any connections, including cycles. A tree is just a special kind of graph. Recursion (for trees) and BFS/DFS (for graphs) solve almost every question in this chapter.
+
+After this lesson, take the check: [Check — Trees & Graphs](./ch04-check).
+
+---
+
+## Binary tree vocabulary
+
+A <Hl c="blue">binary tree</Hl> gives each node at most two children, `left` and `right`.
+
+```java
+static class TreeNode {
+    int val;
+    TreeNode left, right;
+    TreeNode(int val) { this.val = val; }
+}
+```
+
+Don't assume the tree is a BST, or that it's balanced: <Hl c="green">ask</Hl> the interviewer.
+
+<LessonFigure src="/img/java-junior/tree-shapes.svg" alt="Three binary trees labelled complete, full and perfect" caption="Complete, full and perfect binary trees" maxWidth={640} />
+
+| Word | Meaning |
+| --- | --- |
+| <Hl c="blue">complete</Hl> | every level is full except maybe the last, which is filled left → right |
+| <Hl c="blue">full</Hl> | every node has 0 or 2 children (never exactly 1) |
+| <Hl c="blue">perfect</Hl> | full *and* complete: exactly `2^k − 1` nodes |
+| <Hl c="blue">balanced</Hl> | heights of left/right stay close enough that operations are <Hl c="green">`O(log n)`</Hl> |
+
+### Binary search tree (BST)
+
+In a BST, *all* nodes in the left subtree are smaller than the node, and *all* nodes in the right subtree are larger. That ordering holds for every node, not just between a node and its children.
+
+<LessonFigure src="/img/java-junior/bst.svg" alt="A BST with the search path for 11 highlighted" caption="Searching a BST follows one path from the root" maxWidth={560} />
+
+---
+
+## Traversals
+
+<LessonFigure src="/img/java-junior/tree-traversals.svg" alt="A tree with its in-order, pre-order and post-order sequences" caption="Same tree, three visiting orders" maxWidth={600} />
+
+```java
+static void inOrder(TreeNode n) {
+    if (n == null) return;
+    inOrder(n.left);
+    System.out.print(n.val + " ");   // move this line to get pre-order / post-order
+    inOrder(n.right);
+}
+```
+
+- <Hl c="orange">In-order</Hl> (left, node, right): a BST comes out sorted.
+- <Hl c="orange">Pre-order</Hl> (node, left, right): the root comes first, which is useful to copy or serialize a tree.
+- <Hl c="orange">Post-order</Hl> (left, right, node): the root comes last, which is useful to delete a tree or compute sizes bottom-up.
+
+---
+
+## Heaps
+
+A <Hl c="blue">min-heap</Hl> is a *complete* binary tree where each node is smaller than its children, so the minimum is always at the root. Java's `PriorityQueue` is a binary heap stored in an array.
+
+<LessonFigure src="/img/java-junior/min-heap-insert.svg" alt="Inserting 2 into a min-heap and bubbling it up to the root" caption="insert: add at the bottom, bubble up — O(log n)" maxWidth={640} />
+
+- `insert`: put the value in the next free spot (bottom, leftmost gap), then swap it upward while it's smaller than its parent.
+- `extractMin`: take the root, move the last element to the root, then swap it downward with its *smaller* child until the order is fixed.
+
+```java
+PriorityQueue<Integer> heap = new PriorityQueue<>();   // min-heap
+heap.add(9); heap.add(2); heap.add(5);
+System.out.println(heap.poll());   // 2
+```
+
+---
+
+## Tries (prefix trees)
+
+A <Hl c="blue">trie</Hl> stores words one character per level. A marker (a boolean flag, often drawn as `*`) says "a word ends here". It answers "is this a valid <Hl c="orange">prefix</Hl>?" in <Hl c="blue">`O(length of the prefix)`</Hl>, which a `HashSet` of words can't do.
+
+<LessonFigure src="/img/java-junior/trie.svg" alt="A trie storing car, cat, cart and dog" caption="car, cat, cart and dog share prefixes" maxWidth={520} />
+
+```java
+static class TrieNode {
+    Map<Character, TrieNode> children = new HashMap<>();
+    boolean isWord;
+}
+```
+
+---
+
+## Graphs
+
+Graphs can be directed (one-way edges) or undirected (two-way edges). They may also be split into disconnected pieces, so loop over every node when you need to visit everything.
+
+<LessonFigure src="/img/java-junior/graph-representations.svg" alt="A directed graph shown as an adjacency list and as an adjacency matrix" caption="Adjacency list vs adjacency matrix" maxWidth={640} />
+
+```java
+Map<Integer, List<Integer>> graph = new HashMap<>();
+graph.computeIfAbsent(0, k -> new ArrayList<>()).add(1);   // edge 0 → 1
+```
+
+### DFS vs BFS
+
+<LessonFigure src="/img/java-junior/bfs-dfs.svg" alt="The same graph visited in depth-first and breadth-first order" caption="DFS goes deep first; BFS goes level by level" maxWidth={640} />
+
+| | DFS | BFS |
+| --- | --- | --- |
+| Uses | recursion (or a stack) | a <Hl c="blue">queue</Hl> |
+| Good for | visiting everything, detecting cycles, exploring paths | <Hl c="green">shortest path</Hl> in an unweighted graph, nearest first |
+| Must have | a `visited` set, because graphs can have cycles | a `visited` set |
+
+```java
+static void dfs(Map<Integer, List<Integer>> g, int node, Set<Integer> visited) {
+    if (!visited.add(node)) return;            // already seen
+    System.out.print(node + " ");
+    for (int next : g.getOrDefault(node, List.of())) dfs(g, next, visited);
+}
+```
+
+<Hl c="purple">Bidirectional search</Hl> runs two BFSs at the same time, one from each end, and stops when they meet. Each side only needs to search about half as deep.
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="CtCI 4.1 — Route Between Nodes"
+  heading="Exercise 4.1: Route Between Nodes"
+  lang="java"
+  filename="Main.java"
+  prompt={`The directed graph is an adjacency list: graph.get(a) lists the nodes that a has an edge TO. Write hasRoute(graph, from, to): is there a path from "from" to "to"?
+
+Use BFS: a Queue<Integer> plus a HashSet<Integer> visited. Mark a node visited when you ENQUEUE it, so it never goes into the queue twice.`}
+  sampleLog={`true
+false
+true`}
+  starter={`import java.util.*;
+
+public class Main {
+    static boolean hasRoute(Map<Integer, List<Integer>> graph, int from, int to) {
+        // TODO
+        return false;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Map<Integer, List<Integer>> g = new HashMap<>();
+        g.put(0, List.of(1));
+        g.put(1, List.of(2));
+        g.put(2, List.of(0, 3));
+        g.put(3, List.of(2));
+        g.put(4, List.of(0));
+        System.out.println(hasRoute(g, 0, 3));
+        System.out.println(hasRoute(g, 3, 4));   // nothing points to 4
+        System.out.println(hasRoute(g, 4, 3));
+    }
+}
+`}
+  hint="visited.add(next) returns false if next was already visited, so you can use it as the if-condition."
+  solution={`import java.util.*;
+
+public class Main {
+    static boolean hasRoute(Map<Integer, List<Integer>> graph, int from, int to) {
+        Queue<Integer> queue = new LinkedList<>();
+        Set<Integer> visited = new HashSet<>();
+        queue.offer(from);
+        visited.add(from);
+        while (!queue.isEmpty()) {
+            int node = queue.poll();
+            if (node == to) return true;
+            for (int next : graph.getOrDefault(node, List.of())) {
+                if (visited.add(next)) queue.offer(next);
+            }
+        }
+        return false;
+    }
+}
+`}
+  tests={[{ name: 'three queries', equals: 'true\nfalse\ntrue' }]}
+/>
+
+<CodeExercise
+  title="CtCI 4.2 — Minimal Tree"
+  heading="Exercise 4.2: Minimal Tree"
+  lang="java"
+  filename="Main.java"
+  prompt={`You get a SORTED array of distinct ints. Write build(arr, lo, hi) that returns a BST of minimal height.
+
+Take the middle element as the root (so both halves are the same size), then recursively build the left half into root.left and the right half into root.right. Stop when lo > hi.`}
+  sampleLog={`1 2 3 4 5 6 7
+4 2 1 3 6 5 7
+3`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val;
+        TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static TreeNode build(int[] arr, int lo, int hi) {
+        // TODO
+        return null;
+    }
+
+    static void inOrder(TreeNode n, StringBuilder sb) {
+        if (n == null) return;
+        inOrder(n.left, sb);
+        sb.append(sb.length() == 0 ? "" : " ").append(n.val);
+        inOrder(n.right, sb);
+    }
+
+    static void preOrder(TreeNode n, StringBuilder sb) {
+        if (n == null) return;
+        sb.append(sb.length() == 0 ? "" : " ").append(n.val);
+        preOrder(n.left, sb);
+        preOrder(n.right, sb);
+    }
+
+    static int height(TreeNode n) {
+        return n == null ? 0 : 1 + Math.max(height(n.left), height(n.right));
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[] arr = {1, 2, 3, 4, 5, 6, 7};
+        TreeNode root = build(arr, 0, arr.length - 1);
+        StringBuilder in = new StringBuilder();
+        inOrder(root, in);
+        System.out.println(in);
+        StringBuilder pre = new StringBuilder();
+        preOrder(root, pre);
+        System.out.println(pre);
+        System.out.println(height(root));
+    }
+}
+`}
+  hint="mid = (lo + hi) / 2; root.left = build(arr, lo, mid - 1); root.right = build(arr, mid + 1, hi);"
+  solution={`import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val;
+        TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static TreeNode build(int[] arr, int lo, int hi) {
+        if (lo > hi) return null;
+        int mid = (lo + hi) / 2;
+        TreeNode root = new TreeNode(arr[mid]);
+        root.left = build(arr, lo, mid - 1);
+        root.right = build(arr, mid + 1, hi);
+        return root;
+    }
+
+    static void inOrder(TreeNode n, StringBuilder sb) {
+        if (n == null) return;
+        inOrder(n.left, sb);
+        sb.append(sb.length() == 0 ? "" : " ").append(n.val);
+        inOrder(n.right, sb);
+    }
+
+    static void preOrder(TreeNode n, StringBuilder sb) {
+        if (n == null) return;
+        sb.append(sb.length() == 0 ? "" : " ").append(n.val);
+        preOrder(n.left, sb);
+        preOrder(n.right, sb);
+    }
+
+    static int height(TreeNode n) {
+        return n == null ? 0 : 1 + Math.max(height(n.left), height(n.right));
+    }
+}
+`}
+  tests={[{ name: 'in-order, pre-order, height', equals: '1 2 3 4 5 6 7\n4 2 1 3 6 5 7\n3' }]}
+/>
+
+<CodeExercise
+  title="CtCI 4.3 — List of Depths"
+  heading="Exercise 4.3: List of Depths"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write levels(root): return one List<Integer> per depth of the tree (depth 0 = the root).
+
+BFS, one level at a time: at the start of each round, size = queue.size() tells you how many nodes belong to the current level.`}
+  sampleLog={`[[8], [3, 10], [1, 6, 14]]`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val;
+        TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static List<List<Integer>> levels(TreeNode root) {
+        List<List<Integer>> result = new ArrayList<>();
+        // TODO
+        return result;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        TreeNode root = new TreeNode(8,
+            new TreeNode(3, new TreeNode(1), new TreeNode(6)),
+            new TreeNode(10, null, new TreeNode(14)));
+        System.out.println(levels(root));
+    }
+}
+`}
+  hint="Inside while (!queue.isEmpty()), read int size = queue.size() BEFORE the for loop."
+  solution={`import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val;
+        TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static List<List<Integer>> levels(TreeNode root) {
+        List<List<Integer>> result = new ArrayList<>();
+        if (root == null) return result;
+        Queue<TreeNode> queue = new LinkedList<>();
+        queue.offer(root);
+        while (!queue.isEmpty()) {
+            int size = queue.size();
+            List<Integer> level = new ArrayList<>();
+            for (int i = 0; i < size; i++) {
+                TreeNode n = queue.poll();
+                level.add(n.val);
+                if (n.left != null) queue.offer(n.left);
+                if (n.right != null) queue.offer(n.right);
+            }
+            result.add(level);
+        }
+        return result;
+    }
+}
+`}
+  tests={[{ name: 'three levels', equals: '[[8], [3, 10], [1, 6, 14]]' }]}
+/>
+
+<CodeExercise
+  title="CtCI 4.4 — Check Balanced"
+  heading="Exercise 4.4: Check Balanced"
+  lang="java"
+  filename="Main.java"
+  prompt={`A tree is balanced if, at EVERY node, the heights of the left and right subtrees differ by at most 1. Write isBalanced(root).
+
+Do it in O(n) with one recursive function, checkHeight: it returns the subtree's height, or -1 as soon as any subtree is unbalanced (and passes the -1 straight up).`}
+  sampleLog={`true
+false`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val;
+        TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static int checkHeight(TreeNode n) {
+        // TODO: height, or -1 if unbalanced
+        return 0;
+    }
+
+    static boolean isBalanced(TreeNode root) {
+        return checkHeight(root) != -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        TreeNode ok = new TreeNode(5, new TreeNode(3, new TreeNode(1), null), new TreeNode(8));
+        TreeNode bad = new TreeNode(5, new TreeNode(3, new TreeNode(2, new TreeNode(1), null), null), new TreeNode(8));
+        System.out.println(isBalanced(ok));
+        System.out.println(isBalanced(bad));
+    }
+}
+`}
+  hint="null has height 0. Check left, then right, then their difference."
+  solution={`import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val;
+        TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static int checkHeight(TreeNode n) {
+        if (n == null) return 0;
+        int left = checkHeight(n.left);
+        if (left == -1) return -1;
+        int right = checkHeight(n.right);
+        if (right == -1) return -1;
+        if (Math.abs(left - right) > 1) return -1;
+        return 1 + Math.max(left, right);
+    }
+
+    static boolean isBalanced(TreeNode root) {
+        return checkHeight(root) != -1;
+    }
+}
+`}
+  tests={[{ name: 'balanced / not', equals: 'true\nfalse' }]}
+/>
+
+<CodeExercise
+  title="CtCI 4.5 — Validate BST"
+  heading="Exercise 4.5: Validate BST"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write isBST(root). It is NOT enough to compare each node with its two children: every node in the left subtree must be smaller than the root, all the way down.
+
+Pass a range: isBST(n, min, max) means every value must satisfy min < val < max. Going left, the max becomes n.val; going right, the min becomes n.val. Use Long bounds (or null) so Integer.MIN_VALUE and MAX_VALUE still work.`}
+  sampleLog={`true
+false`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val;
+        TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static boolean isBST(TreeNode n, long min, long max) {
+        // TODO
+        return false;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        TreeNode good = new TreeNode(20, new TreeNode(9, new TreeNode(4), new TreeNode(14)), new TreeNode(31));
+        // 25 is the right child of 9 (fine locally) but it is larger than the root 20
+        TreeNode sneaky = new TreeNode(20, new TreeNode(9, new TreeNode(4), new TreeNode(25)), new TreeNode(31));
+        System.out.println(isBST(good, Long.MIN_VALUE, Long.MAX_VALUE));
+        System.out.println(isBST(sneaky, Long.MIN_VALUE, Long.MAX_VALUE));
+    }
+}
+`}
+  hint="return isBST(n.left, min, n.val) && isBST(n.right, n.val, max);"
+  solution={`import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val;
+        TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static boolean isBST(TreeNode n, long min, long max) {
+        if (n == null) return true;
+        if (n.val <= min || n.val >= max) return false;
+        return isBST(n.left, min, n.val) && isBST(n.right, n.val, max);
+    }
+}
+`}
+  tests={[{ name: 'good / sneaky', equals: 'true\nfalse' }]}
+/>
+
+---
+
+## Summary
+
+- Ask: binary? BST? balanced? Don't assume.
+- In-order, pre-order and post-order differ only in <Hl c="orange">where you visit the node</Hl>.
+- Heaps keep the min (or max) at the root. Tries index prefixes.
+- Graphs: adjacency lists. DFS = recursion with a visited set. BFS = queue with a visited set, for shortest paths.
+
+Next: [Check — Trees & Graphs](./ch04-check).

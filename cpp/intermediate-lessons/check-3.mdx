@@ -1,0 +1,401 @@
+---
+sidebar_position: 8.5
+title: "Check 3 — Techniques II & Design"
+sidebar_label: "✅ Check 3 — Techniques II & Design"
+---
+
+# ✅ Check 3 — Techniques II & Design
+
+**Covers:** [7. Techniques II](./lesson-7-techniques-2) · [8. Design](./lesson-8-design)
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The last check: reference counting with `weak_ptr`, a proxy that never inserts on read, table-driven double dispatch, and a clean abstract base.
+
+## Part A — Multiple choice
+
+<MultipleChoice
+  id="cpp-int-check-3a"
+  title="Part A — Techniques II"
+  questions={[
+    {
+      prompt: 'shared_ptr<T> a = make_shared<T>(); auto b = a; auto c = b; — what is a.use_count()?',
+      choices: ['1', '3', '0', 'Unspecified'],
+      answer: 1,
+      why: 'Three owners share one control block.',
+    },
+    {
+      prompt: 'A cache must not keep objects alive just because they are cached. Which pointer should it store?',
+      choices: ['shared_ptr', 'weak_ptr: lock() it to use the object, and get nullptr if it is gone', 'unique_ptr', 'A raw pointer'],
+      answer: 1,
+      why: 'weak_ptr does not add to the count.',
+    },
+    {
+      prompt: 'Why did C++11 effectively forbid copy-on-write std::string?',
+      choices: ['Memory use', 'Non-const operator[] and iterators hand out references, which makes sharing unsafe and slow (especially with threads)', 'It was never used', 'Because of RVO'],
+      answer: 1,
+      why: 'Item 29’s “unshareable” flag shows how hard this is to get right.',
+    },
+    {
+      prompt: 'sparse[5] = 0; — a proxy-based sparse vector can treat this specially. How?',
+      choices: ['It cannot', 'The proxy’s operator= sees the value 0 and erases the entry instead of storing it', 'By RTTI', 'By a const overload'],
+      answer: 1,
+      why: 'Proxies run code on writes.',
+    },
+    {
+      prompt: 'auto x = v[0]; where v is a vector<bool>. What type is x?',
+      choices: ['bool', 'vector<bool>::reference (a proxy), so x still refers into v', 'int', 'bool&'],
+      answer: 1,
+      why: 'Item 30’s proxy pitfall in the standard library: write bool x = v[0]; to get a value.',
+    },
+    {
+      prompt: 'Two chained virtual calls vs a (type, type) → function table for collisions: which one lets you add a new type without editing existing classes?',
+      choices: ['Chained virtual calls', 'The table', 'Neither', 'Both'],
+      answer: 1,
+      why: 'The table trades compile-time checking for flexibility.',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-3b"
+  title="Part B — Design"
+  questions={[
+    {
+      prompt: 'Which keyword turns a misspelled “override” into a compile error?',
+      choices: ['virtual', 'override', 'final', 'explicit'],
+      answer: 1,
+      why: 'Without it, a misspelled name silently declares a new function.',
+    },
+    {
+      prompt: 'Concrete class A has a subclass B. Following Item 33, you…',
+      choices: ['Make B abstract', 'Introduce an abstract base that A and B both derive from', 'Remove inheritance', 'Make A final'],
+      answer: 1,
+      why: 'Non-leaf classes should be abstract.',
+    },
+    {
+      prompt: 'A C header is included from C++ code. What do you need for the linker to find its functions?',
+      choices: ['Nothing', 'extern "C" around the declarations (usually inside #ifdef __cplusplus)', 'static', 'inline'],
+      answer: 1,
+      why: 'Item 34.',
+    },
+    {
+      prompt: 'Which feature replaced the old auto_ptr?',
+      choices: ['shared_ptr', 'unique_ptr (move-only)', 'weak_ptr', 'optional'],
+      answer: 1,
+      why: 'auto_ptr was removed in C++17.',
+    },
+  ]}
+/>
+
+---
+
+## Part B — Code
+
+<CodeExercise
+  title="Observers with weak_ptr"
+  heading="Exercise: Observers with weak_ptr"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A Subject notifies Observers, but it must not keep them alive: an observer that was destroyed simply stops getting messages.
+
+Store vector<weak_ptr<Observer>>. In notify(msg), lock() each one: if the shared_ptr you get back is non-null, call onEvent(msg); otherwise the observer is gone, so remove it from the list. Return how many observers were notified.`}
+  sampleLog={`A got start
+B got start
+notified 2
+A got stop
+notified 1, still listed 1`}
+  starter={`class Subject {
+    vector<weak_ptr<Observer>> observers;
+public:
+    void attach(const shared_ptr<Observer>& o) { observers.push_back(o); }
+    int notify(const string& msg) {
+        // TODO
+        return 0;
+    }
+    size_t listed() const { return observers.size(); }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+struct Observer {
+    string name;
+    explicit Observer(string n) : name(std::move(n)) {}
+    void onEvent(const string& msg) { cout << name << " got " << msg << endl; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    Subject s;
+    auto a = make_shared<Observer>("A");
+    auto b = make_shared<Observer>("B");
+    s.attach(a);
+    s.attach(b);
+    int first = s.notify("start");
+    cout << "notified " << first << endl;
+    b.reset();
+    int n = s.notify("stop");
+    cout << "notified " << n << ", still listed " << s.listed() << endl;
+    return 0;
+}
+`}
+  hint="Iterate with an iterator: if (auto o = it->lock()) { o->onEvent(msg); count++; ++it; } else it = observers.erase(it);"
+  solution={`class Subject {
+    vector<weak_ptr<Observer>> observers;
+public:
+    void attach(const shared_ptr<Observer>& o) { observers.push_back(o); }
+    int notify(const string& msg) {
+        int count = 0;
+        for (auto it = observers.begin(); it != observers.end();) {
+            if (shared_ptr<Observer> o = it->lock()) {
+                o->onEvent(msg);
+                count++;
+                ++it;
+            } else {
+                it = observers.erase(it);
+            }
+        }
+        return count;
+    }
+    size_t listed() const { return observers.size(); }
+};
+`}
+  sourceChecks={[{name: 'lock()', pattern: 'lock\\s*\\(\\s*\\)', must: true, hint: 'it->lock()'}]}
+  tests={[{"name": "expired observer dropped", "equals": "A got start\nB got start\nnotified 2\nA got stop\nnotified 1, still listed 1"}]}
+/>
+
+<CodeExercise
+  title="Sparse vector with a proxy"
+  heading="Exercise: Sparse vector with a proxy"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`SparseVec stores only non-zero entries in a map<int, double>. Plain operator[] returning double& would INSERT a zero entry on every read. Use a proxy instead:
+
+• operator[](int i) returns an Entry proxy (holding a reference to the SparseVec and i).
+• Entry::operator double() const is a READ: look the index up and return 0 when it is missing. Never insert.
+• Entry& operator=(double v) is a WRITE: store v, or ERASE the entry when v == 0.`}
+  sampleLog={`v[3]=2.5 v[7]=0 stored 1
+after v[3]=0: stored 0
+sum of reads 0`}
+  starter={`class SparseVec {
+public:
+    map<int, double> data;
+    double& operator[](int i) { return data[i]; }   // TODO: return a proxy
+    size_t stored() const { return data.size(); }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <map>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    SparseVec v;
+    v[3] = 2.5;
+    double a = v[3], b = v[7];
+    cout << "v[3]=" << a << " v[7]=" << b << " stored " << v.stored() << endl;
+    v[3] = 0;
+    cout << "after v[3]=0: stored " << v.stored() << endl;
+    double sum = 0;
+    for (int i = 0; i < 100; i++) sum += v[i];
+    cout << "sum of reads " << sum << (v.stored() == 0 ? "" : " (reads inserted entries!)") << endl;
+    return 0;
+}
+`}
+  hint="Nested class Entry { SparseVec& vec; int index; }. Its operator double() uses find and returns 0.0 when missing, and its operator=(double) erases on 0 and stores otherwise."
+  solution={`class SparseVec {
+public:
+    map<int, double> data;
+
+    class Entry {
+        SparseVec& vec;
+        int index;
+    public:
+        Entry(SparseVec& v, int i) : vec(v), index(i) {}
+        operator double() const {
+            auto it = vec.data.find(index);
+            return it == vec.data.end() ? 0.0 : it->second;
+        }
+        Entry& operator=(double v) {
+            if (v == 0) vec.data.erase(index);
+            else vec.data[index] = v;
+            return *this;
+        }
+    };
+
+    Entry operator[](int i) { return Entry(*this, i); }
+    size_t stored() const { return data.size(); }
+};
+`}
+  sourceChecks={[{name: 'read conversion', pattern: 'operator\\s+double\\s*\\(\\s*\\)\\s*const', must: true, hint: 'operator double() const'}]}
+  tests={[{"name": "reads never insert", "equals": "v[3]=2.5 v[7]=0 stored 1\nafter v[3]=0: stored 0\nsum of reads 0"}]}
+/>
+
+<CodeExercise
+  title="Double dispatch with a table"
+  heading="Exercise: Double dispatch with a table"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Instead of chained virtual calls, look the pair of dynamic types up in a table, so new shapes can be added without touching old classes.
+
+Write register(a, b, fn) and intersect(x, y):
+• key the table on pair<type_index, type_index>, built from typeid(*x) and typeid(*y);
+• register stores fn for (a, b) AND a swapped version for (b, a), so callers don't care about the order;
+• intersect returns the function's result, or no rule when there is no entry.`}
+  sampleLog={`circle/circle: distance check
+circle/box: clamp test
+box/circle: clamp test
+box/box: overlap test
+box/line: no rule`}
+  starter={`using Fn = function<string(const Shape&, const Shape&)>;
+map<pair<type_index, type_index>, Fn> table;
+
+void registerPair(type_index a, type_index b, Fn fn) {
+    // TODO
+}
+
+string intersect(const Shape& x, const Shape& y) {
+    // TODO
+    return "no rule";
+}
+`}
+  wrapPrefix={`#include <functional>
+#include <iostream>
+#include <map>
+#include <string>
+#include <typeindex>
+#include <typeinfo>
+#include <utility>
+using namespace std;
+
+struct Shape {
+    virtual ~Shape() = default;
+    virtual string name() const = 0;
+};
+struct Circle : Shape { string name() const override { return "circle"; } };
+struct Box : Shape { string name() const override { return "box"; } };
+struct Line : Shape { string name() const override { return "line"; } };
+
+`}
+  wrapSuffix={`
+int main() {
+    registerPair(typeid(Circle), typeid(Circle), [](const Shape&, const Shape&) { return string("distance check"); });
+    registerPair(typeid(Circle), typeid(Box), [](const Shape&, const Shape&) { return string("clamp test"); });
+    registerPair(typeid(Box), typeid(Box), [](const Shape&, const Shape&) { return string("overlap test"); });
+    Circle c;
+    Box b;
+    Line l;
+    const Shape* shapes[][2] = {{&c, &c}, {&c, &b}, {&b, &c}, {&b, &b}, {&b, &l}};
+    for (auto& p : shapes)
+        cout << p[0]->name() << "/" << p[1]->name() << ": " << intersect(*p[0], *p[1]) << endl;
+    return 0;
+}
+`}
+  hint="registerPair: table[make_pair(a, b)] = fn; and the swapped key gets a lambda calling fn(y, x). intersect: look up type_index(typeid(x)), type_index(typeid(y))."
+  solution={`using Fn = function<string(const Shape&, const Shape&)>;
+map<pair<type_index, type_index>, Fn> table;
+
+void registerPair(type_index a, type_index b, Fn fn) {
+    table[make_pair(a, b)] = fn;
+    table[make_pair(b, a)] = [fn](const Shape& x, const Shape& y) { return fn(y, x); };
+}
+
+string intersect(const Shape& x, const Shape& y) {
+    auto it = table.find(make_pair(type_index(typeid(x)), type_index(typeid(y))));
+    if (it == table.end()) return "no rule";
+    return it->second(x, y);
+}
+`}
+  sourceChecks={[{name: 'typeid', pattern: 'typeid\\s*\\(\\s*x\\s*\\)', must: true, hint: 'type_index(typeid(x))'}]}
+  tests={[{"name": "table lookups", "equals": "circle/circle: distance check\ncircle/box: clamp test\nbox/circle: clamp test\nbox/box: overlap test\nbox/line: no rule"}]}
+/>
+
+<CodeExercise
+  title="Abstract base with shared code"
+  heading="Exercise: Abstract base with shared code"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Two concrete accounts share code. Following Item 32 and Item 33, write the abstract base Account:
+
+• protected: balance (long long cents), a protected constructor, and a protected copy assignment;
+• public: virtual ~Account() = default; deposit(long long) (shared code); balance accessor; and a PURE virtual monthEnd() each account implements.
+
+Savings adds 1% interest at month end (integer cents, rounded down); Checking subtracts a 500-cent fee. Mark both final with override.`}
+  sampleLog={`savings 101000
+checking 49500
+abstract 1`}
+  starter={`class Account {
+public:
+    long long balance = 0;
+    void deposit(long long c) { balance += c; }
+    long long getBalance() const { return balance; }
+    virtual void monthEnd() {}
+};
+
+class Savings : public Account {
+public:
+    void monthEnd() { }        // TODO
+};
+
+class Checking : public Account {
+public:
+    void monthEnd() { }        // TODO
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <type_traits>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<unique_ptr<Account>> accounts;
+    accounts.push_back(unique_ptr<Account>(new Savings));
+    accounts.push_back(unique_ptr<Account>(new Checking));
+    accounts[0]->deposit(100000);
+    accounts[1]->deposit(50000);
+    for (auto& a : accounts) a->monthEnd();
+    cout << "savings " << accounts[0]->getBalance() << endl;
+    cout << "checking " << accounts[1]->getBalance() << endl;
+    cout << "abstract " << is_abstract<Account>::value << endl;
+    return 0;
+}
+`}
+  hint="virtual void monthEnd() = 0; in Account, with the data and copy operations under protected:. Savings adds balance / 100, Checking subtracts 500."
+  solution={`class Account {
+protected:
+    long long balance = 0;
+    Account() = default;
+    Account(const Account&) = default;
+    Account& operator=(const Account&) = default;
+public:
+    virtual ~Account() = default;
+    void deposit(long long c) { balance += c; }
+    long long getBalance() const { return balance; }
+    virtual void monthEnd() = 0;
+};
+
+class Savings final : public Account {
+public:
+    void monthEnd() override { balance += balance / 100; }
+};
+
+class Checking final : public Account {
+public:
+    void monthEnd() override { balance -= 500; }
+};
+`}
+  sourceChecks={[{name: 'final + override', pattern: 'final[\\s\\S]*override', must: true, hint: 'class Savings final … monthEnd() override'}]}
+  tests={[{"name": "month end", "equals": "savings 101000\nchecking 49500\nabstract 1"}]}
+/>
+
+
+🎉 You finished the intermediate C++ track. Go back to any lesson whose check questions you missed, or revisit [Lesson 1](./lesson-1-basics).
