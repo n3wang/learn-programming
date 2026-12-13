@@ -1,8 +1,20 @@
 import React from 'react';
-import {pinyin} from 'pinyin-pro';
+import {customPinyin, pinyin} from 'pinyin-pro';
 import styles from './styles.module.css';
 
 const CJK = /[㐀-鿿]/;
+
+/** Readings pinyin-pro gets wrong by default. */
+customPinyin({
+  嚣张: 'xiāo zhāng',
+  喧嚣: 'xuān xiāo',
+  辗转: 'zhǎn zhuǎn',
+  扁担: 'biǎn dan',
+  撇清: 'piē qīng',
+  伽蓝: 'qié lán',
+  朝阳: 'zhāo yáng',
+  朝阳区: 'cháo yáng qū',
+});
 
 /** Chinese text with a pinyin reading over each character. Other text is unchanged. */
 export default function PinyinTerm({text, block = false}) {
