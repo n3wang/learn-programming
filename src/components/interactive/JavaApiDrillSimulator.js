@@ -186,17 +186,17 @@ export default function JavaApiDrillSimulator({
   const [won, setWon] = useState(false);
   const [showFrame, setShowFrame] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [splitOpen, setSplitOpen] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [sideError, setSideError] = useState(null);
   const [copiedSol, setCopiedSol] = useState(false);
+  const [redPips, setRedPips] = useState([]);
   const actionRef = useRef({});
   /** Fail or peeking solution → re-insert this card 2 spots later after a pass. */
   const redoLaterRef = useRef(false);
 
   const challenge = queue && queue[0];
   const docs = challenge ? pack.apiDocs?.[challenge.api] : null;
-  const splitOn = splitOpen || Boolean(sideError);
+  const splitOn = Boolean(sideError);
 
   useEffect(() => {
     const onFs = () => {
@@ -222,7 +222,6 @@ export default function JavaApiDrillSimulator({
   const clearSide = useCallback(() => {
     setSideError(null);
     setShowSolution(false);
-    setSplitOpen(false);
   }, []);
 
   const markRedoLater = useCallback(() => {
@@ -233,13 +232,13 @@ export default function JavaApiDrillSimulator({
     const next = shufflePackChallenges(pack);
     setQueue(next);
     setStreak(0);
+    setRedPips([]);
     setCode(next[0].starter || '');
     setFeedback(null);
     setWon(false);
     setShowFrame(true);
     setSideError(null);
     setShowSolution(false);
-    setSplitOpen(false);
     redoLaterRef.current = false;
   }, [pack]);
 
@@ -254,8 +253,8 @@ export default function JavaApiDrillSimulator({
     (message) => {
       markRedoLater();
       setStreak(0);
+      setRedPips([]);
       setSideError(message);
-      setSplitOpen(true);
       setFeedback({kind: 'fail', text: 'Streak reset · redo in 2'});
     },
     [markRedoLater],
@@ -266,14 +265,11 @@ export default function JavaApiDrillSimulator({
       const next = !v;
       if (next) {
         markRedoLater();
-        setSplitOpen(true);
         setFeedback({kind: 'info', text: 'Peeked · redo in 2'});
-      } else if (!sideError) {
-        setSplitOpen(false);
       }
       return next;
     });
-  }, [markRedoLater, sideError]);
+  }, [markRedoLater]);
 
   const copySolution = useCallback(async () => {
     const text = challenge?.solution;
@@ -347,6 +343,13 @@ export default function JavaApiDrillSimulator({
       const nextStreak = streak + 1;
       const requeue = redoLaterRef.current;
       redoLaterRef.current = false;
+      if (requeue) {
+        setRedPips((current) => {
+          const next = [...current];
+          next[nextStreak - 1] = true;
+          return next;
+        });
+      }
       if (nextStreak >= streakGoal) {
         setStreak(nextStreak);
         setWon(true);
@@ -498,7 +501,12 @@ export default function JavaApiDrillSimulator({
           <p>{streakGoal} in a row.</p>
           <div className={styles.pips} style={{justifyContent: 'center', marginBottom: '0.85rem'}}>
             {pips.map((on, i) => (
-              <span key={i} className={styles.pip} data-on={on || undefined} />
+              <span
+                key={i}
+                className={styles.pip}
+                data-on={on || undefined}
+                data-error={on && redPips[i] ? true : undefined}
+              />
             ))}
           </div>
           <button type="button" className="button button--primary" onClick={start}>
@@ -519,7 +527,12 @@ export default function JavaApiDrillSimulator({
               </span>
               <span className={styles.pips} aria-hidden="true">
                 {pips.map((on, i) => (
-                  <span key={i} className={styles.pip} data-on={on || undefined} />
+                  <span
+                    key={i}
+                    className={styles.pip}
+                    data-on={on || undefined}
+                    data-error={on && redPips[i] ? true : undefined}
+                  />
                 ))}
               </span>
             </div>
