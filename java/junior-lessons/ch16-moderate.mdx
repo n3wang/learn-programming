@@ -1,0 +1,593 @@
+---
+sidebar_position: 160
+title: 16. Moderate Problems
+---
+
+# 16. Moderate Problems
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 16 (Moderate). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+These are **mixed problems**. Unlike chapters 1–15, they don't tell you which technique to use, just as in a real interview. Spotting the right tool is half the work. This chapter has no check page: the problems themselves are the test.
+
+
+
+---
+
+## How to approach an unlabeled problem
+
+1. **Listen and write down every detail.** "Sorted", "distinct" and "fits in memory" are usually hints.
+2. **Draw a good example:** big enough, and not a special case.
+3. **State a brute force first**, with its Big-O. Then optimize using **BUD**: <Hl c="red">B</Hl>ottlenecks, <Hl c="red">U</Hl>nnecessary work, <Hl c="red">D</Hl>uplicated work.
+4. **Try the usual tools in turn:** <Hl c="blue">hash map</Hl>, <Hl c="blue">sort first</Hl>, <Hl c="orange">two pointers</Hl>, a <Hl c="purple">running sum / prefix sum</Hl>, <Hl c="purple">math</Hl> (count factors instead of computing).
+5. **Walk through your code** with the example before you say "done", and test the edge cases.
+
+| Problem | Pattern |
+| --- | --- |
+| 16.1 Number Swapper | <Hl c="purple">XOR identity</Hl> |
+| 16.4 Tic Tac Win | one helper for every line |
+| 16.5 Factorial Zeros | <Hl c="purple">count factors of 5</Hl> |
+| 16.6 Smallest Difference | <Hl c="blue">sort</Hl> + <Hl c="orange">two pointers</Hl> |
+| 16.8 English Int | split into 3-digit chunks |
+| 16.10 Living People | <Hl c="purple">difference array + running sum</Hl> |
+| 16.17 Contiguous Sequence | <Hl c="purple">Kadane</Hl> (restart when the sum goes negative) |
+| 16.24 Pairs with Sum | <Hl c="blue">hash map</Hl> of complements |
+| 16.25 LRU Cache | <Hl c="blue">hash map</Hl> + <Hl c="blue">doubly linked list</Hl> |
+
+<LessonFigure src="/img/java-junior/tic-tac-toe.svg" alt="Tic-tac-toe board with X winning on the diagonal" caption="16.4: check N rows, N columns and the 2 diagonals" maxWidth={560} />
+
+<LessonFigure src="/img/java-junior/lru-cache.svg" alt="HashMap entries pointing into a doubly linked list" caption="16.25: the map finds a node, and the list keeps the recency order" maxWidth={640} />
+
+---
+
+## Problems
+
+<CodeExercise
+  title="CtCI 16.1 — Number Swapper"
+  heading="Exercise 16.1: Number Swapper"
+  lang="java"
+  filename="Main.java"
+  prompt={`Swap two ints WITHOUT a temporary variable, using XOR: a ^= b; b ^= a; a ^= b. XOR is its own inverse (x ^ y ^ y == x), so each step "adds" or "removes" one value. (The + / − version works too, but can overflow.)
+
+Write swap(int[] p), which swaps p[0] and p[1] in place.`}
+  sampleLog={`7 3
+-1 5`}
+  starter={`public class Main {
+    static void swap(int[] p) {
+        // TODO: no temporary variable
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[] a = {3, 7};
+        swap(a);
+        System.out.println(a[0] + " " + a[1]);
+        int[] b = {5, -1};
+        swap(b);
+        System.out.println(b[0] + " " + b[1]);
+    }
+}
+`}
+  hint="p[0] ^= p[1]; p[1] ^= p[0]; p[0] ^= p[1];"
+  solution={`public class Main {
+    static void swap(int[] p) {
+        p[0] ^= p[1];
+        p[1] ^= p[0];
+        p[0] ^= p[1];
+    }
+}
+`}
+  sourceChecks={[{ name: 'no temp', pattern: 'int\\s+(tmp|temp|t)\\s*=', must: false, hint: 'use XOR' }]}
+  tests={[{ name: 'two swaps', equals: '7 3\n-1 5' }]}
+/>
+<CodeExercise
+  title="CtCI 16.4 — Tic Tac Win"
+  heading="Exercise 16.4: Tic Tac Win"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write winner(char[][] b) for an N×N board of 'X', 'O' and '.' (empty). Return the winning player, or '.' if nobody has won.
+
+Check every row, every column and both diagonals. A line wins when all its cells equal its first cell AND that cell isn't '.'. A helper that checks one line given a start (r, c) and a step (dr, dc) keeps the code short.`}
+  sampleLog={`X
+O
+.
+O`}
+  starter={`public class Main {
+    static char winner(char[][] b) {
+        // TODO
+        return '.';
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(winner(new char[][]{"XOX".toCharArray(), "OXO".toCharArray(), "OOX".toCharArray()}));
+        System.out.println(winner(new char[][]{"XO.".toCharArray(), "XO.".toCharArray(), ".OX".toCharArray()}));
+        System.out.println(winner(new char[][]{"XOX".toCharArray(), "XOO".toCharArray(), "OXX".toCharArray()}));
+        System.out.println(winner(new char[][]{"X..O".toCharArray(), "X.O.".toCharArray(), ".O.X".toCharArray(), "O..X".toCharArray()}));
+    }
+}
+`}
+  hint="Write line(b, r, c, dr, dc). Rows: (i, 0, 0, 1). Columns: (0, i, 1, 0). Diagonals: (0, 0, 1, 1) and (0, n-1, 1, -1)."
+  solution={`public class Main {
+    static char line(char[][] b, int r, int c, int dr, int dc) {
+        char first = b[r][c];
+        if (first == '.') return '.';
+        for (int i = 1; i < b.length; i++) {
+            if (b[r + i * dr][c + i * dc] != first) return '.';
+        }
+        return first;
+    }
+
+    static char winner(char[][] b) {
+        int n = b.length;
+        for (int i = 0; i < n; i++) {
+            char w = line(b, i, 0, 0, 1);
+            if (w != '.') return w;
+            w = line(b, 0, i, 1, 0);
+            if (w != '.') return w;
+        }
+        char w = line(b, 0, 0, 1, 1);
+        if (w != '.') return w;
+        return line(b, 0, n - 1, 1, -1);
+    }
+}
+`}
+  tests={[{ name: 'diag, column, draw, 4×4 anti-diagonal', equals: 'X\nO\n.\nO' }]}
+/>
+<CodeExercise
+  title="CtCI 16.5 — Factorial Zeros"
+  heading="Exercise 16.5: Factorial Zeros"
+  lang="java"
+  filename="Main.java"
+  prompt={`How many trailing zeros does n! have? Each zero comes from a factor 10 = 2 × 5, and there are always more 2s than 5s, so count the 5s.
+
+Multiples of 5 give one 5 each, multiples of 25 an extra one, multiples of 125 another, and so on: zeros = n/5 + n/25 + n/125 + … Write trailingZeros(n) without computing n! (it overflows very fast).`}
+  sampleLog={`0
+1
+6
+24
+249`}
+  starter={`public class Main {
+    static int trailingZeros(int n) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        for (int n : new int[]{4, 5, 25, 100, 1000}) System.out.println(trailingZeros(n));
+    }
+}
+`}
+  hint="for (long p = 5; p <= n; p *= 5) count += n / p;"
+  solution={`public class Main {
+    static int trailingZeros(int n) {
+        int count = 0;
+        for (long p = 5; p <= n; p *= 5) count += n / p;
+        return count;
+    }
+}
+`}
+  tests={[{ name: 'five values', equals: '0\n1\n6\n24\n249' }]}
+/>
+<CodeExercise
+  title="CtCI 16.6 — Smallest Difference"
+  heading="Exercise 16.6: Smallest Difference"
+  lang="java"
+  filename="Main.java"
+  prompt={`Given two int arrays, find the smallest |a − b| with a from the first array and b from the second.
+
+Sort both, then walk them with two pointers: compare a[i] and b[j], record the difference, and advance the pointer at the SMALLER value (moving the larger one could only widen the gap). That's O(n log n + m log m) instead of O(n·m). Use long for the difference to avoid overflow.`}
+  sampleLog={`3
+0`}
+  starter={`import java.util.*;
+
+public class Main {
+    static long smallestDifference(int[] a, int[] b) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(smallestDifference(new int[]{1, 3, 15, 11, 2}, new int[]{23, 127, 235, 19, 8}));
+        System.out.println(smallestDifference(new int[]{10, 5, 40}, new int[]{50, 90, 40}));
+    }
+}
+`}
+  hint="Sort both. Loop while both pointers are in range; update best, then advance whichever side is smaller."
+  solution={`import java.util.*;
+
+public class Main {
+    static long smallestDifference(int[] a, int[] b) {
+        Arrays.sort(a);
+        Arrays.sort(b);
+        int i = 0, j = 0;
+        long best = Long.MAX_VALUE;
+        while (i < a.length && j < b.length) {
+            best = Math.min(best, Math.abs((long) a[i] - b[j]));
+            if (a[i] < b[j]) i++;
+            else j++;
+        }
+        return best;
+    }
+}
+`}
+  tests={[{ name: 'two cases', equals: '3\n0' }]}
+/>
+<CodeExercise
+  title="CtCI 16.8 — English Int"
+  heading="Exercise 16.8: English Int"
+  lang="java"
+  filename="Main.java"
+  prompt={`Print an int in English words, e.g. 1234 → "One Thousand Two Hundred Thirty Four".
+
+Split the number into groups of three digits (thousands, millions, billions). Each group is spoken the same way, by a helper for 0–999, followed by its big word. Handle 0 ("Zero") and negatives ("Negative …").`}
+  sampleLog={`Zero
+Thirteen
+One Hundred Five
+One Thousand Two Hundred Thirty Four
+Negative Nineteen Million Ten
+Two Billion One Hundred Forty Seven Million Four Hundred Eighty Three Thousand Six Hundred Forty Seven`}
+  starter={`import java.util.*;
+
+public class Main {
+    static final String[] SMALL = {"Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+            "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"};
+    static final String[] TENS = {"", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"};
+    static final String[] BIG = {"", "Thousand", "Million", "Billion"};
+
+    static String toWords(int num) {
+        // TODO
+        return "";
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        for (int n : new int[]{0, 13, 105, 1234, -19_000_010, Integer.MAX_VALUE}) System.out.println(toWords(n));
+    }
+}
+`}
+  hint="Use long so Integer.MIN_VALUE can be negated. Loop n % 1000 / n /= 1000 and prepend chunk(part) + BIG[i] for nonzero parts."
+  solution={`import java.util.*;
+
+public class Main {
+    static final String[] SMALL = {"Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+            "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"};
+    static final String[] TENS = {"", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"};
+    static final String[] BIG = {"", "Thousand", "Million", "Billion"};
+
+    static String chunk(int n) {                 // 1..999
+        List<String> parts = new ArrayList<>();
+        if (n >= 100) {
+            parts.add(SMALL[n / 100] + " Hundred");
+            n %= 100;
+        }
+        if (n >= 20) {
+            parts.add(TENS[n / 10]);
+            n %= 10;
+        }
+        if (n > 0) parts.add(SMALL[n]);
+        return String.join(" ", parts);
+    }
+
+    static String toWords(int num) {
+        if (num == 0) return "Zero";
+        long n = num;
+        String sign = "";
+        if (n < 0) {
+            sign = "Negative ";
+            n = -n;
+        }
+        List<String> groups = new ArrayList<>();
+        for (int i = 0; n > 0; i++, n /= 1000) {
+            int part = (int) (n % 1000);
+            if (part != 0) groups.add(0, chunk(part) + (BIG[i].isEmpty() ? "" : " " + BIG[i]));
+        }
+        return sign + String.join(" ", groups);
+    }
+}
+`}
+  tests={[{ name: 'six numbers', equals: 'Zero\nThirteen\nOne Hundred Five\nOne Thousand Two Hundred Thirty Four\nNegative Nineteen Million Ten\nTwo Billion One Hundred Forty Seven Million Four Hundred Eighty Three Thousand Six Hundred Forty Seven' }]}
+/>
+<CodeExercise
+  title="CtCI 16.10 — Living People"
+  heading="Exercise 16.10: Living People"
+  lang="java"
+  filename="Main.java"
+  prompt={`Given birth and death years (a person is alive in both years, inclusive), find the year with the most people alive. Pick the earliest year on a tie.
+
+Avoid checking every person for every year. Use a difference array: delta[birth] += 1 and delta[death + 1] −= 1. A running sum over the years then gives the number alive in each year, in O(people + years).`}
+  sampleLog={`1908
+2000`}
+  starter={`public class Main {
+    static int bestYear(int[] births, int[] deaths, int minYear, int maxYear) {
+        int[] delta = new int[maxYear - minYear + 2];
+        // TODO
+        return minYear;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[] b = {1912, 1920, 1900, 1901, 1910, 1908, 1975, 1903};
+        int[] d = {1915, 1990, 1948, 1910, 1998, 1913, 1999, 1908};
+        System.out.println(bestYear(b, d, 1900, 2000));
+        System.out.println(bestYear(new int[]{2000}, new int[]{2000}, 1900, 2000));
+    }
+}
+`}
+  hint="delta[birth - minYear]++ and delta[death - minYear + 1]--; then a running sum, keeping the first year with a new maximum."
+  solution={`public class Main {
+    static int bestYear(int[] births, int[] deaths, int minYear, int maxYear) {
+        int[] delta = new int[maxYear - minYear + 2];
+        for (int i = 0; i < births.length; i++) {
+            delta[births[i] - minYear]++;
+            delta[deaths[i] - minYear + 1]--;
+        }
+        int alive = 0, best = 0, bestYear = minYear;
+        for (int y = 0; y <= maxYear - minYear; y++) {
+            alive += delta[y];
+            if (alive > best) {
+                best = alive;
+                bestYear = y + minYear;
+            }
+        }
+        return bestYear;
+    }
+}
+`}
+  tests={[{ name: 'two datasets', equals: '1908\n2000' }]}
+/>
+<CodeExercise
+  title="CtCI 16.17 — Contiguous Sequence"
+  heading="Exercise 16.17: maximum subarray"
+  lang="java"
+  filename="Main.java"
+  prompt={`Find the largest sum of any contiguous run of an int array (with at least one element). This is Kadane's algorithm: walk once, keeping the best sum of a run that ENDS here = max(x, endingHere + x). A negative running sum can only hurt, so it restarts.`}
+  sampleLog={`5
+-1
+6`}
+  starter={`public class Main {
+    static int maxSubarray(int[] a) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(maxSubarray(new int[]{2, -8, 3, -2, 4, -10}));
+        System.out.println(maxSubarray(new int[]{-3, -1, -2}));
+        System.out.println(maxSubarray(new int[]{-2, 1, -3, 4, -1, 2, 1, -5, 4}));
+    }
+}
+`}
+  hint="endingHere = Math.max(a[i], endingHere + a[i]); best = Math.max(best, endingHere); start both at a[0]."
+  solution={`public class Main {
+    static int maxSubarray(int[] a) {
+        int endingHere = a[0], best = a[0];
+        for (int i = 1; i < a.length; i++) {
+            endingHere = Math.max(a[i], endingHere + a[i]);
+            best = Math.max(best, endingHere);
+        }
+        return best;
+    }
+}
+`}
+  tests={[{ name: 'three arrays', equals: '5\n-1\n6' }]}
+/>
+<CodeExercise
+  title="CtCI 16.24 — Pairs with Sum"
+  heading="Exercise 16.24: Pairs with Sum"
+  lang="java"
+  filename="Main.java"
+  prompt={`Print every pair of values in the array that adds up to target. Each element may be used in at most one pair, and duplicates count separately.
+
+Use a HashMap<Integer, Integer> of unmatched values → how many are waiting. For each x, if (target − x) is waiting, print the pair and use one up; otherwise add x to the waiting count. O(n).`}
+  sampleLog={`(3, 4)
+(2, 5)
+(3, 4)
+---
+(5, 5)
+(5, 5)`}
+  starter={`import java.util.*;
+
+public class Main {
+    static void printPairs(int[] a, int target) {
+        // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        printPairs(new int[]{3, 4, 2, 5, 3, 4, 1}, 7);
+        System.out.println("---");
+        printPairs(new int[]{5, 5, 5, 5, 5}, 10);
+    }
+}
+`}
+  hint="need = target - x; if waiting.getOrDefault(need, 0) > 0, print and decrement; else waiting.merge(x, 1, Integer::sum)."
+  solution={`import java.util.*;
+
+public class Main {
+    static void printPairs(int[] a, int target) {
+        Map<Integer, Integer> waiting = new HashMap<>();
+        for (int x : a) {
+            int need = target - x;
+            int count = waiting.getOrDefault(need, 0);
+            if (count > 0) {
+                System.out.println("(" + need + ", " + x + ")");
+                waiting.put(need, count - 1);
+            } else {
+                waiting.merge(x, 1, Integer::sum);
+            }
+        }
+    }
+}
+`}
+  tests={[{ name: 'pairs', equals: '(3, 4)\n(2, 5)\n(3, 4)\n---\n(5, 5)\n(5, 5)' }]}
+/>
+<CodeExercise
+  title="CtCI 16.25 — LRU Cache (by hand)"
+  heading="Exercise 16.25: LRU Cache"
+  lang="java"
+  filename="Main.java"
+  prompt={`Build an LRU cache from scratch: a HashMap<Integer, Node> finds a node in O(1), and a doubly linked list keeps the order (head = most recent, tail = least recent). Dummy head and tail nodes remove the edge cases.
+
+• get(key): −1 if missing; otherwise move the node to the front and return its value.
+• put(key, value): update and move to the front if present; otherwise insert at the front, and if the size exceeds capacity, remove the node before the tail (from the list AND the map).`}
+  sampleLog={`1
+-1
+-1
+3
+4
+[4, 3]`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class LRU {
+        static class Node {
+            int key, value;
+            Node prev, next;
+            Node(int k, int v) { key = k; value = v; }
+        }
+
+        private final int capacity;
+        private final Map<Integer, Node> map = new HashMap<>();
+        private final Node head = new Node(0, 0), tail = new Node(0, 0);
+
+        LRU(int capacity) {
+            this.capacity = capacity;
+            head.next = tail;
+            tail.prev = head;
+        }
+
+        int get(int key) {
+            // TODO
+            return -1;
+        }
+
+        void put(int key, int value) {
+            // TODO
+        }
+
+        List<Integer> keysMostRecentFirst() {
+            List<Integer> out = new ArrayList<>();
+            for (Node n = head.next; n != tail; n = n.next) out.add(n.key);
+            return out;
+        }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        LRU c = new LRU(2);
+        c.put(1, 1);
+        c.put(2, 2);
+        System.out.println(c.get(1));    // 1, and key 1 becomes most recent
+        c.put(3, 3);                     // evicts 2
+        System.out.println(c.get(2));    // -1
+        c.put(4, 4);                     // evicts 1
+        System.out.println(c.get(1));    // -1
+        System.out.println(c.get(3));    // 3
+        System.out.println(c.get(4));    // 4
+        System.out.println(c.keysMostRecentFirst());
+    }
+}
+`}
+  hint="Write unlink(n) and addFront(n) helpers first. get = unlink + addFront. put evicts tail.prev when map.size() > capacity."
+  solution={`import java.util.*;
+
+public class Main {
+    static class LRU {
+        static class Node {
+            int key, value;
+            Node prev, next;
+            Node(int k, int v) { key = k; value = v; }
+        }
+
+        private final int capacity;
+        private final Map<Integer, Node> map = new HashMap<>();
+        private final Node head = new Node(0, 0), tail = new Node(0, 0);
+
+        LRU(int capacity) {
+            this.capacity = capacity;
+            head.next = tail;
+            tail.prev = head;
+        }
+
+        private void unlink(Node n) {
+            n.prev.next = n.next;
+            n.next.prev = n.prev;
+        }
+
+        private void addFront(Node n) {
+            n.next = head.next;
+            n.prev = head;
+            head.next.prev = n;
+            head.next = n;
+        }
+
+        int get(int key) {
+            Node n = map.get(key);
+            if (n == null) return -1;
+            unlink(n);
+            addFront(n);
+            return n.value;
+        }
+
+        void put(int key, int value) {
+            Node n = map.get(key);
+            if (n != null) {
+                n.value = value;
+                unlink(n);
+                addFront(n);
+                return;
+            }
+            n = new Node(key, value);
+            map.put(key, n);
+            addFront(n);
+            if (map.size() > capacity) {
+                Node lru = tail.prev;
+                unlink(lru);
+                map.remove(lru.key);
+            }
+        }
+
+        List<Integer> keysMostRecentFirst() {
+            List<Integer> out = new ArrayList<>();
+            for (Node n = head.next; n != tail; n = n.next) out.add(n.key);
+            return out;
+        }
+    }
+}
+`}
+  sourceChecks={[{ name: 'no LinkedHashMap', pattern: 'LinkedHashMap', must: false, hint: 'build the list yourself' }]}
+  tests={[{ name: 'classic sequence', equals: '1\n-1\n-1\n3\n4\n[4, 3]' }]}
+/>
+
+---
+
+## Summary
+
+- Unlabeled problems: brute force first, then BUD. Try hashing, sorting, two pointers, prefix sums and math.
+- Recurring tricks: XOR identities, counting factors, difference arrays, Kadane, complement maps, map + linked list.
+
+Next: [17. Hard Problems](./ch17-hard).
+

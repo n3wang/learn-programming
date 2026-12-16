@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import CodeBlock from '@theme/CodeBlock';
 import CodeEditor from '@site/src/components/CodeEditor';
 import {
   fetchPistonExecute,
@@ -58,6 +59,34 @@ function passesTest(output, test) {
   const needles = test.includes || [];
   return needles.every((n) => hay.includes(test.exact ? n : normalize(n)));
 }
+
+const INLINE_RE = /(`[^`]+`|\*\*[^*]+\*\*|\[\[(?:blue|orange|green|red|purple):[^\]]+\]\])/g;
+
+/**
+ * Light inline markup for prompts / API notes:
+ *   `code` → colored code · **key idea** → orange highlight · [[green:text]] → colored text
+ */
+function RichText({text}) {
+  const parts = String(text || '').split(INLINE_RE);
+  return parts.map((part, i) => {
+    if (!part) return null;
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return <code key={i} className={styles.pCode}>{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <mark key={i} className={`${styles.tone} ${styles.toneOrange}`}>{part.slice(2, -2)}</mark>;
+    }
+    const m = /^\[\[(blue|orange|green|red|purple):([^\]]+)\]\]$/.exec(part);
+    if (m) {
+      const tone = {blue: styles.toneBlue, orange: styles.toneOrange, green: styles.toneGreen, red: styles.toneRed, purple: styles.tonePurple}[m[1]];
+      return <mark key={i} className={`${styles.tone} ${tone}`}>{m[2]}</mark>;
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+}
+
+/** Chip color for a docs entry (docs.color), defaulting to the original mint. */
+const CHIP_TONES = {blue: 'chipBlue', orange: 'chipOrange', green: 'chipGreen', red: 'chipRed', purple: 'chipPurple'};
 
 /** Base-code cards show a whole program, so the editor grows to fit it (capped). */
 function editorHeight(challenge) {
@@ -157,17 +186,17 @@ export default function JavaApiDrillSimulator({
   const [won, setWon] = useState(false);
   const [showFrame, setShowFrame] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [splitOpen, setSplitOpen] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [sideError, setSideError] = useState(null);
   const [copiedSol, setCopiedSol] = useState(false);
+  const [redPips, setRedPips] = useState([]);
   const actionRef = useRef({});
   /** Fail or peeking solution → re-insert this card 2 spots later after a pass. */
   const redoLaterRef = useRef(false);
 
   const challenge = queue && queue[0];
   const docs = challenge ? pack.apiDocs?.[challenge.api] : null;
-  const splitOn = splitOpen || showSolution || Boolean(sideError);
+  const splitOn = Boolean(sideError);
 
   useEffect(() => {
     const onFs = () => {
@@ -193,7 +222,6 @@ export default function JavaApiDrillSimulator({
   const clearSide = useCallback(() => {
     setSideError(null);
     setShowSolution(false);
-    setSplitOpen(false);
   }, []);
 
   const markRedoLater = useCallback(() => {
@@ -204,13 +232,13 @@ export default function JavaApiDrillSimulator({
     const next = shufflePackChallenges(pack);
     setQueue(next);
     setStreak(0);
+    setRedPips([]);
     setCode(next[0].starter || '');
     setFeedback(null);
     setWon(false);
     setShowFrame(true);
     setSideError(null);
     setShowSolution(false);
-    setSplitOpen(false);
     redoLaterRef.current = false;
   }, [pack]);
 
@@ -225,8 +253,8 @@ export default function JavaApiDrillSimulator({
     (message) => {
       markRedoLater();
       setStreak(0);
+      setRedPips([]);
       setSideError(message);
-      setSplitOpen(true);
       setFeedback({kind: 'fail', text: 'Streak reset · redo in 2'});
     },
     [markRedoLater],
@@ -237,14 +265,11 @@ export default function JavaApiDrillSimulator({
       const next = !v;
       if (next) {
         markRedoLater();
-        setSplitOpen(true);
         setFeedback({kind: 'info', text: 'Peeked · redo in 2'});
-      } else if (!sideError) {
-        setSplitOpen(false);
       }
       return next;
     });
-  }, [markRedoLater, sideError]);
+  }, [markRedoLater]);
 
   const copySolution = useCallback(async () => {
     const text = challenge?.solution;
@@ -318,6 +343,13 @@ export default function JavaApiDrillSimulator({
       const nextStreak = streak + 1;
       const requeue = redoLaterRef.current;
       redoLaterRef.current = false;
+      if (requeue) {
+        setRedPips((current) => {
+          const next = [...current];
+          next[nextStreak - 1] = true;
+          return next;
+        });
+      }
       if (nextStreak >= streakGoal) {
         setStreak(nextStreak);
         setWon(true);
@@ -469,7 +501,12 @@ export default function JavaApiDrillSimulator({
           <p>{streakGoal} in a row.</p>
           <div className={styles.pips} style={{justifyContent: 'center', marginBottom: '0.85rem'}}>
             {pips.map((on, i) => (
-              <span key={i} className={styles.pip} data-on={on || undefined} />
+              <span
+                key={i}
+                className={styles.pip}
+                data-on={on || undefined}
+                data-error={on && redPips[i] ? true : undefined}
+              />
             ))}
           </div>
           <button type="button" className="button button--primary" onClick={start}>
@@ -490,7 +527,12 @@ export default function JavaApiDrillSimulator({
               </span>
               <span className={styles.pips} aria-hidden="true">
                 {pips.map((on, i) => (
-                  <span key={i} className={styles.pip} data-on={on || undefined} />
+                  <span
+                    key={i}
+                    className={styles.pip}
+                    data-on={on || undefined}
+                    data-error={on && redPips[i] ? true : undefined}
+                  />
                 ))}
               </span>
             </div>
@@ -506,9 +548,11 @@ export default function JavaApiDrillSimulator({
 
         <div className={`${styles.grid} ${isFullscreen ? styles.gridFs : ''}`}>
           <section className={`${styles.panel} ${isFullscreen ? styles.panelFs : ''}`}>
-            <span className={styles.apiTag}>{challenge.api}</span>
+            <span className={`${styles.apiTag} ${docs?.color ? styles[CHIP_TONES[docs.color]] || '' : ''}`}>
+              {docs?.label || challenge.api}
+            </span>
             <p className={styles.prompt}>
-              <strong>{challenge.title}.</strong> {challenge.prompt}
+              <strong>{challenge.title}.</strong> <RichText text={challenge.prompt} />
             </p>
             <ExpectedPreview tests={challenge.tests} />
             <div className={`${styles.editor} ${splitOn ? styles.editorSplit : ''}`}>
@@ -524,25 +568,6 @@ export default function JavaApiDrillSimulator({
                         <pre className={styles.sideError}>{sideError}</pre>
                       </div>
                     ) : null}
-                    {showSolution ? (
-                      <div className={styles.sideBlock}>
-                        <div className={styles.sideLabelRow}>
-                          <div className={styles.sideLabel}>Solution</div>
-                          <button
-                            type="button"
-                            className={styles.copyBtn}
-                            onClick={copySolution}
-                            disabled={!challenge.solution}>
-                            {copiedSol ? 'Copied' : 'Copy'}
-                          </button>
-                        </div>
-                        <pre className={styles.sideSolution}>{challenge.solution || '(none)'}</pre>
-                      </div>
-                    ) : (
-                      <p className={styles.sideHint}>
-                        Solution <Kbd keys={KEY.solution} />
-                      </p>
-                    )}
                   </div>
                 ) : null}
               </div>
@@ -578,7 +603,7 @@ export default function JavaApiDrillSimulator({
             className={`${styles.panel} ${styles.docsPanel} ${isFullscreen ? `${styles.panelFs} ${styles.docsPanelFs}` : ''}`}>
             {docs ? (
               <>
-                <h4 className={styles.docsTitle}>{challenge.api}</h4>
+                <h4 className={styles.docsTitle}>{docs.label || challenge.api}</h4>
                 <ul className={styles.methods}>
                   {docs.methods.map((m) => (
                     <li key={m.name}>
@@ -586,7 +611,11 @@ export default function JavaApiDrillSimulator({
                     </li>
                   ))}
                 </ul>
-                {docs.blurb ? <p className={styles.prompt}>{docs.blurb}</p> : null}
+                {docs.blurb ? (
+                  <p className={styles.prompt}>
+                    <RichText text={docs.blurb} />
+                  </p>
+                ) : null}
                 {docs.url ? (
                   <>
                     <div className={styles.docLinks}>
@@ -610,6 +639,19 @@ export default function JavaApiDrillSimulator({
                   </>
                 ) : null}
               </>
+            ) : null}
+            {showSolution ? (
+              <div className={styles.solutionDock}>
+                <div className={styles.sideLabelRow}>
+                  <div className={styles.sideLabel}>Solution</div>
+                  <button type="button" className={styles.copyBtn} onClick={copySolution} disabled={!challenge.solution}>
+                    {copiedSol ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <CodeBlock language="java" className={styles.solutionCode} showLineNumbers={false}>
+                  {(challenge.solution || '(none)').replace(/\n+$/, '')}
+                </CodeBlock>
+              </div>
             ) : null}
           </aside>
         </div>

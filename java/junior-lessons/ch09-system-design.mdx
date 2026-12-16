@@ -1,0 +1,415 @@
+---
+sidebar_position: 90
+title: 9. System Design & Scalability
+---
+
+# 9. System Design & Scalability
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 9 (System Design and Scalability). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+System design questions ("design TinyURL", "design a web crawler") have no single right answer. Interviewers watch **how you think**: do you ask questions, make reasonable assumptions, find the bottlenecks, and talk about tradeoffs? Juniors aren't expected to know every product, but they are expected to know the **building blocks** below.
+
+After this lesson, take the check: [Check — 9. System Design & Scalability](./ch09-check).
+
+---
+
+## A step-by-step approach
+
+1. <Hl c="purple">Scope the problem.</Hl> Decide what you're building and what you're *not* building. Ask about the features and the users.
+2. <Hl c="purple">Make reasonable assumptions</Hl>, and say them out loud: "say 100M users and 1,000 writes per second".
+3. <Hl c="purple">Draw the major components:</Hl> clients, servers, storage, and how the data flows between them.
+4. <Hl c="purple">Identify the key issues:</Hl> where will it break first? Hot keys, a slow database, a huge fan-out?
+5. <Hl c="purple">Redesign for those issues</Hl>, and be honest about tradeoffs. There is no perfect system.
+
+For **algorithm-scale** questions ("find duplicates in 10 billion URLs"), first solve it as if everything fits on one machine, then ask what changes when it doesn't: split the data and process each piece.
+
+---
+
+## The building blocks
+
+<LessonFigure src="/img/java-junior/system-architecture.svg" alt="Clients, load balancer, app servers, cache, primary database with replicas, and a queue" caption="Most designs are some arrangement of these boxes" maxWidth={640} />
+
+| Concept | What it means | Watch out for |
+| --- | --- | --- |
+| <Hl c="blue">Vertical scaling</Hl> | a bigger machine (more RAM/CPU) | has a hard ceiling |
+| <Hl c="green">Horizontal scaling</Hl> | more machines | needs a way to split the work |
+| <Hl c="orange">Load balancer</Hl> | spreads requests across identical servers | servers should be stateless |
+| <Hl c="green">Cache</Hl> | key → result in memory (e.g. Redis) | stale data and invalidation |
+| <Hl c="purple">Asynchronous processing</Hl> | slow jobs go on a **queue** for workers | the user needs progress / a callback |
+| <Hl c="blue">Replication</Hl> | copies of the database: write to the primary, read from replicas | replicas can lag behind |
+| <Hl c="orange">Denormalization / NoSQL</Hl> | store redundant data to avoid JOINs | updates must touch every copy |
+
+### Database partitioning (sharding)
+
+<LessonFigure src="/img/java-junior/sharding.svg" alt="Vertical, key-based and directory-based partitioning" caption="Three ways to split data across machines" maxWidth={640} />
+
+- **Vertical:** split by feature (profiles, messages). This is simple, but one feature can still outgrow its machine.
+- **Key / hash based:** `server = hash(key) % n`. This is even and easy, but <Hl c="red">changing n reshuffles most keys</Hl>. <Hl c="purple">Consistent hashing</Hl> reduces that.
+- **Directory based:** a lookup table maps each key to a server. This is flexible, but the table is a single point of failure and an extra lookup.
+
+### Networking metrics
+
+<LessonFigure src="/img/java-junior/latency-throughput.svg" alt="Conveyor belt showing latency, bandwidth and throughput" caption="Latency = time per item; bandwidth = max rate; throughput = actual rate" maxWidth={620} />
+
+### MapReduce
+
+For processing huge datasets, **Map** turns each piece of input into (key, value) pairs in parallel. The framework then **shuffles** the pairs, grouping them by key, and **Reduce** combines each key's values.
+
+<LessonFigure src="/img/java-junior/mapreduce.svg" alt="MapReduce word count with map, shuffle and reduce stages" caption="Counting words with MapReduce" maxWidth={640} />
+
+### Things to always mention
+
+- **Failures:** any machine can die. What is replicated, and what is retried?
+- <Hl c="blue">Availability</Hl> (the share of time the system is up) vs <Hl c="blue">reliability</Hl> (how likely it is to work correctly over time).
+- **Read-heavy vs write-heavy:** read-heavy systems want caches and replicas; write-heavy ones want queues and batched writes.
+- **Security:** auth, rate limits, and making IDs that can't be guessed.
+
+---
+
+## Interview exercises
+
+These turn the building blocks into code you can actually run.
+
+<CodeExercise
+  title="CtCI 9.5 — Cache (LRU)"
+  heading="Exercise 9.5: LRU cache"
+  lang="java"
+  filename="Main.java"
+  prompt={`A search service caches recent results. Build an LRU (least-recently-used) cache with a fixed capacity: when it is full, adding a new key evicts the key that was used least recently.
+
+Java has a shortcut: a LinkedHashMap constructed with accessOrder = true moves an entry to the end every time you get or put it. Override removeEldestEntry to return true when size() > capacity. (In Ch. 16 you'll build the same thing by hand with a HashMap plus a doubly linked list.)`}
+  sampleLog={`{b=2, a=1}
+{a=1, c=3}
+null`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class LRUCache<K, V> extends LinkedHashMap<K, V> {
+        private final int capacity;
+
+        LRUCache(int capacity) {
+            // TODO: call the right LinkedHashMap constructor
+            this.capacity = capacity;
+        }
+
+        // TODO: override removeEldestEntry
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        LRUCache<String, Integer> cache = new LRUCache<>(2);
+        cache.put("a", 1);
+        cache.put("b", 2);
+        cache.get("a");                 // a becomes most recent
+        System.out.println(cache);
+        cache.put("c", 3);              // evicts b, the least recently used
+        System.out.println(cache);
+        System.out.println(cache.get("b"));
+    }
+}
+`}
+  hint="super(16, 0.75f, true) turns on access order. removeEldestEntry returns size() > capacity."
+  solution={`import java.util.*;
+
+public class Main {
+    static class LRUCache<K, V> extends LinkedHashMap<K, V> {
+        private final int capacity;
+
+        LRUCache(int capacity) {
+            super(16, 0.75f, true);
+            this.capacity = capacity;
+        }
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+            return size() > capacity;
+        }
+    }
+}
+`}
+  tests={[{ name: 'order and eviction', equals: '{b=2, a=1}\n{a=1, c=3}\nnull' }]}
+/>
+
+<CodeExercise
+  title="CtCI 9.8 — Pastebin: short IDs"
+  heading="Exercise 9.8: base-62 IDs"
+  lang="java"
+  filename="Main.java"
+  prompt={`A Pastebin or URL shortener turns a numeric database id into a short string like "dnh". Base 62 uses the digits 0–9, then a–z, then A–Z.
+
+Write encode(id): repeatedly take id % 62 as the next digit (building from the right), then divide by 62. Write decode(s), which does the reverse (value = value × 62 + digit). id 0 encodes to "0". In a real system, a random or hashed id keeps people from guessing other users' pastes.`}
+  sampleLog={`0
+z
+10
+aZl8N0y58M7
+125`}
+  starter={`public class Main {
+    static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    static String encode(long id) {
+        // TODO
+        return "";
+    }
+
+    static long decode(String s) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(encode(0));
+        System.out.println(encode(35));
+        System.out.println(encode(62));
+        System.out.println(encode(Long.MAX_VALUE));
+        System.out.println(decode("21"));
+    }
+}
+`}
+  hint="Append ALPHABET.charAt(id % 62) and divide by 62 until id is 0, then reverse the StringBuilder."
+  solution={`public class Main {
+    static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+    static String encode(long id) {
+        if (id == 0) return "0";
+        StringBuilder sb = new StringBuilder();
+        while (id > 0) {
+            sb.append(ALPHABET.charAt((int) (id % 62)));
+            id /= 62;
+        }
+        return sb.reverse().toString();
+    }
+
+    static long decode(String s) {
+        long value = 0;
+        for (char c : s.toCharArray()) value = value * 62 + ALPHABET.indexOf(c);
+        return value;
+    }
+}
+`}
+  tests={[{ name: 'encode / decode', equals: '0\nz\n10\naZl8N0y58M7\n125' }]}
+/>
+
+<CodeExercise
+  title="Hash partitioning (sharding)"
+  heading="Exercise: sharding"
+  lang="java"
+  filename="Main.java"
+  prompt={`Key-based sharding puts each key on server shard(key, n) = floorMod(key.hashCode(), n). Use floorMod, because hashCode() can be negative.
+
+1. Write shard(key, n).
+2. Write moved(keys, from, to): how many keys land on a DIFFERENT server when the cluster grows from "from" servers to "to" servers?
+
+The output shows the big weakness of modulo sharding: adding one server reshuffles most keys. Consistent hashing fixes this by moving only about 1/n of them.`}
+  sampleLog={`0
+814
+501`}
+  starter={`import java.util.*;
+
+public class Main {
+    static int shard(String key, int n) {
+        // TODO
+        return 0;
+    }
+
+    static int moved(List<String> keys, int from, int to) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(shard("user-42", 4));
+        List<String> keys = new ArrayList<>();
+        for (int i = 0; i < 1000; i++) keys.add("user-" + i);
+        System.out.println(moved(keys, 4, 5));    // most keys move!
+        System.out.println(moved(keys, 4, 8));    // doubling moves about half
+    }
+}
+`}
+  hint="Math.floorMod(key.hashCode(), n). A key moves when shard(k, from) != shard(k, to)."
+  solution={`import java.util.*;
+
+public class Main {
+    static int shard(String key, int n) {
+        return Math.floorMod(key.hashCode(), n);
+    }
+
+    static int moved(List<String> keys, int from, int to) {
+        int count = 0;
+        for (String k : keys) {
+            if (shard(k, from) != shard(k, to)) count++;
+        }
+        return count;
+    }
+}
+`}
+  tests={[{ name: 'shard and moves', equals: '0\n814\n501' }]}
+/>
+
+<CodeExercise
+  title="MapReduce word count"
+  heading="Exercise: MapReduce"
+  lang="java"
+  filename="Main.java"
+  prompt={`Simulate MapReduce on one machine.
+
+• map(doc) emits (word, 1) for every word (split on spaces).
+• The framework SHUFFLES the pairs, grouping all values by key (this part is given).
+• reduce(word, values) returns their sum.
+
+main prints the reduced counts in key order. On a real cluster, each map and each reduce runs on a different machine, which is why the steps must be independent.`}
+  sampleLog={`{a=3, b=2, c=3}`}
+  starter={`import java.util.*;
+
+public class Main {
+    static List<Map.Entry<String, Integer>> map(String doc) {
+        List<Map.Entry<String, Integer>> out = new ArrayList<>();
+        // TODO
+        return out;
+    }
+
+    static int reduce(String word, List<Integer> values) {
+        // TODO
+        return 0;
+    }
+
+    static Map<String, Integer> run(List<String> docs) {
+        Map<String, List<Integer>> groups = new TreeMap<>();          // shuffle
+        for (String doc : docs) {
+            for (Map.Entry<String, Integer> kv : map(doc)) {
+                groups.computeIfAbsent(kv.getKey(), k -> new ArrayList<>()).add(kv.getValue());
+            }
+        }
+        Map<String, Integer> result = new TreeMap<>();
+        for (Map.Entry<String, List<Integer>> g : groups.entrySet()) {
+            result.put(g.getKey(), reduce(g.getKey(), g.getValue()));
+        }
+        return result;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(run(List.of("a b a", "b c", "a c c")));
+    }
+}
+`}
+  hint="map: split the doc on spaces and add Map.entry(w, 1) per word. reduce: add up the list."
+  solution={`import java.util.*;
+
+public class Main {
+    static List<Map.Entry<String, Integer>> map(String doc) {
+        List<Map.Entry<String, Integer>> out = new ArrayList<>();
+        for (String w : doc.split(" ")) out.add(Map.entry(w, 1));
+        return out;
+    }
+
+    static int reduce(String word, List<Integer> values) {
+        int sum = 0;
+        for (int v : values) sum += v;
+        return sum;
+    }
+
+    static Map<String, Integer> run(List<String> docs) {
+        Map<String, List<Integer>> groups = new TreeMap<>();          // shuffle
+        for (String doc : docs) {
+            for (Map.Entry<String, Integer> kv : map(doc)) {
+                groups.computeIfAbsent(kv.getKey(), k -> new ArrayList<>()).add(kv.getValue());
+            }
+        }
+        Map<String, Integer> result = new TreeMap<>();
+        for (Map.Entry<String, List<Integer>> g : groups.entrySet()) {
+            result.put(g.getKey(), reduce(g.getKey(), g.getValue()));
+        }
+        return result;
+    }
+}
+`}
+  tests={[{ name: 'word counts', equals: '{a=3, b=2, c=3}' }]}
+/>
+
+<CodeExercise
+  title="CtCI 9.2 — Social Network: degrees of separation"
+  heading="Exercise 9.2: Social Network"
+  lang="java"
+  filename="Main.java"
+  prompt={`For a huge social network you'd shard the people across machines and run the search in batches. The core algorithm is still BFS. Write degrees(friends, from, to): the length of the shortest friendship chain, or −1 if there is none.
+
+Use a queue and a Map<String, Integer> dist that records each person's distance the first time you reach them. (Bidirectional BFS from both ends would explore far fewer people.)`}
+  sampleLog={`0
+1
+3
+-1`}
+  starter={`import java.util.*;
+
+public class Main {
+    static int degrees(Map<String, List<String>> friends, String from, String to) {
+        // TODO
+        return -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Map<String, List<String>> g = new HashMap<>();
+        g.put("ana", List.of("ben", "cai"));
+        g.put("ben", List.of("ana", "dev"));
+        g.put("cai", List.of("ana"));
+        g.put("dev", List.of("ben", "eve"));
+        g.put("eve", List.of("dev"));
+        g.put("zed", List.of());
+        System.out.println(degrees(g, "ana", "ana"));
+        System.out.println(degrees(g, "ana", "ben"));
+        System.out.println(degrees(g, "cai", "dev"));
+        System.out.println(degrees(g, "ana", "zed"));
+    }
+}
+`}
+  hint="dist doubles as the visited set: only enqueue f when !dist.containsKey(f)."
+  solution={`import java.util.*;
+
+public class Main {
+    static int degrees(Map<String, List<String>> friends, String from, String to) {
+        Map<String, Integer> dist = new HashMap<>();
+        Queue<String> queue = new LinkedList<>();
+        dist.put(from, 0);
+        queue.offer(from);
+        while (!queue.isEmpty()) {
+            String p = queue.poll();
+            if (p.equals(to)) return dist.get(p);
+            for (String f : friends.getOrDefault(p, List.of())) {
+                if (!dist.containsKey(f)) {
+                    dist.put(f, dist.get(p) + 1);
+                    queue.offer(f);
+                }
+            }
+        }
+        return -1;
+    }
+}
+`}
+  tests={[{ name: 'four queries', equals: '0\n1\n3\n-1' }]}
+/>
+
+---
+
+## Summary
+
+- Process: scope → assumptions → major components → bottlenecks → redesign, with tradeoffs said out loud.
+- Scale out with stateless servers behind a <Hl c="orange">load balancer</Hl>. Put a <Hl c="green">cache</Hl> in front of slow reads and a <Hl c="purple">queue</Hl> in front of slow writes.
+- Shard by feature, by hash or by directory, and know what goes wrong with each.
+- For huge jobs: split the data, work on the pieces in parallel (MapReduce), then combine.
+
+Next: [Check — 9. System Design & Scalability](./ch09-check).
+

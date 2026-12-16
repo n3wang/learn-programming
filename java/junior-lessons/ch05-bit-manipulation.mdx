@@ -1,0 +1,303 @@
+---
+sidebar_position: 50
+title: 5. Bit Manipulation
+---
+
+# 5. Bit Manipulation
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 5 (Bit Manipulation). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+Bit questions look scary, but they use a handful of moves over and over. Practice reading numbers in binary (`Integer.toBinaryString(n)` helps) and learn the three masks below.
+
+After this lesson, take the check: [Check — Bit Manipulation](./ch05-check).
+
+---
+
+## The operators
+
+<LessonFigure src="/img/java-junior/bit-ops.svg" alt="Two 8-bit numbers with their AND, OR, XOR and left shift" caption="&, |, ^ and << work bit by bit" maxWidth={600} />
+
+| Expression | Result | Why |
+| --- | --- | --- |
+| `x ^ 0` | `x` | XOR with 0 changes nothing |
+| `x ^ x` | `0` | equal bits cancel |
+| `x & ~0` | `x` | `~0` is all ones |
+| `x \| ~0` | `~0` (all ones) | OR with 1 forces 1 |
+| `x << 1` | `x * 2` | bits slide left |
+| `x >> 1` | `x / 2` rounded down | bits slide right |
+
+Java literals: `0b1011` is binary and `0xFF` is hex.
+
+---
+
+## Two's complement and shifts
+
+Java `int`s are 32-bit <Hl c="red">two's complement</Hl>: the leftmost bit is the sign, and `−x` is `~x + 1`.
+
+<LessonFigure src="/img/java-junior/twos-complement.svg" alt="5 in binary, its inverse, and plus one giving minus 5" caption="Negative numbers: flip the bits, add 1" maxWidth={560} />
+
+- `>>` is an <Hl c="orange">arithmetic</Hl> shift: it copies the sign bit in from the left, so negative numbers stay negative.
+- `>>>` is a <Hl c="orange">logical</Hl> shift: it fills with `0`, so `-1 >>> 1` is a large positive number.
+
+```java
+System.out.println(-8 >> 1);    // -4
+System.out.println(-8 >>> 28);  // 15  (the top 4 bits of -8 were 1111)
+```
+
+---
+
+## Get, set, clear, update
+
+Every bit trick builds a <Hl c="blue">mask</Hl> with `1 << i`, then combines it with `n`.
+
+<LessonFigure src="/img/java-junior/bit-masks.svg" alt="Masks for getting, setting and clearing bit 2" caption="Shift a 1 into place, then AND / OR it with n" maxWidth={620} />
+
+```java
+boolean get = (n & (1 << i)) != 0;      // is bit i set?
+int set     =  n | (1 << i);            // force bit i to 1
+int clear   =  n & ~(1 << i);           // force bit i to 0
+int clearHigh = n & ((1 << i) - 1);     // keep only bits 0..i-1
+int clearLow  = n & (-1 << (i + 1));    // clear bits 0..i
+```
+
+Other moves you'll see a lot:
+
+- `n & (n − 1)` clears the <Hl c="orange">lowest</Hl> 1 bit, so a loop of it counts the 1s.
+- `n & 1` reads the last bit, and `n >>>= 1` moves on to the next one.
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="Warm-up — get / set / clear / update"
+  heading="Exercise: bit helpers"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write the four classic one-liners, using the masks from the diagram:
+
+• getBit(n, i): is bit i equal to 1?
+• setBit(n, i): force bit i to 1
+• clearBit(n, i): force bit i to 0
+• updateBit(n, i, v): set bit i to v (0 or 1) — clear it first, then OR in v << i`}
+  sampleLog={`true
+13
+9
+13`}
+  starter={`public class Main {
+    static boolean getBit(int n, int i) {
+        return false; // TODO
+    }
+
+    static int setBit(int n, int i) {
+        return n; // TODO
+    }
+
+    static int clearBit(int n, int i) {
+        return n; // TODO
+    }
+
+    static int updateBit(int n, int i, int v) {
+        return n; // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int n = 0b1001;                       // 9
+        System.out.println(getBit(n, 3));     // true
+        System.out.println(setBit(n, 2));     // 1101 = 13
+        System.out.println(clearBit(13, 2));  // 1001 = 9
+        System.out.println(updateBit(9, 2, 1));
+    }
+}
+`}
+  hint="(n & (1 << i)) != 0 · n | (1 << i) · n & ~(1 << i)"
+  solution={`public class Main {
+    static boolean getBit(int n, int i) {
+        return (n & (1 << i)) != 0;
+    }
+
+    static int setBit(int n, int i) {
+        return n | (1 << i);
+    }
+
+    static int clearBit(int n, int i) {
+        return n & ~(1 << i);
+    }
+
+    static int updateBit(int n, int i, int v) {
+        return (n & ~(1 << i)) | (v << i);
+    }
+}
+`}
+  tests={[{ name: 'four helpers', equals: 'true\n13\n9\n13' }]}
+/>
+
+<CodeExercise
+  title="CtCI 5.1 — Insertion"
+  heading="Exercise 5.1: Insertion"
+  lang="java"
+  filename="Main.java"
+  prompt={`You get two ints n and m and two bit positions i and j (with j ≥ i, and m fits in j − i + 1 bits). Write insert(n, m, i, j): copy m into the bits i..j of n and leave every other bit of n untouched.
+
+1. Build a mask that is 1 everywhere EXCEPT bits i..j: (~0 << (j + 1)) | ((1 << i) − 1).
+2. Clear those bits in n: n & mask.
+3. OR in m shifted into place: | (m << i).`}
+  sampleLog={`10001001100
+1111`}
+  starter={`public class Main {
+    static int insert(int n, int m, int i, int j) {
+        // TODO
+        return n;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(Integer.toBinaryString(insert(0b10000000000, 0b10011, 2, 6)));
+        System.out.println(Integer.toBinaryString(insert(0b1001, 0b11, 1, 2)));
+    }
+}
+`}
+  hint="~0 is all ones. Shifting it left by j + 1 leaves zeros at bits 0..j."
+  solution={`public class Main {
+    static int insert(int n, int m, int i, int j) {
+        int left = ~0 << (j + 1);
+        int right = (1 << i) - 1;
+        int mask = left | right;
+        return (n & mask) | (m << i);
+    }
+}
+`}
+  tests={[{ name: 'two insertions', equals: '10001001100\n1111' }]}
+/>
+
+<CodeExercise
+  title="CtCI 5.6 — Conversion"
+  heading="Exercise 5.6: Conversion"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write bitsToFlip(a, b): how many bits must you flip to turn a into b?
+
+a ^ b has a 1 exactly where a and b differ, so count the 1s in it. Count them by hand: c = c & (c − 1) clears the lowest 1 bit each time. (Integer.bitCount does the same; don't use it here.)`}
+  sampleLog={`2
+0
+32`}
+  starter={`public class Main {
+    static int bitsToFlip(int a, int b) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(bitsToFlip(29, 15));   // 11101 vs 01111
+        System.out.println(bitsToFlip(7, 7));
+        System.out.println(bitsToFlip(0, -1));    // -1 is 32 ones
+    }
+}
+`}
+  hint="Loop while c != 0. The condition must be != 0 (not > 0), because a ^ b can be negative."
+  solution={`public class Main {
+    static int bitsToFlip(int a, int b) {
+        int count = 0;
+        for (int c = a ^ b; c != 0; c = c & (c - 1)) count++;
+        return count;
+    }
+}
+`}
+  sourceChecks={[{ name: 'no bitCount', pattern: 'bitCount', must: false, hint: 'count the bits yourself with c & (c - 1)' }]}
+  tests={[{ name: 'three pairs', equals: '2\n0\n32' }]}
+/>
+
+<CodeExercise
+  title="CtCI 5.7 — Pairwise Swap"
+  heading="Exercise 5.7: Pairwise Swap"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write swapPairs(x): swap every even bit with the odd bit next to it (bit 0 ↔ bit 1, bit 2 ↔ bit 3, …) in as few operations as possible.
+
+0xAAAAAAAA has 1s at all ODD positions (1010…), and 0x55555555 has 1s at all EVEN positions (0101…). Mask the odd bits and shift them right by 1 (use >>> so no sign bit sneaks in), mask the even bits and shift them left by 1, then OR the two together.`}
+  sampleLog={`11110
+10`}
+  starter={`public class Main {
+    static int swapPairs(int x) {
+        // TODO
+        return x;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(Integer.toBinaryString(swapPairs(0b101101)));
+        System.out.println(Integer.toBinaryString(swapPairs(0b01)));
+    }
+}
+`}
+  hint="((x & 0xAAAAAAAA) >>> 1) | ((x & 0x55555555) << 1)"
+  solution={`public class Main {
+    static int swapPairs(int x) {
+        return ((x & 0xAAAAAAAA) >>> 1) | ((x & 0x55555555) << 1);
+    }
+}
+`}
+  tests={[{ name: 'two numbers', equals: '11110\n10' }]}
+/>
+
+<CodeExercise
+  title="CtCI 5.5 — Debugger: n & (n − 1)"
+  heading="Exercise 5.5: n & (n − 1)"
+  lang="java"
+  filename="Main.java"
+  prompt={`The book asks what ((n & (n − 1)) == 0) checks. Subtracting 1 flips the lowest 1 bit and every 0 below it. So n & (n − 1) is 0 only when n had a SINGLE 1 bit, which means n is a power of two (or n is 0).
+
+Write isPowerOfTwo(n) using that trick. Make 0 and negative numbers return false.`}
+  sampleLog={`true
+true
+false
+false`}
+  starter={`public class Main {
+    static boolean isPowerOfTwo(int n) {
+        // TODO
+        return false;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(isPowerOfTwo(1));
+        System.out.println(isPowerOfTwo(64));
+        System.out.println(isPowerOfTwo(96));
+        System.out.println(isPowerOfTwo(0));
+    }
+}
+`}
+  hint="n > 0 && (n & (n - 1)) == 0"
+  solution={`public class Main {
+    static boolean isPowerOfTwo(int n) {
+        return n > 0 && (n & (n - 1)) == 0;
+    }
+}
+`}
+  sourceChecks={[{ name: 'uses n & (n - 1)', pattern: 'n\\s*&\\s*\\(\\s*n\\s*-\\s*1\\s*\\)', must: true, hint: '(n & (n - 1)) == 0' }]}
+  tests={[{ name: 'four numbers', equals: 'true\ntrue\nfalse\nfalse' }]}
+/>
+
+---
+
+## Summary
+
+- Masks: `1 << i`. Get with `&`, set with `|`, clear with `& ~`.
+- `^` finds the differences, and `n & (n − 1)` drops the lowest 1.
+- `>>` keeps the sign, `>>>` fills with 0. Negative numbers are `~x + 1`.
+
+Next: [Check — Bit Manipulation](./ch05-check).

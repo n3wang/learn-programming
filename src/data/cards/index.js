@@ -16,6 +16,7 @@ import englishChuyi from './decks/english-chuyi.json';
 import englishChuer from './decks/english-chuer.json';
 import commodities from './decks/commodities.json';
 import partyGames from './decks/party-games.json';
+import chineseSongs from './decks/chinese-songs.json';
 
 export const CARD_SCHEMA = 'l0l-cards/1';
 
@@ -30,6 +31,7 @@ const DECK_FILES = [
   englishChuer,
   commodities,
   partyGames,
+  chineseSongs,
 ];
 
 const REQUIRED = ['id', 'term', 'definition', 'category'];

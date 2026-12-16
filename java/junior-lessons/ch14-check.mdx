@@ -1,0 +1,176 @@
+---
+sidebar_position: 141
+title: Check — 14. Databases
+---
+
+import {RENTAL_SEED, RENTAL_TABLES} from '@site/src/components/SqlExercise/ctciRentalSeed';
+
+# Check — 14. Databases
+
+Schemas, keys, joins, aggregation, normalization and design. Part A checks the theory; Part B has you write SQL against the rental database.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+Review first: [14. Databases](./ch14-databases)
+
+## Part A — SQL & joins
+
+<LessonFigure src="/img/java-junior/sql-joins.svg" alt="Join types" caption="Figure A — join types" maxWidth={600} />
+
+<MultipleChoice
+  id="ch14-check-sql"
+  title="SQL & joins"
+  questions={[
+    {
+      prompt: 'In what order does the database logically evaluate these clauses?',
+      choices: ['SELECT → FROM → WHERE → GROUP BY', 'FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY', 'WHERE → FROM → SELECT → HAVING', 'ORDER BY first'],
+      answer: 1,
+      why: 'That is why a SELECT alias cannot be used in WHERE, but can be used in ORDER BY.',
+    },
+    {
+      prompt: 'Why does WHERE COUNT(*) > 1 fail?',
+      choices: ['COUNT needs a column', 'WHERE filters rows before grouping, so aggregates do not exist yet; use HAVING', 'It works fine', 'Because of a missing alias'],
+      answer: 1,
+      why: 'HAVING filters groups after GROUP BY.',
+    },
+    {
+      prompt: 'Figure A: you want every building, even ones with no units. Which join?',
+      choices: ['INNER JOIN', 'buildings LEFT JOIN units', 'units LEFT JOIN buildings', 'CROSS JOIN'],
+      answer: 1,
+      why: 'The table you want to keep entirely goes on the LEFT.',
+    },
+    {
+      prompt: "buildings b LEFT JOIN repairs r … WHERE r.status = 'open' — what happens to buildings with no open repairs?",
+      choices: ['They show with count 0', 'They disappear: the WHERE removes the NULL rows, so it acts like an INNER JOIN', 'They show twice', 'Error'],
+      answer: 1,
+      why: 'Move the condition into the ON clause to keep them.',
+    },
+    {
+      prompt: 'COUNT(*) vs COUNT(r.repair_id) after a LEFT JOIN with no match:',
+      choices: ['Both give 1', 'COUNT(*) gives 1 (the NULL-filled row); COUNT(r.repair_id) gives 0 (it skips NULLs)', 'Both give 0', 'Both error'],
+      answer: 1,
+      why: 'Count a column from the right table to get a true zero.',
+    },
+    {
+      prompt: 'Which query finds units with NO lease?',
+      choices: ['SELECT * FROM units JOIN leases USING (unit_id)', 'SELECT u.* FROM units u LEFT JOIN leases l ON l.unit_id = u.unit_id WHERE l.unit_id IS NULL', 'SELECT * FROM leases WHERE unit_id = NULL', 'SELECT * FROM units WHERE lease = 0'],
+      answer: 1,
+      why: 'Anti-join pattern. Note that = NULL is never true; use IS NULL.',
+    },
+  ]}
+/>
+
+## Part A — Design, normalization & keys
+
+<LessonFigure src="/img/java-junior/db-schema.svg" alt="Rental schema" caption="Figure B — the rental schema" maxWidth={620} />
+
+<LessonFigure src="/img/java-junior/normalization.svg" alt="Normalized vs denormalized" caption="Figure C — normalized vs denormalized" maxWidth={600} />
+
+<MultipleChoice
+  id="ch14-check-design"
+  title="Design, normalization & keys"
+  questions={[
+    {
+      prompt: 'Figure B: why is there a leases table instead of a tenant_id column on units?',
+      choices: ['To save space', 'Tenants ↔ units is many-to-many (co-tenants, several units per tenant), which needs a join table', 'SQL forbids FKs on units', 'Leases are faster'],
+      answer: 1,
+      why: 'A single FK column can only express one-to-many.',
+    },
+    {
+      prompt: 'Where does the foreign key go in a one-to-many relationship (one building, many units)?',
+      choices: ['On buildings', 'On units, the "many" side (units.building_id)', 'In a join table always', 'Nowhere'],
+      answer: 1,
+      why: 'Each unit stores which building it belongs to.',
+    },
+    {
+      prompt: 'Figure C: what is the main RISK of the denormalized units table that stores the building name?',
+      choices: ['Reads are slow', 'Renaming a building must update many rows, and copies can drift out of sync', 'It cannot be indexed', 'It violates SQL syntax'],
+      answer: 1,
+      why: 'Denormalization trades update cost and consistency for faster reads. (CtCI 14.5)',
+    },
+    {
+      prompt: 'Which violates First Normal Form (1NF)?',
+      choices: ["A phones column holding '555-1, 555-2'", 'A table with a primary key', 'A foreign key column', 'An index on name'],
+      answer: 0,
+      why: '1NF requires one atomic value per cell. Use a separate phones table.',
+    },
+    {
+      prompt: 'What does an index on repairs.unit_id buy you, and cost you?',
+      choices: ['Nothing', 'Faster lookups and joins on unit_id; slower inserts/updates and extra storage', 'Faster writes only', 'It enforces uniqueness always'],
+      answer: 1,
+      why: 'An index is a B-tree kept in sync on every write.',
+    },
+    {
+      prompt: 'UPDATE repairs SET status = \'closed\'; — what happens?',
+      choices: ['Nothing without WHERE', 'Every repair in the table is closed', 'Only open repairs are closed', 'Syntax error'],
+      answer: 1,
+      why: 'No WHERE means all rows. Preview with a SELECT using the same WHERE first.',
+    },
+  ]}
+/>
+
+## Part B — SQL coding
+
+Each query runs on SQLite. Open the tables to see the data.
+
+  <SqlExercise
+    title="Filter rows"
+    prompt={"List units with rent of at least 1300. Format: unit_id|rent. Order by rent, highest first."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "301|1700\n202|1500\n102|1350"}]}
+    hint="WHERE rent >= 1300 ORDER BY rent DESC"
+    solution={"SELECT unit_id, rent\nFROM units\nWHERE rent >= 1300\nORDER BY rent DESC;"}
+  />
+
+  <SqlExercise
+    title="Join three tables"
+    prompt={"Show each lease as tenant name and building name. Format: tenant|building. Order by tenant, then building."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "Ana|Elm Tower\nAna|Oak Court\nBen|Elm Tower\nChen|Elm Tower\nChen|Pine Lofts\nChen|Pine Lofts\nDara|Oak Court\nEli|Oak Court"}]}
+    sourceChecks={[{name: 'JOIN', pattern: '\\bJOIN\\b', flags: 'i', hint: 'JOIN'}]}
+    hint="leases → tenants on tenant_id, leases → units on unit_id, units → buildings on building_id."
+    solution={"SELECT t.name, b.name\nFROM leases l\nJOIN tenants t ON t.tenant_id = l.tenant_id\nJOIN units u ON u.unit_id = l.unit_id\nJOIN buildings b ON b.building_id = u.building_id\nORDER BY t.name, b.name;"}
+  />
+
+  <SqlExercise
+    title="Tenants with no lease"
+    prompt={"Which tenants have no lease at all? Format: name. Order by name."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "Fay"}]}
+    sourceChecks={[{name: 'IS NULL', pattern: 'IS\\s+NULL', flags: 'i', hint: 'IS NULL'}]}
+    hint="LEFT JOIN leases and keep rows where the lease side IS NULL."
+    solution={"SELECT t.name\nFROM tenants t\nLEFT JOIN leases l ON l.tenant_id = t.tenant_id\nWHERE l.tenant_id IS NULL\nORDER BY t.name;"}
+  />
+
+  <SqlExercise
+    title="Repairs per status"
+    prompt={"Count repairs per status, but only show statuses with at least 3 repairs. Format: status|n. Order by status."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "closed|3\nopen|4"}]}
+    sourceChecks={[{name: 'HAVING', pattern: '\\bHAVING\\b', flags: 'i', hint: 'HAVING'}]}
+    hint="GROUP BY status HAVING COUNT(*) >= 3"
+    solution={"SELECT status, COUNT(*) AS n\nFROM repairs\nGROUP BY status\nHAVING COUNT(*) >= 3\nORDER BY status;"}
+  />
+
+  <SqlExercise
+    title="Rent above building average"
+    prompt={"List units whose rent is ABOVE the average rent of their own building. Format: unit_id|rent. Order by unit_id."}
+    starter={"SELECT\n  -- TODO\n"}
+    seed={RENTAL_SEED}
+    tables={RENTAL_TABLES}
+    tests={[{name: 'result', equals: "101|1200\n102|1350\n202|1500\n301|1700"}]}
+    sourceChecks={[{name: 'subquery', pattern: '\\(\\s*SELECT', flags: 'i', hint: '(SELECT AVG(…) …)'}]}
+    hint="Correlated subquery: WHERE u.rent > (SELECT AVG(rent) FROM units u2 WHERE u2.building_id = u.building_id)"
+    solution={"SELECT u.unit_id, u.rent\nFROM units u\nWHERE u.rent > (\n  SELECT AVG(u2.rent) FROM units u2 WHERE u2.building_id = u.building_id\n)\nORDER BY u.unit_id;"}
+  />
+
+
+Next lesson: [15. Threads & Locks](./ch15-threads-locks).

@@ -1,0 +1,370 @@
+---
+sidebar_position: 60
+title: 6. Math & Logic Puzzles
+---
+
+# 6. Math & Logic Puzzles
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 6 (Math and Logic Puzzles). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+Puzzle and math questions are controversial, and many companies have banned "brain teasers". The ones that remain are usually **logic you can reason out step by step**, not trivia. Interviewers want to hear your thinking, so talk while you work.
+
+After this lesson, take the check: [Check — 6. Math & Logic Puzzles](./ch06-check).
+
+---
+
+## Prime numbers
+
+Every positive integer can be written as a product of primes in exactly one way, for example <Hl c="blue">84 = 2² × 3¹ × 7¹</Hl>. That gives three useful facts:
+
+- **Divisibility:** `x` divides `y` exactly when every prime's exponent in `x` is ≤ its exponent in `y`.
+- **gcd** takes the *smaller* exponent of each prime, and **lcm** the *larger*. That is why `gcd(x, y) × lcm(x, y) = x × y`.
+- **Primality check:** you only need to try divisors up to <Hl c="green">√n</Hl>, since if `n = a × b`, one factor is ≤ √n.
+
+To get *all* primes up to `max`, the <Hl c="purple">Sieve of Eratosthenes</Hl> crosses out multiples of each prime it finds:
+
+<LessonFigure src="/img/java-junior/sieve.svg" alt="Numbers 1 to 50 with multiples of 2, 3, 5 and 7 crossed out" caption="Sieve up to 50: only primes up to √50 need to cross anything out" maxWidth={600} />
+
+---
+
+## Probability
+
+<LessonFigure src="/img/java-junior/probability.svg" alt="Venn diagrams of overlapping events and mutually exclusive events" caption="Overlapping (possibly independent) events vs mutually exclusive events" maxWidth={620} />
+
+| Rule | When | Formula |
+| --- | --- | --- |
+| A **and** B | always | `P(A and B) = P(B given A) × P(A)` |
+| A **and** B | <Hl c="blue">independent</Hl> (one tells you nothing about the other) | `P(A) × P(B)` |
+| A **or** B | always | `P(A) + P(B) − P(A and B)` |
+| A **or** B | <Hl c="orange">mutually exclusive</Hl> (can't both happen) | `P(A) + P(B)` |
+
+<Hl c="red">Independent ≠ mutually exclusive.</Hl> If two events with non-zero probability are mutually exclusive, they are *dependent*: once one happens, the other can't.
+
+Two tricks that save a lot of algebra:
+
+- **"At least one"** = 1 − P(none). Example: the chance of at least one six in 4 rolls is `1 − (5/6)⁴ ≈ 0.518`.
+- **Spot the expected count.** Each of `n` births has a ½ chance of being a girl, no matter what a family's stopping rule is, so the overall ratio stays 50/50 (CtCI 6.7).
+
+---
+
+## How to attack a puzzle
+
+1. **Start talking.** Restate the problem and test a small case out loud. Interviewers grade the path, not just the answer.
+2. **Develop rules and patterns.** Try n = 1, 2, 3 by hand and write down what you notice (100 Lockers → only perfect squares stay open).
+3. <Hl c="purple">Worst-case shifting.</Hl> Design the strategy so every outcome costs the same. In the egg drop, each jump gets one floor shorter, because every earlier drop already "used up" one of the allowed drops:
+
+<LessonFigure src="/img/java-junior/egg-drop.svg" alt="Drop points 14, 27, 39 ... 100 with shrinking gaps" caption="Egg drop: gaps of 14, 13, 12 … keep the worst case at 14 drops" maxWidth={600} />
+
+4. **Algorithm approaches.** Many puzzles are disguised algorithms: binary-search-like halving, encoding information in counts (the heavy-pill trick), or bits (CtCI 6.10 finds one poisoned bottle out of 1000 by giving each test strip one bit of the bottle number).
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="Warm-up — Is Prime"
+  heading="Exercise: isPrime"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write isPrime(n). Numbers below 2 are not prime. Only try divisors from 2 up to √n: if n = a × b, one of a and b is at most √n.
+
+Loop with i * i <= n instead of calling Math.sqrt, which avoids floating-point rounding.`}
+  sampleLog={`false
+true
+true
+false
+false`}
+  starter={`public class Main {
+    static boolean isPrime(int n) {
+        // TODO
+        return false;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(isPrime(1));
+        System.out.println(isPrime(2));
+        System.out.println(isPrime(97));
+        System.out.println(isPrime(91));          // 7 × 13
+        System.out.println(isPrime(1_000_000));
+    }
+}
+`}
+  hint="for (int i = 2; i * i <= n; i++) if (n % i == 0) return false;"
+  solution={`public class Main {
+    static boolean isPrime(int n) {
+        if (n < 2) return false;
+        for (int i = 2; (long) i * i <= n; i++) {
+            if (n % i == 0) return false;
+        }
+        return true;
+    }
+}
+`}
+  tests={[{ name: 'five numbers', equals: 'false\ntrue\ntrue\nfalse\nfalse' }]}
+/>
+
+<CodeExercise
+  title="Sieve of Eratosthenes"
+  heading="Exercise: sieve"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write primesUpTo(max): return every prime ≤ max, in order.
+
+Make a boolean[] composite of size max + 1. For each p from 2 while p × p ≤ max: if p is not yet crossed out, cross out p × p, p × p + p, … (smaller multiples were already crossed out by smaller primes). Then collect the numbers that were never crossed out.`}
+  sampleLog={`[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]
+168`}
+  starter={`import java.util.*;
+
+public class Main {
+    static List<Integer> primesUpTo(int max) {
+        boolean[] composite = new boolean[max + 1];
+        List<Integer> primes = new ArrayList<>();
+        // TODO
+        return primes;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(primesUpTo(50));
+        System.out.println(primesUpTo(1000).size());
+    }
+}
+`}
+  hint="Start crossing out at p * p, stepping by p."
+  solution={`import java.util.*;
+
+public class Main {
+    static List<Integer> primesUpTo(int max) {
+        boolean[] composite = new boolean[max + 1];
+        List<Integer> primes = new ArrayList<>();
+        for (int p = 2; p * p <= max; p++) {
+            if (composite[p]) continue;
+            for (int m = p * p; m <= max; m += p) composite[m] = true;
+        }
+        for (int n = 2; n <= max; n++) {
+            if (!composite[n]) primes.add(n);
+        }
+        return primes;
+    }
+}
+`}
+  tests={[{ name: 'primes ≤ 50, count ≤ 1000', equals: '[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]\n168' }]}
+/>
+
+<CodeExercise
+  title="GCD and LCM"
+  heading="Exercise: gcd and lcm"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write gcd(a, b) with Euclid's rule: gcd(a, b) = gcd(b, a % b), and gcd(a, 0) = a. Then write lcm(a, b) = a / gcd(a, b) × b. Divide first, so the multiplication can't overflow as easily.
+
+The prime-factor view explains both: the gcd takes the SMALLER exponent of each prime, and the lcm takes the LARGER one.`}
+  sampleLog={`6
+36
+1
+3000`}
+  starter={`public class Main {
+    static long gcd(long a, long b) {
+        // TODO
+        return 0;
+    }
+
+    static long lcm(long a, long b) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(gcd(12, 18));
+        System.out.println(lcm(12, 18));
+        System.out.println(gcd(17, 5));
+        System.out.println(lcm(1000, 600));
+    }
+}
+`}
+  hint="gcd: return b == 0 ? a : gcd(b, a % b);"
+  solution={`public class Main {
+    static long gcd(long a, long b) {
+        return b == 0 ? a : gcd(b, a % b);
+    }
+
+    static long lcm(long a, long b) {
+        return a / gcd(a, b) * b;
+    }
+}
+`}
+  tests={[{ name: 'gcd / lcm', equals: '6\n36\n1\n3000' }]}
+/>
+
+<CodeExercise
+  title="CtCI 6.1 — The Heavy Pill"
+  heading="Exercise 6.1: The Heavy Pill"
+  lang="java"
+  filename="Main.java"
+  prompt={`There are 20 bottles of pills. In 19 bottles every pill weighs 1.0 g, but in ONE bottle every pill weighs 1.1 g. You may use the scale only once.
+
+The trick: take 1 pill from bottle 1, 2 pills from bottle 2, …, 20 from bottle 20, and weigh them all together. If every pill were 1.0 g the total would be 210 g. Each heavy pill adds 0.1 g, so the extra weight ÷ 0.1 tells you which bottle it was.
+
+pillWeight[i] is the weight of one pill from bottle i + 1. weighOnce simulates the single weighing; you write heavyBottle, which must call weighOnce exactly once.`}
+  sampleLog={`7
+20
+1`}
+  starter={`public class Main {
+    static int weighings = 0;
+
+    static double weighOnce(double[] pillWeight, int[] pillsTaken) {
+        weighings++;
+        double total = 0;
+        for (int i = 0; i < pillWeight.length; i++) total += pillWeight[i] * pillsTaken[i];
+        return total;
+    }
+
+    static int heavyBottle(double[] pillWeight) {
+        // TODO: decide how many pills to take from each bottle, weigh once, decode
+        return -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        for (int heavy : new int[]{7, 20, 1}) {
+            double[] w = new double[20];
+            java.util.Arrays.fill(w, 1.0);
+            w[heavy - 1] = 1.1;
+            weighings = 0;
+            int found = heavyBottle(w);
+            System.out.println(weighings == 1 ? String.valueOf(found) : "used the scale " + weighings + " times");
+        }
+    }
+}
+`}
+  hint="Take i + 1 pills from bottle i. Round (total - 210) / 0.1 with Math.round to dodge floating-point error."
+  solution={`public class Main {
+    static int weighings = 0;
+
+    static double weighOnce(double[] pillWeight, int[] pillsTaken) {
+        weighings++;
+        double total = 0;
+        for (int i = 0; i < pillWeight.length; i++) total += pillWeight[i] * pillsTaken[i];
+        return total;
+    }
+
+    static int heavyBottle(double[] pillWeight) {
+        int n = pillWeight.length;
+        int[] take = new int[n];
+        for (int i = 0; i < n; i++) take[i] = i + 1;
+        double total = weighOnce(pillWeight, take);
+        double expected = n * (n + 1) / 2.0;
+        return (int) Math.round((total - expected) / 0.1);
+    }
+}
+`}
+  tests={[{ name: 'three setups', equals: '7\n20\n1' }]}
+/>
+
+<CodeExercise
+  title="CtCI 6.8 — The Egg Drop Problem"
+  heading="Exercise 6.8: Egg Drop"
+  lang="java"
+  filename="Main.java"
+  prompt={`With 2 eggs and n floors, what is the fewest drops that ALWAYS finds the highest safe floor?
+
+If egg 1 is first dropped from floor k, then from k + (k − 1), then from k + (k − 1) + (k − 2), …, every path costs at most k drops. So k must be the smallest number with k + (k − 1) + … + 1 = k(k + 1)/2 ≥ n. Write minDrops(n).`}
+  sampleLog={`14
+4
+1
+45`}
+  starter={`public class Main {
+    static int minDrops(int floors) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(minDrops(100));
+        System.out.println(minDrops(10));
+        System.out.println(minDrops(1));
+        System.out.println(minDrops(1000));
+    }
+}
+`}
+  hint="Increase k until k * (k + 1) / 2 >= floors."
+  solution={`public class Main {
+    static int minDrops(int floors) {
+        int k = 0;
+        while ((long) k * (k + 1) / 2 < floors) k++;
+        return k;
+    }
+}
+`}
+  tests={[{ name: 'four buildings', equals: '14\n4\n1\n45' }]}
+/>
+
+<CodeExercise
+  title="CtCI 6.9 — 100 Lockers"
+  heading="Exercise 6.9: 100 Lockers"
+  lang="java"
+  filename="Main.java"
+  prompt={`There are n closed lockers. On pass 1 you toggle every locker; on pass 2, every 2nd locker; …; on pass n, only locker n. How many lockers are open at the end?
+
+First SIMULATE it with a boolean[]. Then look at the pattern: locker x is toggled once per divisor of x. Divisors come in pairs, except when x is a perfect square, so only the squares end up open, and the answer is ⌊√n⌋.`}
+  sampleLog={`10
+3
+31`}
+  starter={`public class Main {
+    static int openLockers(int n) {
+        boolean[] open = new boolean[n + 1];
+        // TODO: simulate the n passes, then count
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(openLockers(100));
+        System.out.println(openLockers(10));
+        System.out.println(openLockers(1000));
+    }
+}
+`}
+  hint="Inner loop: for (int x = pass; x <= n; x += pass) open[x] = !open[x];"
+  solution={`public class Main {
+    static int openLockers(int n) {
+        boolean[] open = new boolean[n + 1];
+        for (int pass = 1; pass <= n; pass++) {
+            for (int x = pass; x <= n; x += pass) open[x] = !open[x];
+        }
+        int count = 0;
+        for (int x = 1; x <= n; x++) if (open[x]) count++;
+        return count;
+    }
+}
+`}
+  tests={[{ name: 'n = 100, 10, 1000', equals: '10\n3\n31' }]}
+/>
+
+---
+
+## Summary
+
+- Primes: test up to <Hl c="green">√n</Hl>; use a <Hl c="purple">sieve</Hl> for many primes. gcd/lcm come from the prime exponents, or from Euclid's rule.
+- Probability: multiply for *and* (if independent), add for *or* (subtract the overlap). "At least one" = 1 − none.
+- Puzzles: talk, try small cases, find the rule, and balance the worst case.
+
+Next: [Check — 6. Math & Logic Puzzles](./ch06-check).
+

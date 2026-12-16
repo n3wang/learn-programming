@@ -1,0 +1,381 @@
+---
+sidebar_position: 5
+title: "5. Efficiency II: Conversions, op= and Virtual Costs"
+---
+
+# 5. Efficiency II: Conversions, op= and Virtual Costs
+
+> **Inspired by:** Scott Meyers, *More Effective C++* (Chapter 4 "Efficiency", Items 21–24). The explanations, examples and exercises are our own, and updated for modern C++: `unique_ptr` instead of `auto_ptr`, `noexcept` instead of exception specifications, and move semantics.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The second half of the efficiency chapter: removing **conversion temporaries** with overloads, building operators from their **op=** forms, **choosing libraries** by their trade-offs, and knowing exactly what **virtual functions** cost.
+
+---
+
+## Item 21 — Overload to avoid implicit type conversions
+
+```cpp
+BigNum operator+(const BigNum& a, const BigNum& b);
+BigNum x = big + 5;   // 5 → temporary BigNum(5), then the call
+```
+
+If mixed calls are common and the conversion is costly, add <Hl c="green">exact overloads</Hl>, `operator+(const BigNum&, long)` and `operator+(long, const BigNum&)`, so no temporary is built. The rule: every overloaded operator needs at least one parameter of a user-defined type, so `operator+(long, long)` is impossible (and you wouldn't want it). Don't overload every combination: profile first (Item 16).
+
+---
+
+## Item 22 — Consider using `op=` instead of stand-alone `op`
+
+```cpp
+T& T::operator+=(const T& rhs) { /* add in place */ return *this; }
+T operator+(T lhs, const T& rhs) { lhs += rhs; return lhs; }   // + in terms of +=
+```
+
+- One implementation, so `+` and `+=` <Hl c="green">can never disagree</Hl>.
+- `+=` creates no new object, but `+` must return one, a temporary.
+- Offer both: `a = b + c + d` is easier to read, and `a = b; a += c; a += d;` is faster in hot code.
+
+---
+
+## Item 23 — Consider alternative libraries
+
+Different libraries make different trade-offs between speed, size, safety and extensibility. Classic example: `iostream` is type-safe and extensible, while `printf`/`scanf` are often faster and smaller. Benchmark your workload. With iostreams, `ios::sync_with_stdio(false)` and `cin.tie(nullptr)` remove most of the overhead for heavy I/O.
+
+---
+
+## Item 24 — The costs of virtual functions, multiple inheritance, virtual base classes and RTTI
+
+<LessonFigure src="/img/cpp-intermediate/object-layout.svg" alt="Object with a vptr pointing to the class vtable" caption="Each object stores one hidden pointer; each class has one table of function addresses" maxWidth={640} />
+
+| Feature | Size cost | Speed cost |
+| --- | --- | --- |
+| <Hl c="orange">Virtual functions</Hl> | one vptr per object, one vtable per class | indirect call; <Hl c="red">usually not inlined</Hl> |
+| Multiple inheritance | several vptrs per object; `this` adjustments | pointer adjustments on calls and casts |
+| Virtual base classes | hidden pointers or offsets to the shared base | an extra indirection to reach base members |
+| RTTI (`typeid`, `dynamic_cast`) | a `type_info` object per class, reached through the vtable | `dynamic_cast` walks the hierarchy |
+
+These costs are usually small and worth paying, because virtual dispatch is often the simplest correct design. When a hot loop knows its types at compile time, though, <Hl c="purple">templates / CRTP</Hl> give polymorphic-looking code with zero runtime cost, and `final` helps the compiler devirtualize calls.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Overload instead of converting"
+  heading="Exercise: Overload instead of converting"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`BigNum has an implicit BigNum(long) constructor, and every BigNum + 5 builds a temporary BigNum from the 5 first. BigNum::conversions counts those temporaries.
+
+Add two overloads so mixing with long needs no conversion at all:
+  BigNum operator+(const BigNum& a, long b)
+  BigNum operator+(long a, const BigNum& b)
+(At least one parameter of an overloaded operator must be a user-defined type, so operator+(long, long) is not allowed, and not needed.)`}
+  sampleLog={`15 15 20
+conversions 0`}
+  starter={`BigNum operator+(const BigNum& a, const BigNum& b) {
+    return BigNum::raw(a.value + b.value);
+}
+
+// TODO: two overloads for BigNum + long and long + BigNum
+`}
+  wrapPrefix={`#include <algorithm>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct BigNum {
+    static int conversions;
+    long value = 0;
+    BigNum(long v) : value(v) { conversions++; }      // implicit, counted
+    static BigNum raw(long v) { BigNum b; b.value = v; return b; }
+private:
+    BigNum() = default;
+};
+int BigNum::conversions = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    BigNum ten = BigNum::raw(10);
+    BigNum a = ten + 5;
+    BigNum b = 5 + ten;
+    BigNum c = ten + ten;
+    cout << a.value << " " << b.value << " " << c.value << endl;
+    cout << "conversions " << BigNum::conversions << endl;
+    return 0;
+}
+`}
+  hint="Both overloads return BigNum::raw(...) of the sum, using a.value or b.value directly."
+  solution={`BigNum operator+(const BigNum& a, const BigNum& b) {
+    return BigNum::raw(a.value + b.value);
+}
+
+BigNum operator+(const BigNum& a, long b) {
+    return BigNum::raw(a.value + b);
+}
+
+BigNum operator+(long a, const BigNum& b) {
+    return BigNum::raw(a + b.value);
+}
+`}
+  tests={[{"name": "no temporaries", "equals": "15 15 20\nconversions 0"}]}
+/>
+
+<CodeExercise
+  title="op= first, then op"
+  heading="Exercise: op= first, then op"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Write the assignment version first and build the stand-alone operator on top of it:
+
+• Vec2& operator+=(const Vec2& o) is a member: add in place and return *this. No new object is created.
+• Vec2 operator+(Vec2 a, const Vec2& b) is a non-member: take the left side BY VALUE (that copy becomes the result), += the right side, and return it.
+
+Now + and += can never disagree, and callers who care about speed can use += directly.`}
+  sampleLog={`(4, 6)
+(5, 8)
+(10, 14)`}
+  starter={`struct Vec2 {
+    int x, y;
+    // TODO: operator+=
+};
+
+// TODO: operator+ in terms of +=
+`}
+  wrapPrefix={`#include <algorithm>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+ostream& operator<<(ostream& os, const Vec2& v) { return os << "(" << v.x << ", " << v.y << ")"; }
+
+int main() {
+    Vec2 a{1, 2}, b{3, 4}, c{1, 2};
+    cout << a + b << endl;
+    a += b;
+    a += c;
+    cout << a << endl;
+    cout << a + b + Vec2{2, 2} << endl;
+    return 0;
+}
+`}
+  hint="operator+= changes x and y and returns *this. operator+(Vec2 a, const Vec2& b) { a += b; return a; }"
+  solution={`struct Vec2 {
+    int x, y;
+    Vec2& operator+=(const Vec2& o) {
+        x += o.x;
+        y += o.y;
+        return *this;
+    }
+};
+
+Vec2 operator+(Vec2 a, const Vec2& b) {
+    a += b;
+    return a;
+}
+`}
+  sourceChecks={[{name: '+ uses +=', pattern: 'operator\\+\\s*\\([^)]*\\)\\s*\\{[^}]*\\+=', must: true, hint: 'a += b; inside operator+'}]}
+  tests={[{"name": "sums", "equals": "(4, 6)\n(5, 8)\n(10, 14)"}]}
+/>
+
+<CodeExercise
+  title="Fast I/O"
+  heading="Exercise: Fast I/O"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Alternative libraries (Item 23): iostream is type-safe and extensible, but by default it syncs with C stdio after every operation, and cin flushes cout before every read. For big inputs that is slow.
+
+Turn both off at the start of sumAll: ios::sync_with_stdio(false) and cin.tie(nullptr). Then read n followed by n numbers and return their sum as a long long. (Don't mix printf and cout after turning sync off.)`}
+  sampleLog={`(input) 5 10 20 30 40 50
+150`}
+  starter={`long long sumAll() {
+    // TODO: speed up the streams, then read n and n numbers
+    return 0;
+}
+`}
+  wrapPrefix={`#include <algorithm>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << sumAll() << endl;
+    return 0;
+}
+`}
+  hint="ios::sync_with_stdio(false); cin.tie(nullptr); then a normal read loop."
+  solution={`long long sumAll() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    cin >> n;
+    long long sum = 0;
+    for (int i = 0; i < n; i++) {
+        long long x;
+        cin >> x;
+        sum += x;
+    }
+    return sum;
+}
+`}
+  sourceChecks={[{name: 'sync off', pattern: 'sync_with_stdio\\s*\\(\\s*false', must: true, hint: 'ios::sync_with_stdio(false);'}, {name: 'untie', pattern: 'cin\\.tie\\s*\\(', must: true, hint: 'cin.tie(nullptr);'}]}
+  tests={[{"name": "five numbers", "equals": "150", "stdin": "5 10 20 30 40 50"}, {"name": "big values", "equals": "6000000000", "stdin": "3 2000000000 2000000000 2000000000"}]}
+/>
+
+<CodeExercise
+  title="Polymorphism without a vptr"
+  heading="Exercise: Polymorphism without a vptr"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Virtual functions cost a vptr in every object and an indirect call that the compiler can rarely inline. When the type is known at compile time you can get polymorphic-looking code with no runtime cost, using CRTP (the "curiously recurring template pattern"):
+
+  template <class Derived> struct Shape { double area() const { … } };
+  struct Square : Shape<Square> { double side; double areaImpl() const; };
+
+Write Shape<Derived>::area() so it calls static_cast<const Derived*>(this)->areaImpl(). Then write a template totalArea(const vector<T>&). main shows that a Square is exactly as big as its double: no vptr.`}
+  sampleLog={`squares 13
+circles 3.14
+no vptr: 1`}
+  starter={`template <class Derived>
+struct Shape {
+    double area() const {
+        return 0;   // TODO: forward to Derived::areaImpl()
+    }
+};
+
+struct Square : Shape<Square> {
+    double side;
+    explicit Square(double s) : side(s) {}
+    double areaImpl() const { return side * side; }
+};
+
+struct Circle : Shape<Circle> {
+    double r;
+    explicit Circle(double r) : r(r) {}
+    double areaImpl() const { return 3.14 * r * r; }
+};
+
+// TODO: template <class T> double totalArea(const vector<T>& shapes)
+`}
+  wrapPrefix={`#include <algorithm>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<Square> squares = {Square(2), Square(3)};
+    vector<Circle> circles = {Circle(1)};
+    cout << "squares " << totalArea(squares) << endl;
+    cout << "circles " << totalArea(circles) << endl;
+    cout << "no vptr: " << (sizeof(Square) == sizeof(double)) << endl;
+    return 0;
+}
+`}
+  hint="return static_cast<const Derived*>(this)->areaImpl(); and a template loop that sums s.area()."
+  solution={`template <class Derived>
+struct Shape {
+    double area() const {
+        return static_cast<const Derived*>(this)->areaImpl();
+    }
+};
+
+struct Square : Shape<Square> {
+    double side;
+    explicit Square(double s) : side(s) {}
+    double areaImpl() const { return side * side; }
+};
+
+struct Circle : Shape<Circle> {
+    double r;
+    explicit Circle(double r) : r(r) {}
+    double areaImpl() const { return 3.14 * r * r; }
+};
+
+template <class T>
+double totalArea(const vector<T>& shapes) {
+    double sum = 0;
+    for (const T& s : shapes) sum += s.area();
+    return sum;
+}
+`}
+  sourceChecks={[{name: 'no virtual', pattern: '\\bvirtual\\b', must: false, hint: 'CRTP needs no virtual'}, {name: 'CRTP cast', pattern: 'static_cast<\\s*const\\s+Derived\\s*\\*', must: true, hint: 'static_cast<const Derived*>(this)'}]}
+  tests={[{"name": "static dispatch", "equals": "squares 13\ncircles 3.14\nno vptr: 1"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-5-efficiency"
+  title="Efficiency II check"
+  questions={[
+    {
+      prompt: 'How do you avoid the temporary created by BigNum + 5 (with an implicit BigNum(long))?',
+      choices: ['Make the constructor virtual', 'Overload operator+(const BigNum&, long) and operator+(long, const BigNum&)', 'Use a macro', 'It cannot be avoided'],
+      answer: 1,
+      why: 'Exact matches beat conversions, so no temporary is built. Every overloaded operator needs at least one user-defined parameter type.',
+    },
+    {
+      prompt: 'Why implement operator+ in terms of operator+= ?',
+      choices: ['It is required', 'One place holds the logic, so they cannot disagree; += needs no new object and callers can choose the faster form', 'It makes + virtual', 'It avoids const'],
+      answer: 1,
+      why: 'T operator+(T a, const T& b) { a += b; return a; }',
+    },
+    {
+      prompt: 'Which is generally the fastest: a = b + c + d, or a = b; a += c; a += d;?',
+      choices: ['The first', 'The second: it makes no temporaries', 'They are always identical', 'Neither compiles'],
+      answer: 1,
+      why: 'The first is easier to read; the second may be faster. Offer both and let users choose.',
+    },
+    {
+      prompt: 'What does Item 23 mean by “consider alternative libraries”?',
+      choices: ['Never use the standard library', 'Libraries with the same job make different trade-offs (e.g. iostream: safety/extensibility; stdio: speed); profile and choose', 'Use only Boost', 'Write your own of everything'],
+      answer: 1,
+      why: 'ios::sync_with_stdio(false) and cin.tie(nullptr) often remove most of iostream’s overhead.',
+    },
+    {
+      prompt: 'What does a virtual function add to every object of a class?',
+      choices: ['Nothing', 'A hidden vptr pointing to the class’s vtable', 'A copy of the vtable', 'A mutex'],
+      answer: 1,
+      why: 'The vtable itself exists once per class.',
+    },
+    {
+      prompt: 'Why are virtual calls hard to inline?',
+      choices: ['They are private', 'Inlining needs to know at compile time which function runs; a virtual call decides at run time', 'They are recursive', 'They use exceptions'],
+      answer: 1,
+      why: 'Compilers can devirtualize when they can prove the dynamic type (e.g. final classes).',
+    },
+    {
+      prompt: 'Which feature also adds hidden pointers/size to objects?',
+      choices: ['Static member functions', 'Virtual base classes (virtual inheritance)', 'Inline functions', 'Templates'],
+      answer: 1,
+      why: 'RTTI (typeid, dynamic_cast) uses the vtable too, so it requires a polymorphic type.',
+    },
+  ]}
+/>
+
+## Summary
+
+- Add exact overloads when mixed-type calls would build costly temporaries.
+- Write `op=` first, then `op` in terms of it.
+- Libraries trade speed against safety and flexibility, so measure.
+- Virtual functions cost a vptr per object and a non-inlinable indirect call. Use CRTP or `final` in proven hot spots.
+
+
+Next: [6. Techniques I: Clones, Counting, Heap Rules & Smart Pointers](./lesson-6-techniques).

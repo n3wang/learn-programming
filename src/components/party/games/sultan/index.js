@@ -135,6 +135,11 @@ const tg = makeT({
     softCommand: 'Command still open',
     endWhileWait: 'End turn — finish the command while you wait',
     endFirst: 'End first turn (the Twins go again)',
+    turnQueueNext: 'Up next',
+    buildEndsTurn: 'Build — ends turn',
+    tapBuildEnds: 'Last action: build ends your turn',
+    buildThenTwins: 'Build — Twins go again',
+    tapBuildTwins: 'Build, then the Twins take another turn',
     hand: 'Your hand',
     city: 'Your city',
     yourChars: 'Your characters',
@@ -471,7 +476,12 @@ const tg = makeT({
     softReserve: '仍可预留角色',
     softCommand: '敕令仍可完成',
     endWhileWait: '结束回合 — 等待时可再完成敕令',
-    endFirst: '结束第一回合（双再来一次）',
+    endFirst: '结束第一回合（双子再来一次）',
+    turnQueueNext: '下一个',
+    buildEndsTurn: '建造 — 结束回合',
+    tapBuildEnds: '最后一步：建造后结束回合',
+    buildThenTwins: '建造 — 双子再来一回合',
+    tapBuildTwins: '建造后，双子再进行一回合',
     hand: '你的手牌',
     city: '你的城市',
     yourChars: '你的角色',
@@ -1858,7 +1868,9 @@ const sultan = {
     }));
     const statsOn = s.st.events.length > 0;
     const t = s.turn;
-    const myTurnCard = s.phase === 'call' && t ? t.cards.find((k) => acting(s, id, k)) : null;
+    // Same number, two of yours (e.g. two Citizens): play one, then the next — shared clock.
+    const myActingCards = s.phase === 'call' && t ? t.cards.filter((k) => acting(s, id, k)) : [];
+    const myTurnCard = myActingCards[0] || null;
     let kind = 'wait';
     if (s.over) kind = 'over';
     else if (diceHasPlayer(s.dice, id)) kind = 'dice';
@@ -2140,6 +2152,11 @@ const sultan = {
         buildLeft: buildLimit(key) - (t.built[key] || 0),
         usesLeft: twice - (t.uses[key] || 0),
         twinsFirst: key === 'twins' && !t.again[key],
+        // Other characters you still own this call (queue behind the active card).
+        queue: myActingCards.slice(1).map((k) => ({
+          key: k,
+          married: partnersOf(s, k),
+        })),
         // Only you-are-waiting-on-a-reply (you proposed); other people's prompts don't lock you.
         waiting: waitingOn(s, id),
         numbers: nameableNumbers(s, key),
@@ -5492,11 +5509,31 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
   const toggle = (k) => setFold((f) => ({...f, [k]: !f[k]}));
   const openL = tg(lang, 'foldOpen');
   const closeL = tg(lang, 'foldClose');
+  const queue = tv.queue || [];
   const header = (
     <div className={styles.turnHead}>
-      <button type="button" className={styles.cardButton} onClick={() => openChar(tv.card, {married: (view.mine.find((c) => c.key === tv.card) || {}).married || null})}>
-        <CharCard k={tv.card} lang={lang} size={56} stats={view.statsOn} />
-      </button>
+      <div className={styles.turnCast}>
+        <button type="button" className={styles.cardButton} onClick={() => openChar(tv.card, {married: (view.mine.find((c) => c.key === tv.card) || {}).married || null})}>
+          <CharCard k={tv.card} lang={lang} size={56} stats={view.statsOn} />
+        </button>
+        {queue.length > 0 && (
+          <div className={styles.turnQueue} aria-label={tg(lang, 'turnQueueNext')}>
+            <span className={styles.turnQueueLabel}>{tg(lang, 'turnQueueNext')}</span>
+            <div className={styles.turnQueueStack}>
+              {queue.map((q, i) => (
+                <button
+                  key={q.key}
+                  type="button"
+                  className={styles.turnQueueCard}
+                  style={{zIndex: queue.length - i, ['--q']: i}}
+                  onClick={() => openChar(q.key, {married: q.married || null})}>
+                  <CharCard k={q.key} lang={lang} size={40} stats={view.statsOn} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
       <div>
         <p className={shell.bigText}>{tg(lang, 'yourTurn', {name: L(c, lang)})}</p>
         <p className={shell.muted}>{liveAbility}</p>
@@ -5565,6 +5602,11 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
   // first build the next card may still be affordable, or lab/smithy may refill).
   const builderStillBuilding = tv.card === 'builder' && tv.buildLeft > 0;
   const shouldAutoEnd = tv.step === 'main' && !canBuildAny && !canUseAbility && !canUseExtras && !builderStillBuilding;
+  // Last build slot and nothing else left → building will auto-end (or Twins' first half).
+  const buildEndsTurn = tv.buildLeft === 1 && !canUseAbility && !canUseExtras && !tv.twinsFirst;
+  const buildThenTwins = tv.buildLeft === 1 && !canUseAbility && !canUseExtras && Boolean(tv.twinsFirst);
+  const buildHint = buildThenTwins ? 'tapBuildTwins' : buildEndsTurn ? 'tapBuildEnds' : 'tapBuild';
+  const buildActionLabel = buildThenTwins ? 'buildThenTwins' : buildEndsTurn ? 'buildEndsTurn' : 'buildThis';
   // (The auto-end effect lives in <TurnAutoEnd>: a hook here, after the income /
   // keep early returns, changed the hook count on every coin or card pick and crashed the phone.)
   const autoEndKey = `${view.round}-${tv.card}-${tv.step}-${tv.buildLeft}-${tv.usesLeft}-${view.gold}-${view.hand.length}-${view.city.length}`;
@@ -5703,8 +5745,9 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
       <TurnAutoEnd shouldAutoEnd={shouldAutoEnd} autoEndKey={autoEndKey} doneRef={autoEnded} onEnd={() => act({action: 'end'})} />
       {header}
       {buildables.length > 0 && (
-        <div className={styles.buildFirst} data-need="1">
-          <p className={styles.choiceFirstHint}>{tg(lang, 'tapBuild')}</p>
+        <div className={`${styles.buildFirst} ${buildEndsTurn || buildThenTwins ? styles.buildEndsTurn : ''}`} data-need="1">
+          <p className={styles.choiceFirstHint}>{tg(lang, buildHint)}</p>
+          {tv.buildLeft > 1 && <p className={shell.muted}>{tg(lang, 'build', {n: tv.buildLeft})}</p>}
           <div className={styles.buildFirstRow}>
             {buildables.map((h) => (
               <button
@@ -5716,7 +5759,7 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
                   openDistrict(h.key, {
                     gold: view.gold,
                     action: {
-                      label: tg(lang, 'buildThis'),
+                      label: tg(lang, buildActionLabel),
                       onClick: () => act({action: 'build', uid: h.uid}),
                     },
                   })

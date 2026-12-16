@@ -1,0 +1,413 @@
+---
+sidebar_position: 8
+title: "8. Design: Future-proof C++"
+---
+
+# 8. Design: Future-proof C++
+
+> **Inspired by:** Scott Meyers, *More Effective C++* (Chapter 6 "Miscellany", Items 32–35). The explanations, examples and exercises are our own, and updated for modern C++: `unique_ptr` instead of `auto_ptr`, `noexcept` instead of exception specifications, and move semantics.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The final chapter of the book, *Miscellany*, is about the long life of a codebase: **design for change**, **keep inheritance hierarchies sound**, **mix C and C++ safely**, and **know the language you are actually using**, which has changed a lot since 1995.
+
+---
+
+## Item 32 — Program in the future tense
+
+Code is read and changed far longer than it is written. Write down your design decisions in a form **the compiler enforces**, not in comments:
+
+| Decision | Say it in code |
+| --- | --- |
+| "may be deleted through a base pointer" | <Hl c="green">`virtual ~Base()`</Hl> |
+| "not meant to be copied" | `Widget(const Widget&) = delete;` |
+| "no silent conversions" | `explicit` constructors and conversion operators |
+| "not designed to be derived from" | `final` class |
+| "this overrides a base function" | `override` (a typo becomes a compile error) |
+| "never throws" | `noexcept` |
+
+Also handle assignment to self, write classes that work for the general case (not just today's call site), and keep "only used once" from becoming a design constraint.
+
+---
+
+## Item 33 — Make non-leaf classes abstract
+
+```cpp
+Lizard liz1, liz2;
+Animal* a1 = &liz1;  Animal* a2 = &liz2;
+*a1 = *a2;           // calls Animal::operator= → only the Animal part is copied!
+```
+
+If concrete classes inherit from a **concrete** base, assignments through base references copy only the base part (<Hl c="red">partial assignment</Hl>), and making `operator=` virtual leads to mixed-type assignment (a Chicken assigned to a Lizard).
+
+<Hl c="green">Fix:</Hl> introduce an **abstract** base (`AbstractAnimal`) with a **protected** copy assignment. Concrete classes (`Lizard`, `Chicken`, and `Animal` itself if needed) become leaves. A pure virtual destructor (`virtual ~AbstractAnimal() = 0;`, with a definition) makes a class abstract when nothing else is pure.
+
+---
+
+## Item 34 — Combining C and C++ in the same program
+
+| Concern | Rule |
+| --- | --- |
+| Name mangling | declare shared functions with <Hl c="orange">`extern "C"`</Hl> (wrap C headers in `#ifdef __cplusplus extern "C" { … } #endif`) |
+| Static initialization | write `main` in C++, so C++ static objects are constructed and destroyed |
+| Memory | `malloc`/`free` and `new`/`delete` never mix. Release C buffers with `free`, e.g. via `unique_ptr<char, void (*)(void*)>` |
+| Data | only pass plain C-compatible structs (no virtual functions) across the boundary |
+
+---
+
+## Item 35 — Familiarize yourself with the language standard
+
+The book was written as C++ was first standardized (C++98). Since then:
+
+| Standard | Highlights that change advice in this course |
+| --- | --- |
+| C++11 | <Hl c="green">move semantics</Hl>, `unique_ptr`/`shared_ptr`, `auto`, lambdas, `nullptr`, `override`/`final`, `= delete`, `noexcept`, threads |
+| C++14 | `make_unique`, generic lambdas |
+| C++17 | guaranteed copy elision, `optional`, `variant`, `string_view`; `auto_ptr` and `throw(X)` removed |
+| C++20 / 23 | concepts, ranges, `span`, modules, coroutines, `expected` |
+
+Learn the **standard library** first: containers, algorithms (`sort`, `count_if`, `accumulate`) and smart pointers already solve many of the problems the book solves by hand.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Design for tomorrow"
+  heading="Exercise: Design for tomorrow"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Program in the future tense: someone WILL derive from Shape and delete through a Shape pointer, and someone WILL try to copy an object that shouldn't be copied.
+
+1. Give Shape a virtual destructor, so deleting a Circle through unique_ptr<Shape> runs ~Circle too.
+2. Mark Circle final (nothing is designed to derive from it) and its area override.
+3. Make Circle's constructor explicit and delete Shape's copy operations, so a Shape can't be sliced into a copy.`}
+  sampleLog={`area 12
+~Circle
+~Shape
+virtual dtor: 1, copyable: 0`}
+  starter={`struct Shape {
+    ~Shape() { cout << "~Shape" << endl; }
+    virtual int area() const = 0;
+};
+
+struct Circle : Shape {
+    int r;
+    Circle(int r) : r(r) {}
+    int area() const { return 3 * r * r; }
+    ~Circle() { cout << "~Circle" << endl; }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    {
+        unique_ptr<Shape> s(new Circle(2));
+        cout << "area " << s->area() << endl;
+    }
+    cout << "virtual dtor: " << has_virtual_destructor<Shape>::value
+         << ", copyable: " << is_copy_constructible<Shape>::value << endl;
+    return 0;
+}
+`}
+  hint="virtual ~Shape(), Shape(const Shape&) = delete; (keep a defaulted Shape()), struct Circle final : Shape, explicit Circle(int r), and override on area."
+  solution={`struct Shape {
+    Shape() = default;
+    Shape(const Shape&) = delete;
+    Shape& operator=(const Shape&) = delete;
+    virtual ~Shape() { cout << "~Shape" << endl; }
+    virtual int area() const = 0;
+};
+
+struct Circle final : Shape {
+    int r;
+    explicit Circle(int r) : r(r) {}
+    int area() const override { return 3 * r * r; }
+    ~Circle() override { cout << "~Circle" << endl; }
+};
+`}
+  sourceChecks={[{name: 'final', pattern: 'Circle\\s+final', must: true, hint: 'struct Circle final : Shape'}, {name: 'explicit', pattern: 'explicit\\s+Circle', must: true, hint: 'explicit Circle(int r)'}]}
+  tests={[{"name": "future-proof", "equals": "area 12\n~Circle\n~Shape\nvirtual dtor: 1, copyable: 0"}]}
+/>
+
+<CodeExercise
+  title="Make non-leaf classes abstract"
+  heading="Exercise: Make non-leaf classes abstract"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Lizard and Chicken derive from a CONCRETE Animal, so code holding two Animal& can assign one to the other and copy only the Animal part (partial assignment), or even assign a Chicken to a Lizard.
+
+Restructure: make AbstractAnimal the base. It is abstract (a pure virtual destructor, which still needs a definition), and its copy assignment is protected, so it can only be used by derived classes' own assignment. Lizard and Chicken stay concrete and assignable to their own type.`}
+  sampleLog={`Zed 5
+abstract: 1, base assignable: 0, lizard assignable: 1`}
+  starter={`class AbstractAnimal {
+public:
+    string name;
+    explicit AbstractAnimal(string n) : name(std::move(n)) {}
+    virtual ~AbstractAnimal() {}          // TODO: pure virtual (with a definition)
+    // TODO: protected copy assignment
+};
+
+class Lizard : public AbstractAnimal {
+public:
+    int scales;
+    Lizard(string n, int s) : AbstractAnimal(std::move(n)), scales(s) {}
+};
+
+class Chicken : public AbstractAnimal {
+public:
+    explicit Chicken(string n) : AbstractAnimal(std::move(n)) {}
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Lizard liz("Liz", 3), zed("Zed", 5);
+    liz = zed;
+    cout << liz.name << " " << liz.scales << endl;
+    cout << "abstract: " << is_abstract<AbstractAnimal>::value
+         << ", base assignable: " << is_copy_assignable<AbstractAnimal>::value
+         << ", lizard assignable: " << is_copy_assignable<Lizard>::value << endl;
+    return 0;
+}
+`}
+  hint="virtual ~AbstractAnimal() = 0; plus AbstractAnimal::~AbstractAnimal() {} outside the class, and the copy constructor and assignment = default under protected:."
+  solution={`class AbstractAnimal {
+public:
+    string name;
+    explicit AbstractAnimal(string n) : name(std::move(n)) {}
+    virtual ~AbstractAnimal() = 0;
+protected:
+    AbstractAnimal(const AbstractAnimal&) = default;
+    AbstractAnimal& operator=(const AbstractAnimal&) = default;
+};
+
+AbstractAnimal::~AbstractAnimal() {}
+
+class Lizard : public AbstractAnimal {
+public:
+    int scales;
+    Lizard(string n, int s) : AbstractAnimal(std::move(n)), scales(s) {}
+};
+
+class Chicken : public AbstractAnimal {
+public:
+    explicit Chicken(string n) : AbstractAnimal(std::move(n)) {}
+};
+`}
+  sourceChecks={[{name: 'pure virtual destructor', pattern: '~AbstractAnimal\\s*\\(\\s*\\)\\s*=\\s*0', must: true, hint: 'virtual ~AbstractAnimal() = 0;'}]}
+  tests={[{"name": "abstract base", "equals": "Zed 5\nabstract: 1, base assignable: 0, lizard assignable: 1"}]}
+/>
+
+<CodeExercise
+  title="Talking to C"
+  heading="Exercise: Talking to C"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A C library hands out buffers allocated with malloc that YOU must free, and it expects callbacks with C linkage.
+
+1. Write extern "C" int c_add(int a, int b): extern "C" turns off C++ name mangling, so C code can link to it by its plain name.
+2. Write string greeting(const string& name) that calls c_make_greeting(name.c_str()), takes ownership of the result in a unique_ptr<char, void (*)(void*)> with free as its deleter, and returns it as a string. Memory from malloc must be released with free, never delete.`}
+  sampleLog={`Hello, Ada!
+Hello, Linus!
+sum 7
+buffers freed: 2`}
+  starter={`// TODO: extern "C" int c_add(int a, int b)
+
+string greeting(const string& name) {
+    char* raw = c_make_greeting(name.c_str());
+    return string(raw);                  // TODO: free it (RAII)
+}
+`}
+  wrapPrefix={`#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <string>
+using namespace std;
+
+// ---- pretend this part is a C library ----
+extern "C" {
+int freed = 0;
+void tracked_free(void* p) { freed++; free(p); }   // use this as the deleter
+char* c_make_greeting(const char* name) {
+    char* buf = static_cast<char*>(malloc(64));
+    snprintf(buf, 64, "Hello, %s!", name);
+    return buf;
+}
+}
+// ------------------------------------------
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << greeting("Ada") << endl;
+    cout << greeting("Linus") << endl;
+    cout << "sum " << c_add(3, 4) << endl;
+    cout << "buffers freed: " << freed << endl;
+    return 0;
+}
+`}
+  hint="Put extern plus C in double quotes before int c_add(...). In greeting: unique_ptr<char, void (*)(void*)> owned(raw, tracked_free); return string(owned.get());"
+  solution={`extern "C" int c_add(int a, int b) {
+    return a + b;
+}
+
+string greeting(const string& name) {
+    unique_ptr<char, void (*)(void*)> owned(c_make_greeting(name.c_str()), tracked_free);
+    return string(owned.get());
+}
+`}
+  sourceChecks={[{name: 'extern C', pattern: 'extern\\s+"C"', must: true, hint: 'extern "C" int c_add(int a, int b)'}, {name: 'RAII free', pattern: 'unique_ptr<\\s*char', must: true, hint: 'unique_ptr<char, void (*)(void*)>'}]}
+  tests={[{"name": "linkage + free", "equals": "Hello, Ada!\nHello, Linus!\nsum 7\nbuffers freed: 2"}]}
+/>
+
+<CodeExercise
+  title="Modernize 1995-style code"
+  heading="Exercise: Modernize 1995-style code"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Item 35 says: know your language standard. C++ has changed a lot since the book. Rewrite report() without manual new[]/delete[], index loops or a hand-written functor class:
+
+• store the scores in a vector<int>;
+• sort them in DESCENDING order with sort and a lambda;
+• count the passing scores (60 or more) with count_if and a lambda;
+• compute the average with accumulate (from numeric).
+
+The output must stay the same.`}
+  sampleLog={`(input) 6 55 90 72 40 88 61
+top 90 88 72
+passed 4 of 6
+average 67.6667`}
+  starter={`struct Greater {
+    bool operator()(int a, int b) const { return a > b; }
+};
+
+void report(int n) {
+    int* scores = new int[n];
+    for (int i = 0; i < n; i++) cin >> scores[i];
+    sort(scores, scores + n, Greater());
+    int passed = 0, total = 0;
+    for (int i = 0; i < n; i++) {
+        if (scores[i] >= 60) passed++;
+        total += scores[i];
+    }
+    cout << "top " << scores[0] << " " << scores[1] << " " << scores[2] << endl;
+    cout << "passed " << passed << " of " << n << endl;
+    cout << "average " << double(total) / n << endl;
+    delete[] scores;
+}
+`}
+  wrapPrefix={`#include <algorithm>
+#include <iostream>
+#include <numeric>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    int n;
+    cin >> n;
+    report(n);
+    return 0;
+}
+`}
+  hint="vector<int> scores(n); sort with [](int a, int b) { return a > b; }, count_if with [](int s) { return s >= 60; }, and accumulate(begin, end, 0)."
+  solution={`void report(int n) {
+    vector<int> scores(n);
+    for (int& s : scores) cin >> s;
+    sort(scores.begin(), scores.end(), [](int a, int b) { return a > b; });
+    auto passed = count_if(scores.begin(), scores.end(), [](int s) { return s >= 60; });
+    int total = accumulate(scores.begin(), scores.end(), 0);
+    cout << "top " << scores[0] << " " << scores[1] << " " << scores[2] << endl;
+    cout << "passed " << passed << " of " << n << endl;
+    cout << "average " << double(total) / n << endl;
+}
+`}
+  sourceChecks={[{name: 'no manual new', pattern: '\\bnew\\b', must: false, hint: 'use vector<int>'}, {name: 'count_if', pattern: 'count_if', must: true, hint: 'count_if(…, [](int s) { … })'}, {name: 'accumulate', pattern: 'accumulate', must: true, hint: 'accumulate(begin, end, 0)'}, {name: 'lambda', pattern: '\\[\\]\\s*\\(', must: true, hint: 'a lambda: [](int a, int b) { … }'}]}
+  tests={[{"name": "six scores", "equals": "top 90 88 72\npassed 4 of 6\naverage 67.6667", "stdin": "6 55 90 72 40 88 61"}, {"name": "three scores", "equals": "top 100 70 10\npassed 2 of 3\naverage 60", "stdin": "3 10 100 70"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-8-design"
+  title="Design check"
+  questions={[
+    {
+      prompt: 'What does “program in the future tense” mean?',
+      choices: ['Use the newest compiler', 'Design for the changes that will come: say what you mean in code (virtual destructors, explicit, = delete, final) instead of relying on comments', 'Write TODOs', 'Avoid classes'],
+      answer: 1,
+      why: 'Item 32: let the compiler enforce your design decisions.',
+    },
+    {
+      prompt: 'When does a base class need a virtual destructor?',
+      choices: ['Never', 'Whenever objects may be deleted through a pointer to the base', 'Only for templates', 'Only for abstract classes'],
+      answer: 1,
+      why: 'Deleting a derived object through a base pointer without one is undefined behavior.',
+    },
+    {
+      prompt: 'Animal& a = lizard1; a = lizard2;  with a concrete Animal base — what goes wrong?',
+      choices: ['Nothing', 'Partial assignment: only the Animal part is copied', 'Compile error', 'Lizard’s operator= runs'],
+      answer: 1,
+      why: 'Making the base abstract with a protected operator= removes the problem.',
+    },
+    {
+      prompt: 'Item 33’s rule, “make non-leaf classes abstract”, means…',
+      choices: ['All classes must be abstract', 'Classes that are derived from should be abstract; concrete classes should be leaves', 'Use only interfaces', 'Avoid inheritance'],
+      answer: 1,
+      why: 'Introduce an abstract base when two concrete classes need to share code.',
+    },
+    {
+      prompt: 'What does extern "C" do?',
+      choices: ['Compiles the function as C', 'Gives the function C linkage: no name mangling, so C code can call or define it by its plain name', 'Makes it faster', 'Disables exceptions'],
+      answer: 1,
+      why: 'Item 34. Overloaded functions cannot all be extern "C".',
+    },
+    {
+      prompt: 'Memory from a C library’s malloc must be released with…',
+      choices: ['delete', 'free (for example as a unique_ptr deleter)', 'delete[]', 'Nothing'],
+      answer: 1,
+      why: 'Never mix malloc/free with new/delete.',
+    },
+    {
+      prompt: 'In a mixed C and C++ program, why should main be written in C++?',
+      choices: ['Style', 'It ensures C++ static objects are constructed and destroyed (and the C++ runtime is initialized) properly', 'C has no main', 'For exceptions only'],
+      answer: 1,
+      why: 'Most modern toolchains handle this, but the advice is still safe.',
+    },
+    {
+      prompt: 'Which pair belongs to post-1995 C++ (Item 35 today)?',
+      choices: ['auto_ptr and throw(X)', 'unique_ptr and lambdas', 'Macros and void*', 'register and gets'],
+      answer: 1,
+      why: 'C++11 added move semantics, auto, lambdas, smart pointers and threads; later standards added optional, variant, concepts and ranges.',
+    },
+  ]}
+/>
+
+## Summary
+
+- Encode design decisions in code: `virtual ~`, `= delete`, `explicit`, `final`, `override`, `noexcept`.
+- Base classes that are derived from should be abstract, which prevents partial and mixed assignment.
+- `extern "C"` for linkage, `main` in C++, and never mix `malloc`/`free` with `new`/`delete`.
+- Keep up with the standard. Modern C++ replaces many hand-written idioms.
+
+
+Next: [Check 3 — Techniques II & Design](./check-3).

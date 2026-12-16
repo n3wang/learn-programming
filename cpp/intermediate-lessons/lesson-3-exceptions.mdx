@@ -1,0 +1,526 @@
+---
+sidebar_position: 3
+title: "3. Exceptions and RAII"
+---
+
+# 3. Exceptions and RAII
+
+> **Inspired by:** Scott Meyers, *More Effective C++* (Chapter 3 "Exceptions", Items 9–15). The explanations, examples and exercises are our own, and updated for modern C++: `unique_ptr` instead of `auto_ptr`, `noexcept` instead of exception specifications, and move semantics.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Exceptions changed C++ more than most people noticed: any function call can now leave early, and code that was "obviously" fine starts leaking or crashing. This lesson is about writing **exception-safe** code with destructors (RAII), and about throwing and catching correctly.
+
+---
+
+## Item 9 — Use destructors to prevent resource leaks
+
+<LessonFigure src="/img/cpp-intermediate/stack-unwinding.svg" alt="Exception travelling up three stack frames while destructors run" caption="When an exception propagates, every fully constructed local object is destroyed" maxWidth={640} />
+
+```cpp
+void process() {
+    Connection* c = pool.acquire();
+    work(c);              // throws? then the next line never runs → leak
+    pool.release(c);
+}
+```
+
+<Hl c="purple">RAII</Hl> ("resource acquisition is initialization"): wrap every resource in an object whose **destructor** releases it. Destructors run during **stack unwinding**, so cleanup can't be skipped. The standard library already gives you `unique_ptr`, `shared_ptr`, `lock_guard`, `fstream` and `vector`. <Hl c="red">A raw owning pointer is a leak waiting to happen.</Hl>
+
+---
+
+## Item 10 — Prevent resource leaks in constructors
+
+C++ destroys only **fully constructed** objects. If a constructor throws, that object's destructor never runs, but any **members that were already constructed** are destroyed.
+
+So if a class owns two raw pointers and the second allocation throws, the first leaks. <Hl c="green">Fix: make the members smart pointers</Hl> (`unique_ptr<Image>`). Each member then cleans itself up, and you usually don't need a destructor at all.
+
+---
+
+## Item 11 — Prevent exceptions from leaving destructors
+
+Since C++11, destructors are **`noexcept` by default**: an exception escaping one calls `std::terminate`. Even before that, throwing while another exception is unwinding the stack terminated the program. So:
+
+- <Hl c="green">catch everything inside the destructor</Hl> (`try { … } catch (...) {{ }}`);
+- if callers need to know about the failure, offer an explicit `close()` they can call (and handle) first.
+
+---
+
+## Items 12–13 — Throwing is not like calling; catch by reference
+
+| | Passing an argument | Throwing an exception |
+| --- | --- | --- |
+| Copy made? | not for references | <Hl c="orange">always</Hl> (the original goes out of scope), copied from its **static** type |
+| Matching | many conversions | only derived → base, and to `void*` |
+| Which handler | best overload | the **first** `catch` that matches, in order, so put derived types first |
+
+Catch <Hl c="green">by reference</Hl>: `catch (const std::exception& e)`.
+
+- **By value** slices derived exceptions and copies them again.
+- **By pointer** raises the question of who deletes the object.
+
+Inside a handler, rethrow with a bare `throw;`. Writing `throw e;` throws a sliced copy.
+
+---
+
+## Item 14 — From exception specifications to `noexcept`
+
+The book warns against `throw(X, Y)` specifications. They were later removed from the language (C++17). What survived is a single, useful promise: **`noexcept`**, meaning "never throws".
+
+- Mark move constructors, move assignment, `swap` and destructors `noexcept` when they really can't throw.
+- `vector` grows by **moving** its elements only if the move constructor is `noexcept`; otherwise it copies them, to keep its strong guarantee.
+- If a `noexcept` function does throw, the program calls `std::terminate`.
+
+---
+
+## Item 15 — Understand the costs of exception handling
+
+Modern compilers use "zero-cost" tables: code that **doesn't throw** runs nearly as fast as code without exceptions. <Hl c="red">Throwing</Hl> is expensive, though: it searches tables, unwinds frames and allocates the exception object. Use exceptions for exceptional events, not ordinary control flow. Profile before blaming them.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="RAII guard"
+  heading="Exercise: RAII guard"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`process() grabs a connection, does three steps, and must ALWAYS release the connection, even when a step throws. Releasing by hand at the end is skipped by the exception.
+
+Write a class ConnectionGuard: its constructor calls pool.acquire(), and its destructor calls pool.release(). Delete the copy constructor and copy assignment, so two guards can never release the same connection. Then use a guard in process().`}
+  sampleLog={`acquire
+step 1
+release
+error: step 2 failed
+in use: 0`}
+  starter={`// TODO: class ConnectionGuard
+
+void process(Pool& pool, bool fail) {
+    pool.acquire();
+    cout << "step 1" << endl;
+    if (fail) throw runtime_error("step 2 failed");
+    cout << "step 3" << endl;
+    pool.release();
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct Pool {
+    int inUse = 0;
+    void acquire() { inUse++; cout << "acquire" << endl; }
+    void release() { inUse--; cout << "release" << endl; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    Pool pool;
+    try {
+        process(pool, true);
+    } catch (const exception& e) {
+        cout << "error: " << e.what() << endl;
+    }
+    cout << "in use: " << pool.inUse << endl;
+    return 0;
+}
+`}
+  hint="The guard's constructor acquires and its destructor releases. In process(), replace the manual calls with ConnectionGuard guard(pool);"
+  solution={`class ConnectionGuard {
+    Pool& pool;
+public:
+    explicit ConnectionGuard(Pool& p) : pool(p) { pool.acquire(); }
+    ~ConnectionGuard() { pool.release(); }
+    ConnectionGuard(const ConnectionGuard&) = delete;
+    ConnectionGuard& operator=(const ConnectionGuard&) = delete;
+};
+
+void process(Pool& pool, bool fail) {
+    ConnectionGuard guard(pool);
+    cout << "step 1" << endl;
+    if (fail) throw runtime_error("step 2 failed");
+    cout << "step 3" << endl;
+}
+`}
+  sourceChecks={[{name: 'copy deleted', pattern: 'ConnectionGuard\\s*\\(\\s*const\\s+ConnectionGuard\\s*&\\s*\\)\\s*=\\s*delete', must: true, hint: 'ConnectionGuard(const ConnectionGuard&) = delete;'}]}
+  tests={[{"name": "released on throw", "equals": "acquire\nstep 1\nrelease\nerror: step 2 failed\nin use: 0"}]}
+/>
+
+<CodeExercise
+  title="No leaks when a constructor throws"
+  heading="Exercise: No leaks when a constructor throws"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`BookEntry owns an Image and an AudioClip. If the AudioClip constructor throws, the BookEntry constructor never finishes, so its DESTRUCTOR NEVER RUNS, and a raw Image* member leaks.
+
+Rewrite the members as unique_ptr<Image> and unique_ptr<AudioClip>, created in the member initializer list. Fully constructed members ARE destroyed when the constructor throws, so the image is freed automatically. Remove the hand-written destructor.`}
+  sampleLog={`image built
+audio failed
+live images: 0`}
+  starter={`class BookEntry {
+    Image* image;
+    AudioClip* audio;
+public:
+    BookEntry(const string& img, const string& clip)
+        : image(new Image(img)), audio(new AudioClip(clip)) {}
+    ~BookEntry() { delete image; delete audio; }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct Image {
+    static int live;
+    explicit Image(const string&) { live++; cout << "image built" << endl; }
+    ~Image() { live--; }
+};
+int Image::live = 0;
+
+struct AudioClip {
+    explicit AudioClip(const string& file) {
+        if (file.empty()) throw runtime_error("audio failed");
+    }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    try {
+        BookEntry entry("cover.png", "");
+    } catch (const exception& e) {
+        cout << e.what() << endl;
+    }
+    cout << "live images: " << Image::live << endl;
+    return 0;
+}
+`}
+  hint="Change both members to unique_ptr<…> and delete the destructor; the initializer list can stay the same."
+  solution={`class BookEntry {
+    unique_ptr<Image> image;
+    unique_ptr<AudioClip> audio;
+public:
+    BookEntry(const string& img, const string& clip)
+        : image(new Image(img)), audio(new AudioClip(clip)) {}
+};
+`}
+  sourceChecks={[{name: 'unique_ptr members', pattern: 'unique_ptr\\s*<\\s*Image\\s*>\\s+image', must: true, hint: 'unique_ptr<Image> image;'}, {name: 'no raw delete', pattern: '\\bdelete\\s+image', must: false, hint: 'let unique_ptr delete'}]}
+  tests={[{"name": "no leak", "equals": "image built\naudio failed\nlive images: 0"}]}
+/>
+
+<CodeExercise
+  title="Keep exceptions out of destructors"
+  heading="Exercise: Keep exceptions out of destructors"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Session's destructor calls logout(), which may throw. Destructors are noexcept by default, so an exception escaping one calls std::terminate and the program dies. If a destructor throws while ANOTHER exception is unwinding the stack, the program terminates too.
+
+Make ~Session() catch everything that logout() throws (catch (...)), print logout failed, ignored, and carry on.`}
+  sampleLog={`working
+logout failed, ignored
+still alive`}
+  starter={`class Session {
+public:
+    bool serverDown = false;
+    void logout() {
+        if (serverDown) throw runtime_error("server down");
+        cout << "logged out" << endl;
+    }
+    ~Session() {
+        logout();               // TODO: never let an exception escape
+    }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    {
+        Session s;
+        s.serverDown = true;
+        cout << "working" << endl;
+    }
+    cout << "still alive" << endl;
+    return 0;
+}
+`}
+  hint="Wrap the call: try { logout(); } catch (...) { cout << … ; }"
+  solution={`class Session {
+public:
+    bool serverDown = false;
+    void logout() {
+        if (serverDown) throw runtime_error("server down");
+        cout << "logged out" << endl;
+    }
+    ~Session() {
+        try {
+            logout();
+        } catch (...) {
+            cout << "logout failed, ignored" << endl;
+        }
+    }
+};
+`}
+  sourceChecks={[{name: 'catch all', pattern: 'catch\\s*\\(\\s*\\.\\.\\.\\s*\\)', must: true, hint: 'catch (...)'}]}
+  tests={[{"name": "survives", "equals": "working\nlogout failed, ignored\nstill alive"}]}
+/>
+
+<CodeExercise
+  title="Catch by reference"
+  heading="Exercise: Catch by reference"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`report() catches by VALUE: catch (AppError e). That copies only the AppError part of a NetworkError (slicing), so the virtual what() reports the base message, and it makes an extra copy.
+
+Change the handler to catch (const AppError& e). The real NetworkError is reached through the reference, so its override runs. (Catching by pointer has its own problem: who deletes the object?)`}
+  sampleLog={`network: timeout`}
+  starter={`void report(void (*task)()) {
+    try {
+        task();
+    } catch (AppError e) {                // TODO
+        cout << e.what() << endl;
+    }
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace std;
+
+class AppError : public exception {
+public:
+    const char* what() const noexcept override { return "app error"; }
+};
+
+class NetworkError : public AppError {
+    string msg;
+public:
+    explicit NetworkError(const string& m) : msg("network: " + m) {}
+    const char* what() const noexcept override { return msg.c_str(); }
+};
+
+`}
+  wrapSuffix={`
+void fetch() { throw NetworkError("timeout"); }
+
+int main() {
+    report(fetch);
+    return 0;
+}
+`}
+  hint="catch (const AppError& e)"
+  solution={`void report(void (*task)()) {
+    try {
+        task();
+    } catch (const AppError& e) {
+        cout << e.what() << endl;
+    }
+}
+`}
+  sourceChecks={[{name: 'by reference', pattern: 'catch\\s*\\(\\s*const\\s+AppError\\s*&', must: true, hint: 'catch (const AppError& e)'}]}
+  tests={[{"name": "no slicing", "equals": "network: timeout"}]}
+/>
+
+<CodeExercise
+  title="Rethrow with throw;"
+  heading="Exercise: Rethrow with throw;"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A handler logs the error and passes it on. Writing throw e; throws a COPY whose type is the STATIC type of e (AppError), so a NetworkError gets sliced. A bare throw; rethrows the ORIGINAL object with its real type.
+
+Fix logAndRethrow so the outer handler still sees a NetworkError.`}
+  sampleLog={`log: network down
+caught NetworkError`}
+  starter={`void logAndRethrow() {
+    try {
+        throw NetworkError();
+    } catch (AppError& e) {
+        cout << "log: " << e.what() << endl;
+        throw e;                          // TODO
+    }
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct AppError {
+    virtual ~AppError() = default;
+    virtual const char* what() const { return "app error"; }
+};
+struct NetworkError : AppError {
+    const char* what() const override { return "network down"; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    try {
+        logAndRethrow();
+    } catch (NetworkError&) {
+        cout << "caught NetworkError" << endl;
+    } catch (AppError&) {
+        cout << "caught AppError (sliced!)" << endl;
+    }
+    return 0;
+}
+`}
+  hint="Replace throw e; with a bare throw;"
+  solution={`void logAndRethrow() {
+    try {
+        throw NetworkError();
+    } catch (AppError& e) {
+        cout << "log: " << e.what() << endl;
+        throw;
+    }
+}
+`}
+  sourceChecks={[{name: 'bare throw', pattern: 'throw\\s*;', must: true, hint: 'throw;'}]}
+  tests={[{"name": "type preserved", "equals": "log: network down\ncaught NetworkError"}]}
+/>
+
+<CodeExercise
+  title="noexcept"
+  heading="Exercise: noexcept"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Dynamic exception specifications (throw(X, Y)) are gone from modern C++. The one guarantee that matters is "this never throws": noexcept.
+
+Mark Buffer's move constructor, swap and destructor noexcept. vector checks this: it MOVES elements when it grows only if the move constructor is noexcept; otherwise it copies them, to keep the strong guarantee. main prints what the noexcept operator reports, then how many copies a growing vector made.`}
+  sampleLog={`move noexcept: 1
+swap noexcept: 1
+copies during growth: 0`}
+  starter={`struct Buffer {
+    static int copies;
+    vector<int> data;
+    Buffer() = default;
+    Buffer(const Buffer& o) : data(o.data) { copies++; }
+    Buffer(Buffer&& o) : data(std::move(o.data)) {}        // TODO
+    void swap(Buffer& o) { data.swap(o.data); }           // TODO
+    ~Buffer() {}
+};
+int Buffer::copies = 0;
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Buffer a, b;
+    cout << "move noexcept: " << noexcept(Buffer(std::move(a))) << endl;
+    cout << "swap noexcept: " << noexcept(a.swap(b)) << endl;
+    vector<Buffer> v;
+    for (int i = 0; i < 20; i++) v.emplace_back();
+    cout << "copies during growth: " << Buffer::copies << endl;
+    return 0;
+}
+`}
+  hint="Add noexcept after the parameter list of the move constructor and swap (and the destructor)."
+  solution={`struct Buffer {
+    static int copies;
+    vector<int> data;
+    Buffer() = default;
+    Buffer(const Buffer& o) : data(o.data) { copies++; }
+    Buffer(Buffer&& o) noexcept : data(std::move(o.data)) {}
+    void swap(Buffer& o) noexcept { data.swap(o.data); }
+    ~Buffer() noexcept {}
+};
+int Buffer::copies = 0;
+`}
+  sourceChecks={[{name: 'noexcept move', pattern: 'Buffer\\s*\\(\\s*Buffer\\s*&&\\s*o\\s*\\)\\s*noexcept', must: true, hint: 'Buffer(Buffer&& o) noexcept'}]}
+  tests={[{"name": "noexcept", "equals": "move noexcept: 1\nswap noexcept: 1\ncopies during growth: 0"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-3-exceptions"
+  title="Exceptions check"
+  questions={[
+    {
+      prompt: 'Why do destructors prevent resource leaks when exceptions are thrown?',
+      choices: ['They run faster', 'During stack unwinding the destructors of fully constructed local objects run, so resources owned by objects are released automatically', 'The compiler inserts delete for raw pointers', 'Exceptions cannot pass through destructors'],
+      answer: 1,
+      why: 'That is RAII (resource acquisition is initialization). A raw pointer has no destructor, so its object leaks.',
+    },
+    {
+      prompt: 'A constructor throws halfway through. What is destroyed?',
+      choices: ['Nothing', 'The members (and bases) that were already fully constructed; the object’s own destructor does NOT run', 'The whole object, including its destructor', 'Only raw pointers'],
+      answer: 1,
+      why: 'So hold resources in members that clean up themselves (unique_ptr, vector), not raw pointers.',
+    },
+    {
+      prompt: 'What happens if an exception escapes a destructor?',
+      choices: ['It is ignored', 'Destructors are noexcept by default, so std::terminate is called; and if another exception is already unwinding, it terminates anyway', 'The object is destroyed twice', 'Nothing special'],
+      answer: 1,
+      why: 'Catch everything inside the destructor, or give callers a close() function that can report errors.',
+    },
+    {
+      prompt: 'Why is throwing an exception different from passing an argument to a function?',
+      choices: ['It is the same', 'The thrown object is always COPIED (its static type is used), and handlers are matched in order with very few conversions allowed', 'Exceptions are passed by pointer', 'Throwing never copies'],
+      answer: 1,
+      why: 'The copy must exist after the throwing scope is gone. Only derived-to-base and pointer conversions apply when matching.',
+    },
+    {
+      prompt: 'How should you catch exceptions?',
+      choices: ['By value', 'By (const) reference: no slicing, no extra copy, and no question of who deletes it', 'By pointer', 'With catch (...) only'],
+      answer: 1,
+      why: 'catch (const std::exception& e).',
+    },
+    {
+      prompt: 'Inside a handler, what is the difference between throw; and throw e;?',
+      choices: ['None', 'throw; rethrows the original object with its dynamic type; throw e; throws a copy of e’s static type (possible slicing)', 'throw; is illegal', 'throw e; is faster'],
+      answer: 1,
+      why: 'Use a bare throw; to propagate.',
+    },
+    {
+      prompt: 'What replaced exception specifications like void f() throw(X);?',
+      choices: ['Nothing', 'noexcept: the only promise that still matters is that a function never throws', 'checked exceptions', '[[nodiscard]]'],
+      answer: 1,
+      why: 'Dynamic specs were removed in C++17. noexcept lets containers move safely and lets the compiler optimize.',
+    },
+    {
+      prompt: 'What does the 80-20 view of exception costs suggest?',
+      choices: ['Never use exceptions', 'Use exceptions for exceptional events; the throw path is expensive, but the non-throwing path is nearly free with modern table-based implementations', 'Exceptions are free', 'Always catch everything'],
+      answer: 1,
+      why: 'Throwing on common, expected paths (like end-of-loop) is the real cost.',
+    },
+  ]}
+/>
+
+## Summary
+
+- Own every resource with an object whose **destructor** releases it (RAII). Prefer standard smart pointers.
+- Members that are smart pointers make constructors leak-proof.
+- Never let an exception escape a destructor.
+- Thrown objects are copied. Catch by `const&`, and rethrow with `throw;`.
+- `noexcept` on moves, `swap` and destructors, which lets `vector` move instead of copy.
+
+
+Next: [Check 1 — Basics, Operators & Exceptions](./check-1).

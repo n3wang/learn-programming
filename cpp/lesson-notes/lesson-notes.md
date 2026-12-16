@@ -14,6 +14,8 @@ C++ is a powerful, general-purpose language that gives you low-level control ove
 | Lesson 1 | Variables, data types, printing, and user input |
 | Lesson 2 | If/else conditionals, for/while loops |
 | Lesson 3 | Functions, parameters, return types |
+| Lessons 4–6 | Classes, inheritance, pointers, data structures, templates and the STL |
+| Intermediate 1–8 | Pointers vs references, casts, operators, exceptions and RAII, efficiency, smart pointers, proxies, design ([start here](/cpp/category/-intermediate-lessons)) |
 
 ## C++ vs Other Languages
 

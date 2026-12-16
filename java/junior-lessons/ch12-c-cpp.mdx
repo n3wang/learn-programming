@@ -1,0 +1,490 @@
+---
+sidebar_position: 120
+title: 12. C & C++
+---
+
+# 12. C & C++
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 12 (C and C++). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+A good interviewer won't make you code in a language you don't know, but if C++ is on your résumé, expect questions on it. Even as a Java developer, you'll meet C++ ideas (pointers, manual memory, `virtual`) and need to explain **how Java differs**. The exercises below use real C++17.
+
+After this lesson, take the check: [Check — 12. C & C++](./ch12-check).
+
+---
+
+## Classes and inheritance
+
+C++ classes look like Java's, with a few differences:
+
+```cpp
+#include <iostream>
+using namespace std;
+
+class Person {
+    int id;                      // members are PRIVATE by default in a class
+public:
+    Person(int a) : id(a) {}   // initializer list
+    virtual ~Person() {}       // destructor
+    virtual void about() { cout << "I am a person." << endl; }
+};
+
+class Student : public Person {
+public:
+    Student(int a) : Person(a) {}
+    void about() override { cout << "I am a student." << endl; }
+};
+```
+
+- A `struct` is the same as a `class`, except its members are **public** by default.
+- <Hl c="purple">Multiple inheritance</Hl> is allowed (`class C : public A, public B`). Java allows only one superclass, plus any number of interfaces.
+- A **destructor** `~Person()` runs automatically when the object goes away. There is <Hl c="red">no garbage collector</Hl>: whatever you `new`, you must `delete`.
+
+---
+
+## Memory: stack, heap and pointers
+
+<LessonFigure src="/img/java-junior/cpp-memory.svg" alt="Stack holding a pointer and a reference, heap holding the object" caption="Stack variables vanish at the end of scope; heap objects live until delete" maxWidth={640} />
+
+| | <Hl c="blue">Pointer</Hl> `int* p` | <Hl c="green">Reference</Hl> `int& r` |
+| --- | --- | --- |
+| Can be null | yes (`nullptr`) | no |
+| Can be re-pointed | yes | no, bound once |
+| Syntax | `*p`, `p->x`, `&x` | used like the variable itself |
+| Arithmetic | `p + 1` moves by `sizeof(T)` | none |
+
+- `Person p(5);` lives on the **stack** and is destroyed at the end of its scope.
+- `Person* q = new Person(5);` lives on the **heap** and must be freed with `delete q;`. Arrays use `new[]` and `delete[]`.
+- `malloc` / `free` (from C) only allocate bytes. They <Hl c="red">don't call constructors or destructors</Hl>, which `new` and `delete` do.
+- Java has **references only**. They act like pointers that can't do arithmetic, are null-checked, and are freed by the GC.
+
+---
+
+## Virtual functions and the vtable
+
+<LessonFigure src="/img/java-junior/cpp-vtable.svg" alt="Objects with a vptr pointing at their class vtable" caption="A virtual call follows the object's vptr to its class's table of function pointers" maxWidth={640} />
+
+In C++, a method is <Hl c="red">statically bound by default</Hl>: `Person* p = new Student(1); p->about();` calls the version for the **pointer type**, unless `about` is `virtual`. A virtual function makes the call go through the object's **vtable** (a table of function pointers), so the real class decides. In Java, every non-static, non-final method already works this way.
+
+**Virtual destructors.** If you `delete` a derived object through a base pointer and the base destructor isn't `virtual`, only the base destructor runs, and the derived part leaks. Rule: <Hl c="green">a class with any virtual function should have a virtual destructor</Hl>.
+
+**Pure virtual** functions (`virtual double area() = 0;`) make the class abstract, like a Java `abstract` method.
+
+---
+
+## Copying: shallow vs deep
+
+<LessonFigure src="/img/java-junior/shallow-deep-copy.svg" alt="Shallow copy shares a buffer; deep copy duplicates it" caption="The default copy constructor copies pointers, not what they point to" maxWidth={640} />
+
+The compiler-generated copy constructor copies every member. For a pointer member, that means both objects point at the same buffer, and <Hl c="red">both destructors free it</Hl>. If your class manages a resource, write the <Hl c="purple">Rule of Three</Hl>: a destructor, a copy constructor and a copy assignment operator. In modern C++ you'd rather hold a `std::vector` or a `std::unique_ptr` / `std::shared_ptr` and let them manage the memory.
+
+---
+
+## Other features you should recognize
+
+- **Operator overloading:** `Vec2 operator+(const Vec2& o) const { return {x + o.x, y + o.y}; }`. Java doesn't have it, apart from `+` on strings.
+- **Templates:** `template <typename T> T maxOf(T a, T b)`. The compiler generates a separate version for each type. Java generics use *type erasure*: there is only one compiled version, and it can't use primitives.
+- **Default parameter values:** `void f(int x = 5);`. Java uses overloading instead.
+- **`const`:** `const int* p` means the int can't be changed through `p`, and a `const` method promises not to change the object.
+- **`volatile`** tells the compiler the value can change outside the code (hardware, signals), so it must re-read it every time. In C++ it is <Hl c="red">not</Hl> a threading tool. In Java, `volatile` does mean "visible across threads".
+- **Hash table vs `std::map`** (CtCI 12.3): `std::unordered_map` is a hash table with O(1) average lookups. `std::map` is a balanced tree with O(log n) lookups and keys kept in sorted order, like Java's `HashMap` vs `TreeMap`.
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="CtCI 12.1 — Last K Lines"
+  heading="Exercise 12.1: Last K Lines"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Print the last K lines of the input. The first line holds K; every line after it is text. The file could be huge, so don't store it all. Keep a circular buffer of K strings: line number i goes into slot i % K. At the end, print from the oldest slot.
+
+If there are fewer than K lines, print them all.`}
+  sampleLog={`(stdin: 3, then a b c d e on separate lines)
+c
+d
+e`}
+  starter={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+void printLastK(istream& in, int k) {
+    vector<string> buf(k);
+    int count = 0;
+    string line;
+    // TODO: read every line into buf[count % k], then print the last min(count, k)
+}
+`}
+  wrapSuffix={`
+int main() {
+    int k;
+    cin >> k;
+    cin.ignore();
+    printLastK(cin, k);
+    return 0;
+}
+`}
+  hint="Store with buf[count % k] = line; then print i from max(0, count - k) to count - 1 using buf[i % k]."
+  solution={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+void printLastK(istream& in, int k) {
+    vector<string> buf(k);
+    int count = 0;
+    string line;
+    while (getline(in, line)) {
+        buf[count % k] = line;
+        count++;
+    }
+    int start = count > k ? count - k : 0;
+    for (int i = start; i < count; i++) {
+        cout << buf[i % k] << endl;
+    }
+}
+`}
+  tests={[{ name: 'K = 3 of 5', stdin: '3\na\nb\nc\nd\ne\n', equals: 'c\nd\ne' }, { name: 'K = 4 of 2', stdin: '4\nx\ny\n', equals: 'x\ny' }]}
+/>
+
+<CodeExercise
+  title="CtCI 12.2 — Reverse String"
+  heading="Exercise 12.2: reverse a C string"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`In C, a string is a char array that ends with a null character. Write void reverse(char* str) that reverses it IN PLACE using two pointers:
+
+1. walk end forward until *end is the terminator, then step back one;
+2. swap *str and *end, moving the two pointers toward each other until they meet.
+
+Handle nullptr and the empty string.`}
+  sampleLog={`olleh
+a
+(empty line)`}
+  starter={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+void reverse(char* str) {
+    // TODO
+}
+`}
+  wrapSuffix={`
+int main() {
+    char a[] = "hello";
+    char b[] = "a";
+    char c[] = "";
+    reverse(a);
+    reverse(b);
+    reverse(c);
+    reverse(nullptr);
+    cout << a << endl << b << endl << c << endl;
+    return 0;
+}
+`}
+  hint="Find the last character first (while (*end) end++; end--;), then swap while str < end."
+  solution={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+void reverse(char* str) {
+    if (str == nullptr || *str == 0) return;
+    char* end = str;
+    while (*end) end++;
+    end--;
+    while (str < end) {
+        char tmp = *str;
+        *str++ = *end;
+        *end-- = tmp;
+    }
+}
+`}
+  sourceChecks={[{ name: 'no std::reverse', pattern: 'std::reverse|reverse\\s*\\(\\s*\\w+\\.begin', must: false, hint: 'use two pointers' }]}
+  tests={[{ name: 'three strings', equals: 'olleh\na' }]}
+/>
+
+<CodeExercise
+  title="CtCI 12.4 — Virtual Functions"
+  heading="Exercise 12.4: virtual functions"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Shape* s = new Circle(); s->name(); calls Shape::name unless name is virtual. That is the opposite of Java, where every method can be overridden by default.
+
+Fix the classes so that:
+• name() is chosen by the REAL object type (make it virtual, and mark Circle's override);
+• delete through a Shape* also runs ~Circle (make the base destructor virtual).
+
+Without a virtual destructor, ~Circle never runs and its resources leak.`}
+  sampleLog={`circle
+square
+~Circle
+~Shape
+~Square
+~Shape`}
+  starter={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+class Shape {
+public:
+    string name() { return "shape"; }
+    ~Shape() { cout << "~Shape" << endl; }
+};
+
+class Circle : public Shape {
+public:
+    string name() { return "circle"; }
+    ~Circle() { cout << "~Circle" << endl; }
+};
+
+class Square : public Shape {
+public:
+    string name() { return "square"; }
+    ~Square() { cout << "~Square" << endl; }
+};
+`}
+  wrapSuffix={`
+int main() {
+    vector<Shape*> shapes = {new Circle(), new Square()};
+    for (Shape* s : shapes) cout << s->name() << endl;
+    for (Shape* s : shapes) delete s;
+    return 0;
+}
+`}
+  hint="Add virtual to Shape::name and to ~Shape. Derived functions then override automatically (override is optional but catches typos)."
+  solution={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+class Shape {
+public:
+    virtual string name() { return "shape"; }
+    virtual ~Shape() { cout << "~Shape" << endl; }
+};
+
+class Circle : public Shape {
+public:
+    string name() override { return "circle"; }
+    ~Circle() override { cout << "~Circle" << endl; }
+};
+
+class Square : public Shape {
+public:
+    string name() override { return "square"; }
+    ~Square() override { cout << "~Square" << endl; }
+};
+`}
+  tests={[{ name: 'dynamic dispatch + cleanup', equals: 'circle\nsquare\n~Circle\n~Shape\n~Square\n~Shape' }]}
+/>
+
+<CodeExercise
+  title="CtCI 12.8 — Deep Copy (Rule of Three)"
+  heading="Exercise: deep copy"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`IntBuffer owns a heap array. The compiler's default copy constructor copies the POINTER (a shallow copy), so two objects share the array and both delete it, which crashes.
+
+Write the Rule of Three:
+1. a copy constructor that allocates a new array and copies the values;
+2. a copy assignment operator that does the same (guard against self-assignment, and free the old array);
+3. the destructor (given).`}
+  sampleLog={`1 2 3
+9 2 3
+9 2 3`}
+  starter={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+class IntBuffer {
+public:
+    int* data;
+    int size;
+
+    IntBuffer(int n) : data(new int[n]), size(n) {
+        for (int i = 0; i < n; i++) data[i] = i + 1;
+    }
+    ~IntBuffer() { delete[] data; }
+
+    // TODO: copy constructor
+    // TODO: copy assignment operator
+
+    void print() const {
+        for (int i = 0; i < size; i++) cout << data[i] << (i + 1 < size ? " " : "");
+        cout << endl;
+    }
+};
+`}
+  wrapSuffix={`
+int main() {
+    IntBuffer a(3);
+    IntBuffer b = a;          // copy constructor
+    b.data[0] = 9;
+    a.print();                // must still be 1 2 3
+    b.print();
+    IntBuffer c(1);
+    c = b;                    // copy assignment
+    b.data[1] = 0;
+    c.print();                // must not see b's change
+    return 0;
+}
+`}
+  hint="Copy constructor: allocate new int[other.size] and copy each value. operator=: check this == &other, copy into a fresh array, delete[] the old one, return *this."
+  solution={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+class IntBuffer {
+public:
+    int* data;
+    int size;
+
+    IntBuffer(int n) : data(new int[n]), size(n) {
+        for (int i = 0; i < n; i++) data[i] = i + 1;
+    }
+    ~IntBuffer() { delete[] data; }
+
+    IntBuffer(const IntBuffer& other) : data(new int[other.size]), size(other.size) {
+        for (int i = 0; i < size; i++) data[i] = other.data[i];
+    }
+
+    IntBuffer& operator=(const IntBuffer& other) {
+        if (this == &other) return *this;
+        int* fresh = new int[other.size];
+        for (int i = 0; i < other.size; i++) fresh[i] = other.data[i];
+        delete[] data;
+        data = fresh;
+        size = other.size;
+        return *this;
+    }
+
+    void print() const {
+        for (int i = 0; i < size; i++) cout << data[i] << (i + 1 < size ? " " : "");
+        cout << endl;
+    }
+};
+`}
+  tests={[{ name: 'independent copies', equals: '1 2 3\n9 2 3\n9 2 3' }]}
+/>
+
+<CodeExercise
+  title="CtCI 12.9 — Smart Pointer"
+  heading="Exercise 12.9: Smart Pointer"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Write a reference-counting SmartPointer<T>, a tiny shared_ptr. All copies share one heap counter (int* refCount).
+
+• The constructor takes a raw T* and sets the count to 1.
+• Copying increments the shared count.
+• The destructor decrements it; at zero it deletes the object AND the counter.
+
+Tracked prints when it is destroyed, so you can see it dies exactly once, after the last pointer goes away.`}
+  sampleLog={`count 1
+count 2
+count 1
+bye 7
+end`}
+  starter={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct Tracked {
+    int id;
+    Tracked(int i) : id(i) {}
+    ~Tracked() { cout << "bye " << id << endl; }
+};
+
+template <typename T>
+class SmartPointer {
+    T* obj;
+    int* refCount;
+
+public:
+    SmartPointer(T* p) : obj(p), refCount(new int(1)) {}
+
+    SmartPointer(const SmartPointer& other) : obj(other.obj), refCount(other.refCount) {
+        // TODO
+    }
+
+    ~SmartPointer() {
+        // TODO
+    }
+
+    int count() const { return *refCount; }
+    T* operator->() const { return obj; }
+};
+`}
+  wrapSuffix={`
+int main() {
+    {
+        SmartPointer<Tracked> a(new Tracked(7));
+        cout << "count " << a.count() << endl;
+        {
+            SmartPointer<Tracked> b = a;
+            cout << "count " << b.count() << endl;
+        }
+        cout << "count " << a.count() << endl;
+    }
+    cout << "end" << endl;
+    return 0;
+}
+`}
+  hint="Copy: ++*refCount. Destructor: if (--*refCount == 0) { delete obj; delete refCount; }"
+  solution={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct Tracked {
+    int id;
+    Tracked(int i) : id(i) {}
+    ~Tracked() { cout << "bye " << id << endl; }
+};
+
+template <typename T>
+class SmartPointer {
+    T* obj;
+    int* refCount;
+
+public:
+    SmartPointer(T* p) : obj(p), refCount(new int(1)) {}
+
+    SmartPointer(const SmartPointer& other) : obj(other.obj), refCount(other.refCount) {
+        ++*refCount;
+    }
+
+    ~SmartPointer() {
+        if (--*refCount == 0) {
+            delete obj;
+            delete refCount;
+        }
+    }
+
+    int count() const { return *refCount; }
+    T* operator->() const { return obj; }
+};
+`}
+  tests={[{ name: 'shared then freed once', equals: 'count 1\ncount 2\ncount 1\nbye 7\nend' }]}
+/>
+
+---
+
+## Summary
+
+- C++ has stack and heap objects, pointers and references, and **no GC**: every `new` needs a `delete`. Prefer smart pointers.
+- Methods are statically bound unless they're `virtual`. Make destructors virtual in base classes.
+- The default copy is shallow, so classes that own resources need the Rule of Three.
+- Know how Java differs: references only, a GC, single inheritance plus interfaces, generics by erasure, and no operator overloading.
+
+Next: [Check — 12. C & C++](./ch12-check).
+

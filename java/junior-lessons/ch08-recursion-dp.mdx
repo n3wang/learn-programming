@@ -1,0 +1,332 @@
+---
+sidebar_position: 80
+title: 8. Recursion & Dynamic Programming
+---
+
+# 8. Recursion & Dynamic Programming
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 8 (Recursion and Dynamic Programming). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+A problem is recursive when the answer is built from answers to <Hl c="purple">smaller versions of the same problem</Hl>. Hints in the wording: "compute the n-th…", "list all…", "how many ways…". <Hl c="purple">Dynamic programming</Hl> (DP) is recursion plus a cache, so that no subproblem gets solved twice.
+
+After this lesson, take the check: [Check — Recursion & Dynamic Programming](./ch08-check).
+
+---
+
+## Three ways to break a problem down
+
+| Approach | Idea | Example |
+| --- | --- | --- |
+| <Hl c="purple">Bottom-up</Hl> | solve the simplest case, then build case 2 from case 1, and so on | `ways[0]`, `ways[1]`, … up to `ways[n]` |
+| <Hl c="purple">Top-down</Hl> | split case `n` into smaller subproblems (watch for overlap) | `fib(n) = fib(n − 1) + fib(n − 2)` |
+| <Hl c="purple">Half-and-half</Hl> | split the data in two halves | binary search, merge sort |
+
+Every recursive function needs a <Hl c="green">base case</Hl> that stops it. Recursion also uses stack space: depth `n` means <Hl c="blue">`O(n)`</Hl> memory, and a very deep recursion throws `StackOverflowError`.
+
+---
+
+## Why plain recursion explodes
+
+<LessonFigure src="/img/java-junior/fib-recursion-tree.svg" alt="Recursion tree of fib(5) with repeated calls in red" caption="Without a cache: fib(3) and fib(2) are recomputed again and again" maxWidth={620} />
+
+```java
+static int fib(int n) {
+    if (n <= 1) return n;
+    return fib(n - 1) + fib(n - 2);   // ~2ⁿ calls
+}
+```
+
+Each call branches into 2 calls, about `n` levels deep, so this is roughly <Hl c="red">`O(2ⁿ)`</Hl>. `fib(50)` would take minutes.
+
+## Memoization (top-down DP)
+
+Store each answer the first time you compute it, and return the stored answer after that:
+
+<LessonFigure src="/img/java-junior/fib-memo-tree.svg" alt="Recursion tree of fib(5) with memo; repeated calls return immediately" caption="With a memo: each fib(i) is computed once, so O(n)" maxWidth={620} />
+
+```java
+static long fib(int n, long[] memo) {
+    if (n <= 1) return n;
+    if (memo[n] == 0) memo[n] = fib(n - 1, memo) + fib(n - 2, memo);
+    return memo[n];
+}
+```
+
+## Tabulation (bottom-up DP)
+
+Fill the table from small to large, with no recursion at all. Often you only need the last few values:
+
+```java
+static long fib(int n) {
+    if (n <= 1) return n;
+    long a = 0, b = 1;
+    for (int i = 2; i <= n; i++) { long c = a + b; a = b; b = c; }
+    return b;
+}
+```
+
+<LessonFigure src="/img/java-junior/triple-step.svg" alt="Stairs labelled with the number of ways to reach each step" caption="Each step adds up the three steps below it" maxWidth={600} />
+
+Grid problems fill a 2D table the same way, one cell at a time from cells you've already computed:
+
+<LessonFigure src="/img/java-junior/robot-grid.svg" alt="Grid where each cell holds the number of paths to it; two cells are blocked" caption="Paths to a cell = paths from above + paths from the left" maxWidth={520} />
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="CtCI 8.1 — Triple Step"
+  heading="Exercise 8.1: Triple Step"
+  lang="java"
+  filename="Main.java"
+  prompt={`A child climbs n stairs, taking 1, 2 or 3 steps at a time. Write ways(n): how many different orders of steps reach the top?
+
+The last hop came from n − 1, n − 2 or n − 3, so ways(n) = ways(n − 1) + ways(n − 2) + ways(n − 3), with ways(0) = 1 and ways(negative) = 0. Memoize with a long[] so ways(40) finishes instantly. Use long, because the counts grow fast.`}
+  sampleLog={`4
+13
+23837527729`}
+  starter={`public class Main {
+    static long ways(int n, long[] memo) {
+        // TODO
+        return 0;
+    }
+
+    static long ways(int n) {
+        return ways(n, new long[n + 1]);
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(ways(3));
+        System.out.println(ways(5));
+        System.out.println(ways(40));
+    }
+}
+`}
+  hint="Check n < 0 and n == 0 BEFORE you touch memo[n]."
+  solution={`public class Main {
+    static long ways(int n, long[] memo) {
+        if (n < 0) return 0;
+        if (n == 0) return 1;
+        if (memo[n] != 0) return memo[n];
+        memo[n] = ways(n - 1, memo) + ways(n - 2, memo) + ways(n - 3, memo);
+        return memo[n];
+    }
+
+    static long ways(int n) {
+        return ways(n, new long[n + 1]);
+    }
+}
+`}
+  tests={[{ name: 'n = 3, 5, 40', equals: '4\n13\n23837527729' }]}
+/>
+
+<CodeExercise
+  title="CtCI 8.2 — Robot in a Grid (counting variant)"
+  heading="Exercise 8.2: Robot in a Grid"
+  lang="java"
+  filename="Main.java"
+  prompt={`A robot starts at the top-left of a grid and can only move RIGHT or DOWN. Some cells are blocked (true = blocked). The book asks you to find one path. Here, count ALL the paths to the bottom-right cell.
+
+Bottom-up DP: paths[r][c] = paths[r − 1][c] + paths[r][c − 1] (treat cells outside the grid as 0), and a blocked cell stays 0. Start with paths[0][0] = 1 (if it isn't blocked).`}
+  sampleLog={`7
+6`}
+  starter={`public class Main {
+    static int countPaths(boolean[][] blocked) {
+        int rows = blocked.length, cols = blocked[0].length;
+        int[][] paths = new int[rows][cols];
+        // TODO
+        return paths[rows - 1][cols - 1];
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        boolean[][] grid = new boolean[4][5];
+        grid[1][1] = true;
+        grid[2][3] = true;
+        System.out.println(countPaths(grid));          // the diagram above
+        System.out.println(countPaths(new boolean[3][3]));
+    }
+}
+`}
+  hint="Loop rows then columns, so up and left are always filled in before you need them."
+  solution={`public class Main {
+    static int countPaths(boolean[][] blocked) {
+        int rows = blocked.length, cols = blocked[0].length;
+        int[][] paths = new int[rows][cols];
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (blocked[r][c]) continue;
+                if (r == 0 && c == 0) { paths[r][c] = 1; continue; }
+                int up = r > 0 ? paths[r - 1][c] : 0;
+                int left = c > 0 ? paths[r][c - 1] : 0;
+                paths[r][c] = up + left;
+            }
+        }
+        return paths[rows - 1][cols - 1];
+    }
+}
+`}
+  tests={[{ name: 'blocked 4x5, open 3x3', equals: '7\n6' }]}
+/>
+
+<CodeExercise
+  title="CtCI 8.3 — Magic Index"
+  heading="Exercise 8.3: Magic Index"
+  lang="java"
+  filename="Main.java"
+  prompt={`A magic index is an i where a[i] == i. The array is sorted and has DISTINCT ints. Write magicIndex(a) in O(log n), returning −1 if there is none.
+
+Binary search: if a[mid] > mid, every index to the right is too small to catch up (the values grow by at least 1 per step), so search the left half. If a[mid] < mid, search the right half.`}
+  sampleLog={`7
+-1`}
+  starter={`public class Main {
+    static int magicIndex(int[] a) {
+        // TODO
+        return -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(magicIndex(new int[]{-40, -20, -1, 1, 2, 3, 5, 7, 9, 12, 13}));
+        System.out.println(magicIndex(new int[]{1, 2, 3, 4}));
+    }
+}
+`}
+  hint="int mid = lo + (hi - lo) / 2; then compare a[mid] with mid."
+  solution={`public class Main {
+    static int magicIndex(int[] a) {
+        int lo = 0, hi = a.length - 1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            if (a[mid] == mid) return mid;
+            if (a[mid] > mid) hi = mid - 1;
+            else lo = mid + 1;
+        }
+        return -1;
+    }
+}
+`}
+  tests={[{ name: 'found / none', equals: '7\n-1' }]}
+/>
+
+<CodeExercise
+  title="CtCI 8.4 — Power Set"
+  heading="Exercise 8.4: Power Set"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write subsets(items): return every subset of the list (2ⁿ of them).
+
+Build it up: start with [[]]. For each item, copy every subset you already have and add the item to the copy. The order below comes from adding the copies after the existing subsets.`}
+  sampleLog={`[[], [a], [b], [a, b], [c], [a, c], [b, c], [a, b, c]]`}
+  starter={`import java.util.*;
+
+public class Main {
+    static List<List<String>> subsets(List<String> items) {
+        List<List<String>> all = new ArrayList<>();
+        all.add(new ArrayList<>());
+        // TODO
+        return all;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(subsets(List.of("a", "b", "c")));
+    }
+}
+`}
+  hint="Save int size = all.size() before the inner loop, otherwise you'd also loop over the copies you're adding."
+  solution={`import java.util.*;
+
+public class Main {
+    static List<List<String>> subsets(List<String> items) {
+        List<List<String>> all = new ArrayList<>();
+        all.add(new ArrayList<>());
+        for (String item : items) {
+            int size = all.size();
+            for (int i = 0; i < size; i++) {
+                List<String> copy = new ArrayList<>(all.get(i));
+                copy.add(item);
+                all.add(copy);
+            }
+        }
+        return all;
+    }
+}
+`}
+  tests={[{ name: '8 subsets', equals: '[[], [a], [b], [a, b], [c], [a, c], [b, c], [a, b, c]]' }]}
+/>
+
+<CodeExercise
+  title="CtCI 8.5 — Recursive Multiply"
+  heading="Exercise 8.5: Recursive Multiply"
+  lang="java"
+  filename="Main.java"
+  prompt={`Multiply two positive ints WITHOUT the * operator. You may use +, −, and bit shifts.
+
+Halve the smaller number: a × b = 2 × (half × b), and add one more b if small was odd. Doubling is x + x (or x << 1), and halving is small >> 1. That takes O(log small) steps.`}
+  sampleLog={`56
+0
+1000000`}
+  starter={`public class Main {
+    static int multiply(int a, int b) {
+        int small = Math.min(a, b), big = Math.max(a, b);
+        return helper(small, big);
+    }
+
+    static int helper(int small, int big) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(multiply(7, 8));
+        System.out.println(multiply(0, 9));
+        System.out.println(multiply(1000, 1000));
+    }
+}
+`}
+  hint="Base cases small == 0 and small == 1. Then recurse on small >> 1 and double the result."
+  solution={`public class Main {
+    static int multiply(int a, int b) {
+        int small = Math.min(a, b), big = Math.max(a, b);
+        return helper(small, big);
+    }
+
+    static int helper(int small, int big) {
+        if (small == 0) return 0;
+        if (small == 1) return big;
+        int half = helper(small >> 1, big);
+        int doubled = half + half;
+        return (small & 1) == 1 ? doubled + big : doubled;
+    }
+}
+`}
+  sourceChecks={[{ name: 'no * in helper', pattern: '\\b(?:half|big|small|doubled)\\s*\\*|\\*\\s*(?:half|big|small|2)\\b', must: false, hint: 'no * operator' }]}
+  tests={[{ name: 'three products', equals: '56\n0\n1000000' }]}
+/>
+
+---
+
+## Summary
+
+- Write the <Hl c="green">base case</Hl> first, then the recursive step.
+- When the recursion tree repeats subproblems, add a <Hl c="purple">memo</Hl> (top-down) or fill a <Hl c="blue">table</Hl> (bottom-up).
+- Draw the recursion tree to find the runtime: roughly `branches^depth` without a memo.
+- Counting answers grows fast, so use `long`.
+
+Next: [Check — Recursion & Dynamic Programming](./ch08-check).

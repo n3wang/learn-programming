@@ -1,0 +1,326 @@
+---
+sidebar_position: 3.5
+title: "Check 1 — Basics, Operators & Exceptions"
+sidebar_label: "✅ Check 1 — Basics, Operators & Exceptions"
+---
+
+# ✅ Check 1 — Basics, Operators & Exceptions
+
+**Covers:** [1. Basics](./lesson-1-basics) · [2. Operators](./lesson-2-operators) · [3. Exceptions](./lesson-3-exceptions)
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Answer without scrolling back first, then check the lessons for anything you missed. The code exercises mix ideas from all three lessons.
+
+## Part A — Multiple choice
+
+<MultipleChoice
+  id="cpp-int-check-1a"
+  title="Part A — Basics and operators"
+  questions={[
+    {
+      prompt: 'A lookup may find nothing. What should it return?',
+      choices: ['T&', 'A pointer (nullptr for nothing) or std::optional', 'A reference to a static dummy', 'void'],
+      answer: 1,
+      why: 'A reference must always refer to an object.',
+    },
+    {
+      prompt: 'int& r = a; r = b; — what happens?',
+      choices: ['r now refers to b', 'a is assigned b’s value; r still refers to a', 'Compile error', 'Undefined behavior'],
+      answer: 1,
+      why: 'References cannot be re-seated.',
+    },
+    {
+      prompt: 'Which cast converts a Base* to a Derived* and CHECKS the dynamic type?',
+      choices: ['static_cast', 'dynamic_cast', 'const_cast', 'reinterpret_cast'],
+      answer: 1,
+      why: 'static_cast compiles too but trusts you; a wrong guess is undefined behavior.',
+    },
+    {
+      prompt: 'void f(const Base* arr, int n) is called with a Derived array. The bug is…',
+      choices: ['Slicing', 'arr[i] uses sizeof(Base) for its step, so it reads the wrong addresses', 'Missing virtual destructor only', 'Nothing'],
+      answer: 1,
+      why: 'Arrays of objects are not polymorphic. Store pointers.',
+    },
+    {
+      prompt: 'class Array { public: Array(int size); }; What makes  if (a == 5)  silently compile?',
+      choices: ['operator==', 'The implicit converting constructor Array(int)', 'A template', 'Nothing; it fails'],
+      answer: 1,
+      why: 'Mark it explicit.',
+    },
+    {
+      prompt: 'Why does postfix x++ cost more than ++x for class types?',
+      choices: ['It calls new', 'It must copy the old value to return it', 'It is virtual', 'It is not inlined'],
+      answer: 1,
+      why: 'Prefer ++x when the old value is not used.',
+    },
+    {
+      prompt: 'You overload operator|| for a Flag class. What breaks?',
+      choices: ['Nothing', 'Short-circuit evaluation: both operands are always evaluated', 'Precedence', 'Associativity'],
+      answer: 1,
+      why: 'An overloaded || is an ordinary function call.',
+    },
+    {
+      prompt: 'Which of these runs a constructor WITHOUT allocating memory?',
+      choices: ['new T', 'operator new(sizeof(T))', 'new (buffer) T', 'malloc'],
+      answer: 2,
+      why: 'Placement new constructs in memory you supply.',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-1b"
+  title="Part B — Exceptions"
+  questions={[
+    {
+      prompt: 'Widget* w = new Widget; use(w); delete w;  — use(w) throws. Result?',
+      choices: ['Widget is deleted during unwinding', 'Leak: a raw pointer has no destructor', 'Crash', 'Compile error'],
+      answer: 1,
+      why: 'Use unique_ptr<Widget> (or make_unique) instead.',
+    },
+    {
+      prompt: 'A constructor throws after initializing member a but before member b. What is destroyed?',
+      choices: ['a only (fully constructed members are destroyed); the class destructor is not run', 'Both a and b', 'Nothing', 'The class destructor runs'],
+      answer: 0,
+      why: 'So owning raw pointers as members leak, and smart-pointer members don’t.',
+    },
+    {
+      prompt: 'The safe pattern for a destructor that calls something that may throw is…',
+      choices: ['Let it propagate', 'try { … } catch (...) { /* log, swallow */ }', 'Mark it noexcept(false) and rethrow', 'Call std::terminate yourself'],
+      answer: 1,
+      why: 'Also give users an explicit close() so they can handle the error.',
+    },
+    {
+      prompt: 'catch (std::exception e) catches a std::runtime_error. What does e.what() return?',
+      choices: ['The runtime_error message', 'The base std::exception text (sliced copy)', 'Empty string', 'Compile error'],
+      answer: 1,
+      why: 'Catch by const reference to keep the dynamic type.',
+    },
+    {
+      prompt: 'Handlers: catch (const exception&) first, then catch (const runtime_error&). What happens to a thrown runtime_error?',
+      choices: ['The second handler runs', 'The first handler runs, because handlers are tried in order, first match wins', 'Both run', 'Compile error'],
+      answer: 1,
+      why: 'Put the more derived handlers first. Compilers usually warn about this.',
+    },
+    {
+      prompt: 'Why should a move constructor be noexcept?',
+      choices: ['Style only', 'vector moves elements when it grows only if the move cannot throw; otherwise it copies them', 'It is required by the compiler', 'It makes it virtual'],
+      answer: 1,
+      why: 'std::move_if_noexcept chooses between the move and the copy.',
+    },
+  ]}
+/>
+
+---
+
+## Part B — Code
+
+<CodeExercise
+  title="Safe Array"
+  heading="Exercise: Safe Array"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Combine Lessons 1–2 in one small class.
+
+• explicit IntArray(int size) fills the array with zeros (no silent int → IntArray conversion).
+• int& operator[](int i) returns a REFERENCE, so a[i] = x works.
+• const int* find(int value) const returns a pointer to the first match, or nullptr.
+• int size() const.
+
+main fills it with squares and searches it.`}
+  sampleLog={`0 1 4 9 16
+found 9 at index 3
+7 not found`}
+  starter={`class IntArray {
+    vector<int> data;
+public:
+    IntArray(int size) : data(size, 0) {}
+    // TODO: operator[], find, size
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+#include <memory>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    IntArray a(5);
+    for (int i = 0; i < a.size(); i++) a[i] = i * i;
+    for (int i = 0; i < a.size(); i++) cout << a[i] << (i + 1 < a.size() ? " " : "");
+    cout << endl;
+    const int* p = a.find(9);
+    if (p) cout << "found 9 at index " << (p - &a[0]) << endl;
+    if (!a.find(7)) cout << "7 not found" << endl;
+    return 0;
+}
+`}
+  hint="explicit IntArray(int size). operator[] returns data[i] as an int&, and find returns &x on a match."
+  solution={`class IntArray {
+    vector<int> data;
+public:
+    explicit IntArray(int size) : data(size, 0) {}
+    int& operator[](int i) { return data[i]; }
+    const int* find(int value) const {
+        for (const int& x : data) {
+            if (x == value) return &x;
+        }
+        return nullptr;
+    }
+    int size() const { return static_cast<int>(data.size()); }
+};
+`}
+  sourceChecks={[{name: 'explicit', pattern: 'explicit\\s+IntArray', must: true, hint: 'explicit IntArray(int size)'}, {name: 'reference return', pattern: 'int\\s*&\\s*operator\\[\\]', must: true, hint: 'int& operator[](int i)'}]}
+  tests={[{"name": "squares", "equals": "0 1 4 9 16\nfound 9 at index 3\n7 not found"}]}
+/>
+
+<CodeExercise
+  title="Movable file handle"
+  heading="Exercise: Movable file handle"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Write the kind of RAII class Lesson 3 is about:
+
+• FileHandle(const string& name) "opens" by calling fs.open(name) and stores the name.
+• The destructor closes it with fs.close(name), but only if it still owns it (name is not empty). It must never throw.
+• It is NOT copyable (delete both copy operations).
+• It IS movable: the move constructor is noexcept, takes the name, and leaves the source empty, so only one object closes the file.
+
+main moves one handle into another, then throws. Locals are destroyed in reverse order BEFORE the handler runs: owner closes a.txt, b closes b.txt, and the moved-from a closes nothing.`}
+  sampleLog={`open a.txt
+open b.txt
+close a.txt
+close b.txt
+work failed
+open files: 0`}
+  starter={`class FileHandle {
+    string name;
+public:
+    explicit FileHandle(const string& n) : name(n) { fs.open(name); }
+    // TODO: destructor, no copies, noexcept move
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct FakeFs {
+    int openCount = 0;
+    void open(const string& n) { openCount++; cout << "open " << n << endl; }
+    void close(const string& n) { openCount--; cout << "close " << n << endl; }
+} fs;
+
+`}
+  wrapSuffix={`
+int main() {
+    try {
+        FileHandle a("a.txt");
+        FileHandle b("b.txt");
+        FileHandle owner(std::move(a));   // a is now empty
+        throw runtime_error("work failed");
+    } catch (const exception& e) {
+        cout << e.what() << endl;
+    }
+    cout << "open files: " << fs.openCount << endl;
+    return 0;
+}
+`}
+  hint="Destructor: if (!name.empty()) fs.close(name);. Move constructor: FileHandle(FileHandle&& other) noexcept : name(std::move(other.name)) { other.name.clear(); }"
+  solution={`class FileHandle {
+    string name;
+public:
+    explicit FileHandle(const string& n) : name(n) { fs.open(name); }
+    ~FileHandle() {
+        if (!name.empty()) fs.close(name);
+    }
+    FileHandle(const FileHandle&) = delete;
+    FileHandle& operator=(const FileHandle&) = delete;
+    FileHandle(FileHandle&& other) noexcept : name(std::move(other.name)) {
+        other.name.clear();
+    }
+};
+`}
+  sourceChecks={[{name: 'copy deleted', pattern: 'FileHandle\\s*\\(\\s*const\\s+FileHandle\\s*&\\s*\\)\\s*=\\s*delete', must: true, hint: '= delete the copy constructor'}, {name: 'noexcept move', pattern: 'FileHandle\\s*&&[^)]*\\)\\s*noexcept', must: true, hint: 'FileHandle(FileHandle&& other) noexcept'}]}
+  tests={[{"name": "closed exactly once", "equals": "open a.txt\nopen b.txt\nclose a.txt\nclose b.txt\nwork failed\nopen files: 0"}]}
+/>
+
+<CodeExercise
+  title="Error report"
+  heading="Exercise: Error report"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`runAll runs every task. When a task throws, it catches the error and records it, then moves on to the next task.
+
+• Catch ValidationError first (it is derived) and print invalid: <what>.
+• Then catch every other exception by const exception& and print error: <what>.
+• Finally catch (...) for non-standard throws and print unknown.
+• Return the number of tasks that succeeded.`}
+  sampleLog={`ok
+invalid: age < 0
+error: disk full
+unknown
+1 of 4 succeeded`}
+  starter={`int runAll(const vector<void (*)()>& tasks) {
+    int ok = 0;
+    for (auto task : tasks) {
+        task();            // TODO: handle errors per task
+        ok++;
+    }
+    return ok;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace std;
+
+struct ValidationError : runtime_error {
+    using runtime_error::runtime_error;
+};
+
+`}
+  wrapSuffix={`
+void good() { cout << "ok" << endl; }
+void badAge() { throw ValidationError("age < 0"); }
+void disk() { throw runtime_error("disk full"); }
+void weird() { throw 42; }
+
+int main() {
+    vector<void (*)()> tasks = {good, badAge, disk, weird};
+    int ok = runAll(tasks);
+    cout << ok << " of " << tasks.size() << " succeeded" << endl;
+    return 0;
+}
+`}
+  hint="Inside the loop: try { task(); ok++; } catch (const ValidationError& e) {…} catch (const exception& e) {…} catch (...) {…}"
+  solution={`int runAll(const vector<void (*)()>& tasks) {
+    int ok = 0;
+    for (auto task : tasks) {
+        try {
+            task();
+            ok++;
+        } catch (const ValidationError& e) {
+            cout << "invalid: " << e.what() << endl;
+        } catch (const exception& e) {
+            cout << "error: " << e.what() << endl;
+        } catch (...) {
+            cout << "unknown" << endl;
+        }
+    }
+    return ok;
+}
+`}
+  sourceChecks={[{name: 'by reference', pattern: 'catch\\s*\\(\\s*const\\s+exception\\s*&', must: true, hint: 'catch (const exception& e)'}]}
+  tests={[{"name": "mixed tasks", "equals": "ok\ninvalid: age < 0\nerror: disk full\nunknown\n1 of 4 succeeded"}]}
+/>
+
+
+Next: [4. Efficiency I: Lazy and Eager Evaluation](./lesson-4-efficiency).

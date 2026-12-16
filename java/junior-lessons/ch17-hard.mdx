@@ -1,0 +1,369 @@
+---
+sidebar_position: 170
+title: 17. Hard Problems
+---
+
+# 17. Hard Problems
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 17 (Hard). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+The hardest chapter of the book. These problems usually need one **key insight**: a bit trick, a clever invariant, a heap, or a DP recurrence. Don't panic if you don't see it right away. Interviewers expect you to start with a brute force and improve it out loud. There's no check page; solving them is the check.
+
+
+
+---
+
+## Strategies for hard problems
+
+- <Hl c="purple">Solve a simpler version first:</Hl> two numbers instead of k, one dimension instead of two.
+- <Hl c="purple">Base case and build:</Hl> solve n = 1, 2, 3 by hand and grow the answer (Kth Multiple builds each value from smaller ones).
+- <Hl c="purple">Data-structure brainstorm:</Hl> go through hash map, heap, tree, stack, … and ask what each would make easy. "k smallest" → a heap.
+- **Look for cancelling or invariants:** majority votes cancel out; trapped water depends only on two running maxima.
+- **DP:** if a choice ("take it or skip it") repeats on smaller inputs, write the recurrence, then shrink its memory.
+
+<LessonFigure src="/img/java-junior/histogram-water.svg" alt="Bars with trapped water between them" caption="17.21: water above each bar = min(tallest left, tallest right) − its height" maxWidth={600} />
+
+| Problem | Key insight |
+| --- | --- |
+| 17.1 Add Without Plus | <Hl c="purple">XOR = sum without carry, AND&lt;&lt;1 = carry</Hl> |
+| 17.9 Kth Multiple | <Hl c="orange">three pointers</Hl> merge ×3, ×5, ×7 |
+| 17.10 Majority Element | <Hl c="purple">Boyer–Moore vote</Hl>, then confirm |
+| 17.11 Word Distance | track the <Hl c="orange">last index</Hl> of each word |
+| 17.14 Smallest K | <Hl c="blue">max-heap of size k</Hl> |
+| 17.16 The Masseuse | <Hl c="purple">DP</Hl>: take it or skip it, O(1) space |
+| 17.21 Volume of Histogram | <Hl c="blue">left max / right max</Hl> arrays |
+
+---
+
+## Problems
+
+<CodeExercise
+  title="CtCI 17.1 — Add Without Plus"
+  heading="Exercise 17.1: Add Without Plus"
+  lang="java"
+  filename="Main.java"
+  prompt={`Add two ints without + or any arithmetic operator. Think about adding in binary:
+• a ^ b is the sum WITHOUT carries;
+• (a & b) << 1 is just the carries.
+
+Add those two the same way, repeating until there is no carry left. It works for negatives too, because two's complement makes them ordinary bit patterns.`}
+  sampleLog={`5
+0
+-7
+1000000`}
+  starter={`public class Main {
+    static int add(int a, int b) {
+        // TODO: no + or -
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(add(2, 3));
+        System.out.println(add(-4, 4));
+        System.out.println(add(-3, -4));
+        System.out.println(add(999_999, 1));
+    }
+}
+`}
+  hint="Loop while b != 0: sum = a ^ b; carry = (a & b) << 1; a = sum; b = carry."
+  solution={`public class Main {
+    static int add(int a, int b) {
+        while (b != 0) {
+            int sum = a ^ b;
+            int carry = (a & b) << 1;
+            a = sum;
+            b = carry;
+        }
+        return a;
+    }
+}
+`}
+  sourceChecks={[{ name: 'no + or -', pattern: '[a-z0-9_)\\]]\\s*[+-]\\s*[a-z0-9_(]', must: false, hint: 'only bit operators' }]}
+  tests={[{ name: 'four sums', equals: '5\n0\n-7\n1000000' }]}
+/>
+<CodeExercise
+  title="CtCI 17.9 — Kth Multiple"
+  heading="Exercise 17.9: Kth Multiple"
+  lang="java"
+  filename="Main.java"
+  prompt={`Find the k-th smallest number whose ONLY prime factors are 3, 5 and 7: 1, 3, 5, 7, 9, 15, 21, 25, 27, 35, … (k = 1 gives 1).
+
+Every such number is a smaller one × 3, × 5 or × 7. Build the list in order with three indices i3, i5, i7: the next value is min(v[i3]·3, v[i5]·5, v[i7]·7). Advance EVERY index that produced that minimum, so duplicates like 15 = 3·5 = 5·3 only appear once.`}
+  sampleLog={`1
+9
+35
+1215`}
+  starter={`public class Main {
+    static long kthMagic(int k) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        for (int k : new int[]{1, 5, 10, 40}) System.out.println(kthMagic(k));
+    }
+}
+`}
+  hint="Three indices into the result array. next = min of the three candidates; advance every index whose candidate equals next."
+  solution={`public class Main {
+    static long kthMagic(int k) {
+        long[] v = new long[k];
+        v[0] = 1;
+        int i3 = 0, i5 = 0, i7 = 0;
+        for (int n = 1; n < k; n++) {
+            long next = Math.min(v[i3] * 3, Math.min(v[i5] * 5, v[i7] * 7));
+            v[n] = next;
+            if (next == v[i3] * 3) i3++;
+            if (next == v[i5] * 5) i5++;
+            if (next == v[i7] * 7) i7++;
+        }
+        return v[k - 1];
+    }
+}
+`}
+  tests={[{ name: 'k = 1, 5, 10, 40', equals: '1\n9\n35\n1215' }]}
+/>
+<CodeExercise
+  title="CtCI 17.10 — Majority Element"
+  heading="Exercise 17.10: Majority Element"
+  lang="java"
+  filename="Main.java"
+  prompt={`Return the element that appears in MORE than half of the array, or −1 if there is none. Use O(n) time and O(1) space.
+
+The Boyer–Moore vote: keep a candidate and a count. A matching element does count++, a different one does count−−, and at count 0 the current element becomes the new candidate. A true majority survives all the cancelling. Then make a second pass to CONFIRM it, because if there's no majority the candidate is meaningless.`}
+  sampleLog={`5
+-1
+2`}
+  starter={`public class Main {
+    static int majority(int[] a) {
+        // TODO
+        return -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(majority(new int[]{1, 2, 5, 9, 5, 9, 5, 5, 5}));
+        System.out.println(majority(new int[]{3, 1, 7, 1, 3, 7, 3, 7, 1, 7, 7}));
+        System.out.println(majority(new int[]{2}));
+    }
+}
+`}
+  hint="Pass 1: if count == 0, candidate = x; count += x == candidate ? 1 : -1. Pass 2: count candidate and check > n / 2."
+  solution={`public class Main {
+    static int majority(int[] a) {
+        int candidate = 0, count = 0;
+        for (int x : a) {
+            if (count == 0) candidate = x;
+            count += x == candidate ? 1 : -1;
+        }
+        int seen = 0;
+        for (int x : a) if (x == candidate) seen++;
+        return seen > a.length / 2 ? candidate : -1;
+    }
+}
+`}
+  sourceChecks={[{ name: 'O(1) space', pattern: 'HashMap|new\\s+int\\s*\\[', must: false, hint: 'no extra arrays or maps' }]}
+  tests={[{ name: 'majority, none, single', equals: '5\n-1\n2' }]}
+/>
+<CodeExercise
+  title="CtCI 17.11 — Word Distance"
+  heading="Exercise 17.11: Word Distance"
+  lang="java"
+  filename="Main.java"
+  prompt={`Given a list of words, find the smallest distance (in positions) between any occurrence of word a and any occurrence of word b.
+
+A single pass is enough: remember the last index where you saw a and the last where you saw b. Whenever you see either word, compare with the other's last index. If the lookup is repeated many times, you'd instead precompute a sorted index list per word and merge two lists, like in Smallest Difference.`}
+  sampleLog={`1
+4
+-1`}
+  starter={`public class Main {
+    static int distance(String[] words, String a, String b) {
+        // TODO
+        return -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        String[] text = "the cat sat on the mat while the dog sat by the cat".split(" ");
+        System.out.println(distance(text, "cat", "the"));
+        System.out.println(distance(text, "dog", "cat"));
+        System.out.println(distance(text, "cat", "bird"));
+    }
+}
+`}
+  hint="Track lastA and lastB; after each word, if both are set, update best with |lastA - lastB|."
+  solution={`public class Main {
+    static int distance(String[] words, String a, String b) {
+        int lastA = -1, lastB = -1, best = Integer.MAX_VALUE;
+        for (int i = 0; i < words.length; i++) {
+            if (words[i].equals(a)) lastA = i;
+            if (words[i].equals(b)) lastB = i;
+            if (lastA >= 0 && lastB >= 0) best = Math.min(best, Math.abs(lastA - lastB));
+        }
+        return best == Integer.MAX_VALUE ? -1 : best;
+    }
+}
+`}
+  tests={[{ name: 'three queries', equals: '1\n4\n-1' }]}
+/>
+<CodeExercise
+  title="CtCI 17.14 — Smallest K"
+  heading="Exercise 17.14: Smallest K"
+  lang="java"
+  filename="Main.java"
+  prompt={`Return the k smallest numbers of an array, in ascending order. Sorting is O(n log n). A MAX-heap of size k is O(n log k): keep the k smallest seen so far, and whenever a new number is smaller than the heap's top (the largest of them), replace the top.
+
+PriorityQueue is a min-heap by default; pass Collections.reverseOrder() to get a max-heap.`}
+  sampleLog={`[1, 2, 3]
+[-5]
+[]`}
+  starter={`import java.util.*;
+
+public class Main {
+    static List<Integer> smallestK(int[] a, int k) {
+        // TODO
+        return new ArrayList<>();
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(smallestK(new int[]{7, 1, 9, 3, 8, 2, 6}, 3));
+        System.out.println(smallestK(new int[]{4, -5, 10}, 1));
+        System.out.println(smallestK(new int[]{4, 5}, 0));
+    }
+}
+`}
+  hint="new PriorityQueue<>(Collections.reverseOrder()); offer until size k, then replace the top whenever x < heap.peek()."
+  solution={`import java.util.*;
+
+public class Main {
+    static List<Integer> smallestK(int[] a, int k) {
+        if (k <= 0) return new ArrayList<>();
+        PriorityQueue<Integer> heap = new PriorityQueue<>(Collections.reverseOrder());
+        for (int x : a) {
+            if (heap.size() < k) heap.offer(x);
+            else if (x < heap.peek()) {
+                heap.poll();
+                heap.offer(x);
+            }
+        }
+        List<Integer> out = new ArrayList<>(heap);
+        Collections.sort(out);
+        return out;
+    }
+}
+`}
+  sourceChecks={[{ name: 'uses a heap', pattern: 'PriorityQueue', must: true, hint: 'PriorityQueue max-heap' }]}
+  tests={[{ name: 'three calls', equals: '[1, 2, 3]\n[-5]\n[]' }]}
+/>
+<CodeExercise
+  title="CtCI 17.16 — The Masseuse"
+  heading="Exercise 17.16: The Masseuse"
+  lang="java"
+  filename="Main.java"
+  prompt={`A masseuse gets back-to-back appointment requests (their lengths in minutes) and can't take two ADJACENT ones. Find the most minutes she can book.
+
+This is dynamic programming over "take it or skip it": best(i) = max(best(i+1), a[i] + best(i+2)). Iterating from the end needs only two variables, for O(n) time and O(1) space.`}
+  sampleLog={`180
+0
+7`}
+  starter={`public class Main {
+    static int maxMinutes(int[] a) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(maxMinutes(new int[]{30, 15, 60, 75, 45, 15, 15, 45}));
+        System.out.println(maxMinutes(new int[]{}));
+        System.out.println(maxMinutes(new int[]{2, 7, 3}));
+    }
+}
+`}
+  hint="Walk from the end: best = Math.max(next, a[i] + nextNext); then shift nextNext = next; next = best."
+  solution={`public class Main {
+    static int maxMinutes(int[] a) {
+        int next = 0, nextNext = 0;              // best(i + 1), best(i + 2)
+        for (int i = a.length - 1; i >= 0; i--) {
+            int best = Math.max(next, a[i] + nextNext);
+            nextNext = next;
+            next = best;
+        }
+        return next;
+    }
+}
+`}
+  tests={[{ name: 'three schedules', equals: '180\n0\n7' }]}
+/>
+<CodeExercise
+  title="CtCI 17.21 — Volume of Histogram"
+  heading="Exercise 17.21: Volume of Histogram"
+  lang="java"
+  filename="Main.java"
+  prompt={`Bars of the given heights stand side by side, and water is poured over them. How much water stays trapped?
+
+Above bar i, the water rises to min(tallest bar on its left, tallest on its right), minus its own height (never below 0). Two passes build leftMax[] and rightMax[], and a third sums the water: O(n). (Two pointers can do it in O(1) space.)`}
+  sampleLog={`15
+0
+6`}
+  starter={`public class Main {
+    static int water(int[] h) {
+        // TODO
+        return 0;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(water(new int[]{0, 3, 0, 1, 0, 4, 0, 2, 0, 3, 1, 0}));
+        System.out.println(water(new int[]{1, 2, 3}));
+        System.out.println(water(new int[]{0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1}));
+    }
+}
+`}
+  hint="leftMax[i] = max(leftMax[i-1], h[i]); rightMax from the other side; add min(leftMax[i], rightMax[i]) - h[i]."
+  solution={`public class Main {
+    static int water(int[] h) {
+        int n = h.length;
+        if (n == 0) return 0;
+        int[] leftMax = new int[n], rightMax = new int[n];
+        leftMax[0] = h[0];
+        for (int i = 1; i < n; i++) leftMax[i] = Math.max(leftMax[i - 1], h[i]);
+        rightMax[n - 1] = h[n - 1];
+        for (int i = n - 2; i >= 0; i--) rightMax[i] = Math.max(rightMax[i + 1], h[i]);
+        int total = 0;
+        for (int i = 0; i < n; i++) total += Math.min(leftMax[i], rightMax[i]) - h[i];
+        return total;
+    }
+}
+`}
+  tests={[{ name: 'three skylines', equals: '15\n0\n6' }]}
+/>
+
+---
+
+## Summary
+
+- Brute force first, then look for the insight: bit tricks, invariants, the right data structure, or a DP recurrence.
+- Confirm "clever" answers (Boyer–Moore's second pass) and test the edge cases (empty input, k = 0, all negatives).
+
+That's the whole book. Continue with the [Intermediate Lessons](../intermediate-lessons/lesson-1a-static-factories-builders.mdx).
+

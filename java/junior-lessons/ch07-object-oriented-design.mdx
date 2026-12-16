@@ -1,0 +1,528 @@
+---
+sidebar_position: 70
+title: 7. Object-Oriented Design
+---
+
+# 7. Object-Oriented Design
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 7 (Object-Oriented Design). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+OOD questions ask you to sketch the **classes and methods** for a real system (a parking lot, a deck of cards, a jukebox). They aren't about patterns trivia. They show whether your code would be **elegant and maintainable**. Usually you write class skeletons and the key methods, not the whole program.
+
+After this lesson, take the check: [Check — 7. Object-Oriented Design](./ch07-check).
+
+---
+
+## How to approach a design question
+
+<Hl c="purple">Step 1 — Handle ambiguity.</Hl> Ask the six *W*s: **who** uses it, **what** they do with it, **where**, **when**, **how** and **why**. "Design a coffee maker" means very different things in a café and a factory.
+
+<Hl c="purple">Step 2 — Define the core objects.</Hl> Pick out the nouns: for a restaurant that's `Table`, `Guest`, `Party`, `Order`, `Meal`, `Employee`, `Server`, `Host`.
+
+<Hl c="purple">Step 3 — Analyze relationships.</Hl> Which object *has* which (composition), which *is a* which (inheritance), and which counts are one-to-one, one-to-many or many-to-many? Don't over-assume. A `Host` may also act as a `Server`.
+
+<Hl c="purple">Step 4 — Investigate the key actions.</Hl> Walk through a use case ("a party arrives", "an order is placed") and check that your objects can carry it out. Add the missing methods.
+
+<LessonFigure src="/img/java-junior/ood-classes.svg" alt="Class diagram with Deck, Card, Hand, BlackJackCard and Suit" caption="Core objects for a card game, and how they relate" maxWidth={640} />
+
+---
+
+## The OOP toolkit (in Java)
+
+| Idea | Java tool | Why it helps |
+| --- | --- | --- |
+| <Hl c="blue">Encapsulation</Hl> | `private` fields + methods | other code can't break your invariants |
+| <Hl c="blue">Inheritance</Hl> | `extends` (abstract classes) | share code across *is-a* types (`Car` is a `Vehicle`) |
+| <Hl c="blue">Interfaces</Hl> | `implements` | a contract many unrelated classes can satisfy (`Comparable`, `Iterable`) |
+| <Hl c="orange">Polymorphism</Hl> | overriding | the caller writes `v.size()` and the real class decides the answer |
+| <Hl c="purple">Composition</Hl> | a field of another type | *has-a*: prefer it over deep inheritance trees |
+| Fixed set of values | `enum` | `Suit`, `Size`, `Direction`: type-safe, and usable in `switch` |
+
+---
+
+## Two design patterns to know
+
+The book singles out two patterns. Know them, but don't reach for patterns just to show off.
+
+<LessonFigure src="/img/java-junior/design-patterns.svg" alt="UML for Singleton and Factory Method" caption="Singleton (one instance) and Factory Method (choose the class at runtime)" maxWidth={620} />
+
+**Singleton** ensures a class has exactly one instance, e.g. one `Restaurant` or one `Config`:
+
+```java
+public class Restaurant {
+    private static Restaurant instance;
+    private Restaurant() { }                         // nobody else can new it
+    public static synchronized Restaurant getInstance() {
+        if (instance == null) instance = new Restaurant();
+        return instance;
+    }
+}
+```
+
+<Hl c="red">Careful:</Hl> singletons act like global variables, so they make testing harder. Many teams avoid them.
+
+**Factory Method** lets callers ask for "a game of type X" without knowing the concrete class:
+
+```java
+static CardGame create(GameType type) {
+    switch (type) {
+        case POKER:     return new PokerGame();
+        case BLACKJACK: return new BlackJackGame();
+        default:        throw new IllegalArgumentException(type.toString());
+    }
+}
+```
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="CtCI 7.1 — Deck of Cards (Blackjack hand)"
+  heading="Exercise 7.1: Deck of Cards"
+  lang="java"
+  filename="Main.java"
+  prompt={`Design the data structures for a card game, then make them work for Blackjack.
+
+Card is given: it has a value (1 = ace … 13 = king) and a Suit enum. Finish BlackjackHand.score(): face cards (11–13) count 10, and an ace counts 11 unless that would bust the hand, in which case it counts 1. Return the BEST score ≤ 21 if there is one, otherwise the smallest bust score.
+
+Tip: count every ace as 1 first, then upgrade ONE ace to 11 (+10) if that keeps the score ≤ 21. Two aces can never both be 11.`}
+  sampleLog={`21
+12
+17
+22`}
+  starter={`import java.util.*;
+
+public class Main {
+    enum Suit { CLUBS, DIAMONDS, HEARTS, SPADES }
+
+    static class Card {
+        final int value;   // 1 = ace, 11 = jack, 12 = queen, 13 = king
+        final Suit suit;
+        Card(int value, Suit suit) { this.value = value; this.suit = suit; }
+    }
+
+    static class BlackjackHand {
+        private final List<Card> cards = new ArrayList<>();
+
+        void add(Card c) { cards.add(c); }
+
+        int score() {
+            // TODO
+            return 0;
+        }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[][] hands = {{1, 13}, {1, 1}, {1, 6}, {10, 5, 7}};
+        for (int[] values : hands) {
+            BlackjackHand h = new BlackjackHand();
+            for (int v : values) h.add(new Card(v, Suit.SPADES));
+            System.out.println(h.score());
+        }
+    }
+}
+`}
+  hint="total += Math.min(c.value, 10); then add 10 once if there is an ace and total + 10 <= 21."
+  solution={`import java.util.*;
+
+public class Main {
+    enum Suit { CLUBS, DIAMONDS, HEARTS, SPADES }
+
+    static class Card {
+        final int value;   // 1 = ace, 11 = jack, 12 = queen, 13 = king
+        final Suit suit;
+        Card(int value, Suit suit) { this.value = value; this.suit = suit; }
+    }
+
+    static class BlackjackHand {
+        private final List<Card> cards = new ArrayList<>();
+
+        void add(Card c) { cards.add(c); }
+
+        int score() {
+            int total = 0;
+            boolean hasAce = false;
+            for (Card c : cards) {
+                total += Math.min(c.value, 10);
+                if (c.value == 1) hasAce = true;
+            }
+            if (hasAce && total + 10 <= 21) total += 10;
+            return total;
+        }
+    }
+}
+`}
+  tests={[{ name: 'four hands', equals: '21\n12\n17\n22' }]}
+/>
+
+<CodeExercise
+  title="CtCI 7.4 — Parking Lot"
+  heading="Exercise 7.4: Parking Lot"
+  lang="java"
+  filename="Main.java"
+  prompt={`Model a small parking lot with polymorphism. Spots come in three sizes: MOTORCYCLE < COMPACT < LARGE. A vehicle fits in any spot at least as big as its own size.
+
+1. Make Motorcycle, Car and Bus extend the abstract Vehicle, each returning its size (Car → COMPACT, Bus → LARGE).
+2. Finish ParkingLot.park(v): put v in the FIRST free spot it fits in, and return that spot's index, or −1 if none fits.
+
+The enum's ordinal() (or compareTo) gives the size order for free.`}
+  sampleLog={`0
+1
+3
+-1
+2`}
+  starter={`import java.util.*;
+
+public class Main {
+    enum Size { MOTORCYCLE, COMPACT, LARGE }
+
+    static abstract class Vehicle {
+        abstract Size size();
+    }
+
+    // TODO: Motorcycle, Car, Bus
+
+    static class ParkingLot {
+        private final Size[] spots;
+        private final Vehicle[] parked;
+
+        ParkingLot(Size... spots) {
+            this.spots = spots;
+            this.parked = new Vehicle[spots.length];
+        }
+
+        int park(Vehicle v) {
+            // TODO
+            return -1;
+        }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        ParkingLot lot = new ParkingLot(Size.MOTORCYCLE, Size.COMPACT, Size.COMPACT, Size.LARGE);
+        System.out.println(lot.park(new Motorcycle()));   // 0
+        System.out.println(lot.park(new Car()));          // 1
+        System.out.println(lot.park(new Bus()));          // 3
+        System.out.println(lot.park(new Bus()));          // -1, no large spot left
+        System.out.println(lot.park(new Motorcycle()));   // 2, a compact spot still fits it
+    }
+}
+`}
+  hint="A spot fits when spots[i].compareTo(v.size()) >= 0 and it is still empty."
+  solution={`import java.util.*;
+
+public class Main {
+    enum Size { MOTORCYCLE, COMPACT, LARGE }
+
+    static abstract class Vehicle {
+        abstract Size size();
+    }
+
+    static class Motorcycle extends Vehicle {
+        Size size() { return Size.MOTORCYCLE; }
+    }
+
+    static class Car extends Vehicle {
+        Size size() { return Size.COMPACT; }
+    }
+
+    static class Bus extends Vehicle {
+        Size size() { return Size.LARGE; }
+    }
+
+    static class ParkingLot {
+        private final Size[] spots;
+        private final Vehicle[] parked;
+
+        ParkingLot(Size... spots) {
+            this.spots = spots;
+            this.parked = new Vehicle[spots.length];
+        }
+
+        int park(Vehicle v) {
+            for (int i = 0; i < spots.length; i++) {
+                if (parked[i] == null && spots[i].compareTo(v.size()) >= 0) {
+                    parked[i] = v;
+                    return i;
+                }
+            }
+            return -1;
+        }
+    }
+}
+`}
+  tests={[{ name: 'five arrivals', equals: '0\n1\n3\n-1\n2' }]}
+/>
+
+<CodeExercise
+  title="CtCI 7.9 — Circular Array"
+  heading="Exercise 7.9: Circular Array"
+  lang="java"
+  filename="Main.java"
+  prompt={`Build a generic CircularArray<T> that can be rotated in O(1) and used in a for-each loop.
+
+Instead of moving elements, keep a head offset. rotate(k) moves head forward by k. get(i) reads items[(head + i) mod n]. Use Math.floorMod so negative rotations work too. Implement Iterable<T> so for (T x : circ) walks from the current head.`}
+  sampleLog={`c d e a b
+e a b c d
+3`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class CircularArray<T> implements Iterable<T> {
+        private final T[] items;
+        private int head = 0;
+
+        CircularArray(T[] items) { this.items = items; }
+
+        void rotate(int k) {
+            // TODO
+        }
+
+        T get(int i) {
+            // TODO
+            return null;
+        }
+
+        public Iterator<T> iterator() {
+            // TODO: return an Iterator<T> that yields get(0), get(1), ...
+            return null;
+        }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        CircularArray<String> c = new CircularArray<>(new String[]{"a", "b", "c", "d", "e"});
+        c.rotate(2);
+        System.out.println(String.join(" ", c));
+        c.rotate(-3);
+        System.out.println(String.join(" ", c));
+        CircularArray<Integer> nums = new CircularArray<>(new Integer[]{1, 2, 3});
+        nums.rotate(5);
+        System.out.println(nums.get(0));
+    }
+}
+`}
+  hint="An anonymous Iterator with a counter i: hasNext() is i < items.length, next() returns get(i++)."
+  solution={`import java.util.*;
+
+public class Main {
+    static class CircularArray<T> implements Iterable<T> {
+        private final T[] items;
+        private int head = 0;
+
+        CircularArray(T[] items) { this.items = items; }
+
+        void rotate(int k) {
+            head = Math.floorMod(head + k, items.length);
+        }
+
+        T get(int i) {
+            return items[Math.floorMod(head + i, items.length)];
+        }
+
+        public Iterator<T> iterator() {
+            return new Iterator<T>() {
+                private int i = 0;
+                public boolean hasNext() { return i < items.length; }
+                public T next() { return get(i++); }
+            };
+        }
+    }
+}
+`}
+  tests={[{ name: 'rotations', equals: 'c d e a b\ne a b c d\n3' }]}
+/>
+
+<CodeExercise
+  title="CtCI 7.12 — Hash Table"
+  heading="Exercise 7.12: Hash Table"
+  lang="java"
+  filename="Main.java"
+  prompt={`Design your own hash table with chaining (no java.util maps allowed). Each bucket holds a linked list of Entry objects.
+
+• index(key) = Math.floorMod(key.hashCode(), buckets.length), so negative hash codes are safe.
+• put: if the key is already in its bucket, replace the value; otherwise add a new Entry.
+• get: walk the bucket and compare keys with equals, not ==.`}
+  sampleLog={`1
+99
+null
+3`}
+  starter={`public class Main {
+    static class MyHashMap<K, V> {
+        static class Entry<K, V> {
+            final K key;
+            V value;
+            Entry<K, V> next;
+            Entry(K key, V value, Entry<K, V> next) { this.key = key; this.value = value; this.next = next; }
+        }
+
+        @SuppressWarnings("unchecked")
+        private final Entry<K, V>[] buckets = (Entry<K, V>[]) new Entry[8];
+        private int size = 0;
+
+        private int index(K key) {
+            // TODO
+            return 0;
+        }
+
+        void put(K key, V value) {
+            // TODO
+        }
+
+        V get(K key) {
+            // TODO
+            return null;
+        }
+
+        int size() { return size; }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        MyHashMap<String, Integer> m = new MyHashMap<>();
+        m.put("one", 1);
+        m.put("two", 2);
+        m.put("three", 3);
+        m.put("two", 99);                        // replace, not add
+        System.out.println(m.get("one"));
+        System.out.println(m.get("two"));
+        System.out.println(m.get("four"));
+        System.out.println(m.size());
+    }
+}
+`}
+  hint="New entries can go at the FRONT of the chain: buckets[i] = new Entry<>(key, value, buckets[i]);"
+  solution={`public class Main {
+    static class MyHashMap<K, V> {
+        static class Entry<K, V> {
+            final K key;
+            V value;
+            Entry<K, V> next;
+            Entry(K key, V value, Entry<K, V> next) { this.key = key; this.value = value; this.next = next; }
+        }
+
+        @SuppressWarnings("unchecked")
+        private final Entry<K, V>[] buckets = (Entry<K, V>[]) new Entry[8];
+        private int size = 0;
+
+        private int index(K key) {
+            return Math.floorMod(key.hashCode(), buckets.length);
+        }
+
+        void put(K key, V value) {
+            int i = index(key);
+            for (Entry<K, V> e = buckets[i]; e != null; e = e.next) {
+                if (e.key.equals(key)) {
+                    e.value = value;
+                    return;
+                }
+            }
+            buckets[i] = new Entry<>(key, value, buckets[i]);
+            size++;
+        }
+
+        V get(K key) {
+            for (Entry<K, V> e = buckets[index(key)]; e != null; e = e.next) {
+                if (e.key.equals(key)) return e.value;
+            }
+            return null;
+        }
+
+        int size() { return size; }
+    }
+}
+`}
+  sourceChecks={[{ name: 'no java.util maps', pattern: 'java\\.util|HashMap<(?!K)', must: false, hint: 'build it yourself' }]}
+  tests={[{ name: 'put / get / replace', equals: '1\n99\nnull\n3' }]}
+/>
+
+<CodeExercise
+  title="Singleton"
+  heading="Exercise: Singleton"
+  lang="java"
+  filename="Main.java"
+  prompt={`Make Config a Singleton: exactly one instance, created lazily on first use.
+
+1. Make the constructor private so nobody else can call new Config().
+2. Add a private static Config instance field.
+3. getInstance() creates it the first time and returns the same object afterwards.
+
+(For thread safety, make getInstance synchronized. Ch. 15 explains why.)`}
+  sampleLog={`created
+true
+2`}
+  starter={`public class Main {
+    static class Config {
+        static int created = 0;
+        int requests = 0;
+
+        Config() {
+            created++;
+            System.out.println("created");
+        }
+
+        static Config getInstance() {
+            // TODO
+            return new Config();
+        }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Config a = Config.getInstance();
+        Config b = Config.getInstance();
+        a.requests++;
+        b.requests++;
+        System.out.println(a == b);
+        System.out.println(Config.getInstance().requests);
+    }
+}
+`}
+  hint="if (instance == null) instance = new Config(); return instance;"
+  solution={`public class Main {
+    static class Config {
+        static int created = 0;
+        int requests = 0;
+        private static Config instance;
+
+        private Config() {
+            created++;
+            System.out.println("created");
+        }
+
+        static synchronized Config getInstance() {
+            if (instance == null) instance = new Config();
+            return instance;
+        }
+    }
+}
+`}
+  sourceChecks={[{ name: 'private constructor', pattern: 'private\\s+Config\\s*\\(', must: true, hint: 'private Config() { … }' }]}
+  tests={[{ name: 'one instance', equals: 'created\ntrue\n2' }]}
+/>
+
+---
+
+## Summary
+
+- Clear up ambiguity first (the six *W*s), then define objects, relationships and actions.
+- Use `private` fields, small methods, `enum`s for fixed sets, and interfaces for contracts.
+- Prefer <Hl c="purple">composition</Hl> to deep inheritance. Use polymorphism instead of `if (type == …)` chains.
+- **Singleton** = one instance (private constructor). **Factory Method** = choose the class at runtime.
+
+Next: [Check — 7. Object-Oriented Design](./ch07-check).
+

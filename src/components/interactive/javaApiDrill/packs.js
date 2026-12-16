@@ -9,6 +9,9 @@
  *   7a, 8a, 9a   → after-9a   (lesson-9a-check)
  *   10a          → after-10a  (lesson-10-check-collections)
  *
+ * Junior lessons (java/junior-lessons) get a Check after EVERY lesson:
+ *   junior-N     → junior-N   (junior-N-check), cards in junior.js
+ *
  * Every challenge carries a `lesson` tag; a pack is the challenges whose
  * lesson is in its block, plus the API docs those challenges point at. The
  * midterm*.js / challenges.js files are just where challenges are written.
@@ -28,15 +31,19 @@ import {
   CHALLENGES as COLLECTIONS_CHALLENGES,
   STREAK_GOAL as COLLECTIONS_GOAL,
 } from './challenges';
+import {API_DOCS as JUNIOR_DOCS, CHALLENGES as JUNIOR_CHALLENGES} from './junior';
+import {API_DOCS as EJ_DOCS, CHALLENGES as EJ_CHALLENGES} from './effective';
 import {STREAK_GOAL} from './packHelpers';
 
-const ALL_DOCS = {...COLLECTIONS_DOCS, ...D1, ...D2, ...D3, ...D4};
+const ALL_DOCS = {...COLLECTIONS_DOCS, ...D1, ...D2, ...D3, ...D4, ...JUNIOR_DOCS, ...EJ_DOCS};
 const ALL_CHALLENGES = [
   ...C1,
   ...C2,
   ...C3,
   ...C4.filter((c) => c.lesson !== 'lesson-10a'),
   ...COLLECTIONS_CHALLENGES.map((c) => ({...c, lesson: 'lesson-10a'})),
+  ...JUNIOR_CHALLENGES,
+  ...EJ_CHALLENGES,
 ];
 
 /** The blocks, in course order. */
@@ -84,6 +91,33 @@ export const CHECK_BLOCKS = [
     lessons: ['lesson-10a'],
   },
 ];
+
+/** Junior lessons: one Check per lesson (pack id = lesson id). */
+export const JUNIOR_BLOCKS = [
+  ['ctci-1', 'Arrays, Strings & Hash Tables'],
+  ['ctci-2', 'Linked Lists'],
+  ['ctci-3', 'Stacks & Queues'],
+  ['ctci-4', 'Trees & Graphs'],
+  ['ctci-5', 'Bit Manipulation'],
+  ['ctci-6', 'Math & Logic Puzzles'],
+  ['ctci-7', 'Object-Oriented Design'],
+  ['ctci-8', 'Recursion & Dynamic Programming'],
+  ['ctci-9', 'System Design & Scalability'],
+  ['ctci-10', 'Sorting & Searching'],
+  ['ctci-11', 'Testing'],
+  ['ctci-13', 'Java'],
+  ['ctci-15', 'Threads & Locks'],
+].map(([id, covers]) => ({id, title: `Check — ${covers}`, covers, lessons: [id]}));
+
+/** Intermediate (Effective Java) lessons: a Check every 3–4 lessons, cards in effective.js. */
+export const EJ_BLOCKS = [
+  ['ej-1', 'Check 1 — Creating Objects & Object Methods', 'Items 1–14: factories, builders, singletons, try-with-resources, equals/hashCode, Comparable'],
+  ['ej-2', 'Check 2 — Classes, Interfaces & Generics', 'Items 15–33: immutability, composition, interfaces, generic types and methods, wildcards'],
+  ['ej-3', 'Check 3 — Enums, Annotations, Lambdas & Streams', 'Items 34–48'],
+  ['ej-4', 'Check 4 — Methods & General Programming', 'Items 49–68'],
+  ['ej-5', 'Check 5 — Exceptions & Concurrency', 'Items 69–81'],
+  ['ej-6', 'Check 6 — Thread Safety & Serialization', 'Items 82–90'],
+].map(([id, title, covers]) => ({id, title, covers, lessons: [id]}));
 
 /** Pack ids from older layouts, kept so old embeds still load the block that covers them now. */
 const LEGACY_IDS = {'after-2d': 'after-3a', 'after-4d': 'after-5a', 'after-7a': 'after-9a'};
@@ -135,7 +169,7 @@ function blockPack(block) {
 
 /** @type {Record<string, object>} */
 export const DRILL_PACKS = {
-  ...Object.fromEntries(CHECK_BLOCKS.map((b) => [b.id, blockPack(b)])),
+  ...Object.fromEntries([...CHECK_BLOCKS, ...JUNIOR_BLOCKS, ...EJ_BLOCKS].map((b) => [b.id, blockPack(b)])),
   /** Topic-only pool (snippet style, no base code). */
   collections: {
     id: 'collections',

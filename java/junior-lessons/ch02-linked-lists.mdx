@@ -1,0 +1,545 @@
+---
+sidebar_position: 20
+title: 2. Linked Lists
+---
+
+# 2. Linked Lists
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 2 (Linked Lists). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+A <Hl c="blue">linked list</Hl> is a chain of nodes, where each node holds a value and a reference to the next node. Unlike an array, there is no fast "go to index k": you have to <Hl c="orange">walk</Hl> there. In exchange, adding or removing at the front is <Hl c="green">`O(1)`</Hl>.
+
+After this lesson, take the check: [Check — Linked Lists](./ch02-check).
+
+---
+
+## Singly vs doubly linked
+
+<LessonFigure src="/img/java-junior/linked-list-singly-doubly.svg" alt="A singly linked list with next pointers and a doubly linked list with next and prev pointers" caption="Singly linked: next only. Doubly linked: next and prev." maxWidth={600} />
+
+In interviews you usually write the `Node` class yourself:
+
+```java
+static class Node {
+    int data;
+    Node next;
+    Node(int data) { this.data = data; }
+}
+```
+
+| Operation | Array | Linked list |
+| --- | --- | --- |
+| get item `k` | <Hl c="green">`O(1)`</Hl> | <Hl c="blue">`O(k)`</Hl> (walk) |
+| insert / delete at front | <Hl c="blue">`O(n)`</Hl> (shift) | <Hl c="green">`O(1)`</Hl> |
+| delete a node you already hold the previous node of | <Hl c="blue">`O(n)`</Hl> | <Hl c="green">`O(1)`</Hl> |
+
+<Hl c="purple">Delete = re-link.</Hl> To remove `cur`, point the previous node past it: `prev.next = cur.next;`. Java's garbage collector frees the node once nothing points to it.
+
+```java
+// walk the list
+Node n = head;
+while (n != null) {
+    System.out.print(n.data + " ");
+    n = n.next;
+}
+```
+
+Check `head == null` (an empty list) and single-node lists before anything else. These edge cases are the most common bugs.
+
+---
+
+## The runner technique
+
+Many linked-list questions use <Hl c="orange">two pointers moving at different speeds</Hl>. A *fast* pointer that moves 2 nodes per step reaches the end just as a *slow* pointer (1 node per step) reaches the <Hl c="orange">middle</Hl>.
+
+<LessonFigure src="/img/java-junior/runner-technique.svg" alt="Slow and fast pointers stepping through a six-node list" caption="Runner: slow +1, fast +2" maxWidth={600} />
+
+The same idea, with one pointer starting `k` nodes ahead, finds the <Hl c="orange">k-th node from the end</Hl> in one pass.
+
+### Deleting when you only hold the node
+
+<LessonFigure src="/img/java-junior/delete-middle-node.svg" alt="Copy the next node's value into the current node and skip the next node" caption="Copy the next value in, then skip the next node" maxWidth={560} />
+
+### Detecting a loop
+
+If the list has a cycle, the fast pointer goes around it and eventually lands on the same node as the slow pointer.
+
+<LessonFigure src="/img/java-junior/linked-list-loop.svg" alt="A list A-B-C leading into a cycle D-E-F-G-H back to D" caption="A loop that starts at D" maxWidth={560} />
+
+Why resetting one pointer finds the start: say the loop starts `k` steps from the head. When slow enters the loop, fast is already `k` steps into it. They meet `k` steps *before* the loop start. So a pointer from the head and a pointer from the meeting point, both moving 1 step at a time, arrive at the loop start together.
+
+### Recursion on lists
+
+Recursive list code is short, for example "print backwards: recurse on `next`, then print". Remember that each call uses stack space, so recursion is <Hl c="red">O(n) space</Hl>.
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="CtCI 2.1 — Remove Dups"
+  heading="Exercise 2.1: Remove Dups"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write removeDups(head): delete every node whose value already appeared earlier in the list. Keep the first copy.
+
+Walk with two pointers: prev and cur. Keep a HashSet<Integer> of values you've seen; if cur's value is already in it, unlink cur with prev.next = cur.next.
+
+Follow-up for discussion: with no extra buffer, use a second "runner" pointer for each node (O(n²) time, O(1) space).`}
+  sampleLog={`4 -> 7 -> 2 -> 5
+1`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static void removeDups(Node head) {
+        // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Node a = build(4, 7, 4, 2, 7, 5, 2);
+        removeDups(a);
+        System.out.println(show(a));
+        Node b = build(1, 1, 1);
+        removeDups(b);
+        System.out.println(show(b));
+    }
+}
+`}
+  hint="Only move prev forward when you keep cur."
+  solution={`import java.util.*;
+
+public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static void removeDups(Node head) {
+        HashSet<Integer> seen = new HashSet<>();
+        Node prev = null;
+        Node cur = head;
+        while (cur != null) {
+            if (seen.contains(cur.data)) {
+                prev.next = cur.next;
+            } else {
+                seen.add(cur.data);
+                prev = cur;
+            }
+            cur = cur.next;
+        }
+    }
+}
+`}
+  tests={[{ name: 'two lists', equals: '4 -> 7 -> 2 -> 5\n1' }]}
+/>
+
+<CodeExercise
+  title="CtCI 2.2 — Return Kth to Last"
+  heading="Exercise 2.2: Kth to Last"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write kthToLast(head, k): return the value k positions from the end (k = 1 means the last node).
+
+Runner technique: move a "lead" pointer k nodes ahead, then move lead and a "trail" pointer together. When lead falls off the end, trail is on the answer. One pass, O(1) space.`}
+  sampleLog={`9
+3
+6`}
+  starter={`public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static int kthToLast(Node head, int k) {
+        // TODO
+        return -1;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Node list = build(3, 1, 4, 6, 9);
+        System.out.println(kthToLast(list, 1));
+        System.out.println(kthToLast(list, 5));
+        System.out.println(kthToLast(list, 2));
+    }
+}
+`}
+  hint="After the first loop, lead is k nodes ahead of trail. Move both until lead == null."
+  solution={`public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static int kthToLast(Node head, int k) {
+        Node lead = head;
+        for (int i = 0; i < k; i++) lead = lead.next;
+        Node trail = head;
+        while (lead != null) {
+            lead = lead.next;
+            trail = trail.next;
+        }
+        return trail.data;
+    }
+}
+`}
+  tests={[{ name: 'k = 1, 5, 2', equals: '9\n3\n6' }]}
+/>
+
+<CodeExercise
+  title="CtCI 2.3 — Delete Middle Node"
+  heading="Exercise 2.3: Delete Middle Node"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write deleteNode(node): you get ONLY a pointer to a node in the middle of the list (not the head). Remove it from the list.
+
+You can't reach the node before it, so copy the next node's data into this node and skip the next node (see the diagram).`}
+  sampleLog={`5 -> 3 -> 6`}
+  starter={`public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static void deleteNode(Node node) {
+        // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Node list = build(5, 8, 3, 6);
+        deleteNode(list.next);   // the 8
+        System.out.println(show(list));
+    }
+}
+`}
+  hint="node.data = node.next.data; then node.next = node.next.next;"
+  solution={`public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static void deleteNode(Node node) {
+        node.data = node.next.data;
+        node.next = node.next.next;
+    }
+}
+`}
+  tests={[{ name: 'delete 8', equals: '5 -> 3 -> 6' }]}
+/>
+
+<CodeExercise
+  title="CtCI 2.5 — Sum Lists"
+  heading="Exercise 2.5: Sum Lists"
+  lang="java"
+  filename="Main.java"
+  prompt={`Each list stores a number with its digits in REVERSE order (ones digit first): 7 -> 1 -> 6 is 617. Write sumLists(a, b) that returns a NEW list holding the sum, also in reverse order.
+
+Add digit by digit like on paper: sum = a + b + carry, write sum % 10, carry sum / 10. Keep going while either list has nodes OR carry > 0.`}
+  sampleLog={`2 -> 1 -> 9
+0 -> 0 -> 1`}
+  starter={`public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static Node sumLists(Node a, Node b) {
+        // TODO
+        return null;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(show(sumLists(build(7, 1, 6), build(5, 9, 2))));   // 617 + 295 = 912
+        System.out.println(show(sumLists(build(9, 9), build(1))));            // 99 + 1 = 100
+    }
+}
+`}
+  hint="A dummy head node avoids a special case for the first digit: return dummy.next."
+  solution={`public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static Node sumLists(Node a, Node b) {
+        Node dummy = new Node(0);
+        Node tail = dummy;
+        int carry = 0;
+        while (a != null || b != null || carry > 0) {
+            int sum = carry;
+            if (a != null) { sum += a.data; a = a.next; }
+            if (b != null) { sum += b.data; b = b.next; }
+            tail.next = new Node(sum % 10);
+            tail = tail.next;
+            carry = sum / 10;
+        }
+        return dummy.next;
+    }
+}
+`}
+  tests={[{ name: '912 and 100', equals: '2 -> 1 -> 9\n0 -> 0 -> 1' }]}
+/>
+
+<CodeExercise
+  title="CtCI 2.8 — Loop Detection"
+  heading="Exercise 2.8: Loop Detection"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write loopStart(head): if the list has a cycle, return the node where the cycle begins; otherwise return null.
+
+1. slow moves 1 step and fast moves 2. If they ever meet, there is a loop.
+2. Move slow back to head. Step both slow and fast by 1. Where they meet again is the start of the loop.`}
+  sampleLog={`4
+null`}
+  starter={`public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static Node loopStart(Node head) {
+        // TODO
+        return null;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Node list = build(1, 2, 3, 4, 5, 6, 7);
+        Node last = list;
+        while (last.next != null) last = last.next;
+        last.next = list.next.next.next;          // 7 points back to 4
+        Node start = loopStart(list);
+        System.out.println(start == null ? "null" : String.valueOf(start.data));
+        Node noLoop = loopStart(build(1, 2, 3));
+        System.out.println(noLoop == null ? "null" : String.valueOf(noLoop.data));
+    }
+}
+`}
+  hint="Guard the fast pointer: while (fast != null && fast.next != null)."
+  solution={`public class Main {
+    static class Node {
+        int data;
+        Node next;
+        Node(int data) { this.data = data; }
+    }
+
+    static Node build(int... vals) {
+        Node head = null, tail = null;
+        for (int v : vals) {
+            Node n = new Node(v);
+            if (head == null) head = n; else tail.next = n;
+            tail = n;
+        }
+        return head;
+    }
+
+    static String show(Node n) {
+        StringBuilder sb = new StringBuilder();
+        for (; n != null; n = n.next) sb.append(n.data).append(n.next == null ? "" : " -> ");
+        return sb.toString();
+    }
+
+    static Node loopStart(Node head) {
+        Node slow = head, fast = head;
+        while (fast != null && fast.next != null) {
+            slow = slow.next;
+            fast = fast.next.next;
+            if (slow == fast) break;
+        }
+        if (fast == null || fast.next == null) return null;
+        slow = head;
+        while (slow != fast) {
+            slow = slow.next;
+            fast = fast.next;
+        }
+        return slow;
+    }
+}
+`}
+  tests={[{ name: 'loop at 4, no loop', equals: '4\nnull' }]}
+/>
+
+---
+
+## Summary
+
+- Always handle `null` and single-node lists first.
+- <Hl c="purple">Delete</Hl> by re-linking: `prev.next = cur.next`.
+- <Hl c="orange">Runner</Hl>: slow/fast pointers find the middle, the k-th node from the end, and cycles.
+- A <Hl c="purple">dummy head</Hl> removes "is this the first node?" special cases when you build a new list.
+
+Next: [Check — Linked Lists](./ch02-check).

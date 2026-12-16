@@ -1,0 +1,359 @@
+---
+sidebar_position: 10
+title: 1. Arrays, Strings & Hash Tables
+---
+
+# 1. Arrays, Strings & Hash Tables
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 1 (Arrays and Strings). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+Most interview questions are about arrays or strings, which in Java are both sequences you index from `0`. The tools you'll use again and again are a <Hl c="blue">hash table</Hl> (`HashMap` / `HashSet`), a <Hl c="blue">growable array</Hl> (`ArrayList`) and a <Hl c="blue">string builder</Hl> (`StringBuilder`).
+
+After this lesson, take the check: [Check — Arrays, Strings & Hash Tables](./ch01-check).
+
+---
+
+## Big O in one picture
+
+Interviewers ask "what is the runtime?" after every answer. Big O describes how the work <Hl c="orange">grows</Hl> as the input size `n` grows. Drop constants (<Hl c="blue">`O(2n)`</Hl> → <Hl c="blue">`O(n)`</Hl>) and keep only the biggest term (<Hl c="red">`O(n² + n)`</Hl> → <Hl c="red">`O(n²)`</Hl>).
+
+<LessonFigure src="/img/java-junior/big-o-growth.svg" alt="Curves for O(1), O(log n), O(n), O(n log n), O(n²)" caption="How common runtimes grow as n gets bigger" maxWidth={560} />
+
+| Code shape | Runtime |
+| --- | --- |
+| one loop over the array | <Hl c="blue">`O(n)`</Hl> |
+| a loop inside a loop over the same array | <Hl c="red">`O(n²)`</Hl> |
+| halve the range each step (binary search) | <Hl c="green">`O(log n)`</Hl> |
+| look up a key in a `HashMap` | <Hl c="green">`O(1)`</Hl> on average |
+| sort, then scan | <Hl c="blue">`O(n log n)`</Hl> |
+
+---
+
+## Hash tables
+
+A hash table maps <Hl c="blue">keys to values</Hl> with fast lookup. Java computes the key's `hashCode()`, turns it into an array index (`hash % arrayLength`), and stores the entry there. Two keys can land on the <Hl c="orange">same index</Hl>. That's a *collision*, so each slot holds a small linked list (a "chain") of entries.
+
+<LessonFigure src="/img/java-junior/hash-table-chaining.svg" alt="Keys hashed into five buckets; bucket 1 holds two entries in a chain" caption="Chaining: colliding keys share a bucket" maxWidth={600} />
+
+- With a good hash function, chains stay short and `get` / `put` are <Hl c="green">O(1)</Hl> on average.
+- In the worst case, when every key collides, a lookup is <Hl c="green">O(n)</Hl>.
+
+```java
+import java.util.HashMap;
+
+public class Main {
+    public static void main(String[] args) {
+        HashMap<Character, Integer> counts = new HashMap<>();
+        for (char c : "banana".toCharArray()) {
+            counts.put(c, counts.getOrDefault(c, 0) + 1);
+        }
+        System.out.println(counts);          // {a=3, b=1, n=2}
+        System.out.println(counts.get('n')); // 2
+    }
+}
+```
+
+When the keys are just lowercase letters or ASCII characters, an `int[]` of counts does the same job with less overhead: `counts[c - 'a']++`.
+
+---
+
+## ArrayList: a growable array
+
+A Java array has a fixed size. `ArrayList` hides a real array underneath, and when that array is full it <Hl c="orange">allocates one twice as big and copies everything across</Hl>.
+
+<LessonFigure src="/img/java-junior/arraylist-resize.svg" alt="A full array of 4 copied into an array of 8 when 23 is added" caption="Doubling makes add() amortized O(1)" maxWidth={560} />
+
+A single resize costs <Hl c="blue">`O(n)`</Hl>, but it happens so rarely that adding `n` items costs <Hl c="blue">`O(n)`</Hl> in total. That's <Hl c="green">O(1) amortized</Hl> per `add`.
+
+---
+
+## StringBuilder
+
+Java `String`s are <Hl c="red">immutable</Hl>, so `result = result + word` copies the whole string every time. In a loop that adds up to <Hl c="red">`O(n²)`</Hl> work. A `StringBuilder` keeps one resizable buffer and appends into it.
+
+<LessonFigure src="/img/java-junior/string-builder.svg" alt="String concatenation copying longer strings each time vs StringBuilder appending into one buffer" caption="Concatenating in a loop copies again and again; StringBuilder doesn't" maxWidth={600} />
+
+```java
+StringBuilder sb = new StringBuilder();
+for (String w : new String[]{"ja", "va", "!"}) {
+    sb.append(w);
+}
+System.out.println(sb.toString()); // java!
+```
+
+---
+
+## 2D arrays and in-place work
+
+An `N×N` matrix is an `int[][]`. Many matrix questions are solved <Hl c="orange">layer by layer</Hl>: handle the outer ring, then the next ring in.
+
+<LessonFigure src="/img/java-junior/rotate-matrix.svg" alt="4x4 matrix before and after a 90 degree clockwise rotation with layers colored" caption="Rotating a matrix: four corners move together, one layer at a time" maxWidth={600} />
+
+For a clockwise rotation, the value at `(row, col)` moves to `(col, n − 1 − row)`. Swapping four cells at a time means you don't need a second matrix.
+
+---
+
+## Interview exercises
+
+Before you code, say out loud: (1) the brute-force idea, (2) its Big O, (3) what extra data structure would make it faster.
+
+<CodeExercise
+  title="CtCI 1.1 — Is Unique"
+  heading="Exercise 1.1: Is Unique"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write isUnique(s): return true if no character appears twice in s.
+
+• First try it with a HashSet<Character> (O(n) time).
+• Follow-up for discussion: how would you do it with no extra data structure? (Sort the characters, or compare every pair in O(n²).)`}
+  sampleLog={`true
+false
+true`}
+  starter={`import java.util.*;
+
+public class Main {
+    static boolean isUnique(String s) {
+        // TODO
+        return false;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(isUnique("world"));
+        System.out.println(isUnique("letter"));
+        System.out.println(isUnique(""));
+    }
+}
+`}
+  hint="Loop over s.toCharArray(). If set.add(c) returns false, the character was already there."
+  solution={`import java.util.*;
+
+public class Main {
+    static boolean isUnique(String s) {
+        HashSet<Character> seen = new HashSet<>();
+        for (char c : s.toCharArray()) {
+            if (!seen.add(c)) return false;
+        }
+        return true;
+    }
+}
+`}
+  tests={[
+    { name: 'world / letter / empty', equals: 'true\nfalse\ntrue' },
+  ]}
+/>
+
+<CodeExercise
+  title="CtCI 1.2 — Check Permutation"
+  heading="Exercise 1.2: Check Permutation"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write isPermutation(a, b): true if b is a rearrangement of the letters of a (same letters, same counts).
+
+Use an int[128] of counts: add 1 for each char of a, subtract 1 for each char of b. If any count goes below 0 → false. Strings of different length can never be permutations.`}
+  sampleLog={`true
+false
+false`}
+  starter={`public class Main {
+    static boolean isPermutation(String a, String b) {
+        // TODO
+        return false;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(isPermutation("listen", "silent"));
+        System.out.println(isPermutation("apple", "paple!"));
+        System.out.println(isPermutation("aab", "abb"));
+    }
+}
+`}
+  hint="if (a.length() != b.length()) return false; then counts[a.charAt(i)]++ and counts[b.charAt(i)]--."
+  solution={`public class Main {
+    static boolean isPermutation(String a, String b) {
+        if (a.length() != b.length()) return false;
+        int[] counts = new int[128];
+        for (char c : a.toCharArray()) counts[c]++;
+        for (char c : b.toCharArray()) {
+            counts[c]--;
+            if (counts[c] < 0) return false;
+        }
+        return true;
+    }
+}
+`}
+  tests={[
+    { name: 'three pairs', equals: 'true\nfalse\nfalse' },
+  ]}
+/>
+
+<CodeExercise
+  title="CtCI 1.4 — Palindrome Permutation"
+  heading="Exercise 1.4: Palindrome Permutation"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write canBePalindrome(s): could the letters of s be rearranged into a palindrome? Ignore spaces and letter case.
+
+Key insight: a palindrome has at most ONE letter with an odd count (the middle one). Count letters a–z, then count how many counts are odd.`}
+  sampleLog={`true
+false
+true`}
+  starter={`public class Main {
+    static boolean canBePalindrome(String s) {
+        // TODO
+        return false;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(canBePalindrome("Race Car"));
+        System.out.println(canBePalindrome("code"));
+        System.out.println(canBePalindrome("taco cat"));
+    }
+}
+`}
+  hint="Use Character.toLowerCase(c) and skip anything outside 'a'..'z'. Return oddCount <= 1."
+  solution={`public class Main {
+    static boolean canBePalindrome(String s) {
+        int[] counts = new int[26];
+        for (char raw : s.toCharArray()) {
+            char c = Character.toLowerCase(raw);
+            if (c >= 'a' && c <= 'z') counts[c - 'a']++;
+        }
+        int odd = 0;
+        for (int n : counts) {
+            if (n % 2 == 1) odd++;
+        }
+        return odd <= 1;
+    }
+}
+`}
+  tests={[
+    { name: 'three phrases', equals: 'true\nfalse\ntrue' },
+  ]}
+/>
+
+<CodeExercise
+  title="CtCI 1.6 — String Compression"
+  heading="Exercise 1.6: String Compression"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write compress(s): replace each run of the same letter with the letter and the run length ("aaab" → "a3b1"). If the result is not shorter than s, return s unchanged.
+
+Build the result with a StringBuilder, not with + in a loop.`}
+  sampleLog={`a3b2c4
+abc
+z6`}
+  starter={`public class Main {
+    static String compress(String s) {
+        // TODO
+        return s;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(compress("aaabbcccc"));
+        System.out.println(compress("abc"));
+        System.out.println(compress("zzzzzz"));
+    }
+}
+`}
+  hint="Keep a run counter. When the next char differs (or you hit the end), append the char and the count, then reset the counter."
+  solution={`public class Main {
+    static String compress(String s) {
+        StringBuilder sb = new StringBuilder();
+        int run = 0;
+        for (int i = 0; i < s.length(); i++) {
+            run++;
+            if (i + 1 == s.length() || s.charAt(i) != s.charAt(i + 1)) {
+                sb.append(s.charAt(i)).append(run);
+                run = 0;
+            }
+        }
+        return sb.length() < s.length() ? sb.toString() : s;
+    }
+}
+`}
+  sourceChecks={[
+    { name: 'uses StringBuilder', pattern: 'StringBuilder', must: true, hint: 'StringBuilder sb = new StringBuilder();' },
+  ]}
+  tests={[
+    { name: 'three strings', equals: 'a3b2c4\nabc\nz6' },
+  ]}
+/>
+
+<CodeExercise
+  title="CtCI 1.7 — Rotate Matrix"
+  heading="Exercise 1.7: Rotate Matrix"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write rotate(m): rotate the N×N matrix 90° clockwise IN PLACE (no second matrix).
+
+For each layer, and each offset i in that layer, save top, then move left → top, bottom → left, right → bottom, saved top → right (see the diagram above). main prints the rotated rows.`}
+  sampleLog={`7 4 1
+8 5 2
+9 6 3`}
+  starter={`public class Main {
+    static void rotate(int[][] m) {
+        int n = m.length;
+        // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        int[][] m = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
+        rotate(m);
+        for (int[] row : m) {
+            StringBuilder sb = new StringBuilder();
+            for (int v : row) sb.append(sb.length() == 0 ? "" : " ").append(v);
+            System.out.println(sb);
+        }
+    }
+}
+`}
+  hint="for (layer = 0; layer < n / 2; layer++) { first = layer; last = n - 1 - layer; for (i = first; i < last; i++) { offset = i - first; ... } }"
+  solution={`public class Main {
+    static void rotate(int[][] m) {
+        int n = m.length;
+        for (int layer = 0; layer < n / 2; layer++) {
+            int first = layer;
+            int last = n - 1 - layer;
+            for (int i = first; i < last; i++) {
+                int offset = i - first;
+                int top = m[first][i];
+                m[first][i] = m[last - offset][first];
+                m[last - offset][first] = m[last][last - offset];
+                m[last][last - offset] = m[i][last];
+                m[i][last] = top;
+            }
+        }
+    }
+}
+`}
+  tests={[
+    { name: '3x3 rotated', equals: '7 4 1\n8 5 2\n9 6 3' },
+  ]}
+/>
+
+---
+
+## Summary
+
+- <Hl c="blue">Hash tables</Hl> give O(1) average lookups. Use `HashSet` for "have I seen it?" and `HashMap` / `int[]` for counting.
+- <Hl c="blue">ArrayList</Hl> doubles its capacity when it's full, so `add` is amortized O(1).
+- <Hl c="blue">StringBuilder</Hl> avoids O(n²) string concatenation.
+- <Hl c="blue">Matrix</Hl> problems: work layer by layer and swap in place.
+
+Next: [Check — Arrays, Strings & Hash Tables](./ch01-check).

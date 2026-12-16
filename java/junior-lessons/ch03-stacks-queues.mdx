@@ -1,0 +1,347 @@
+---
+sidebar_position: 30
+title: 3. Stacks & Queues
+---
+
+# 3. Stacks & Queues
+
+> **Based on:** *Cracking the Coding Interview*, 6th ed., Part IX, Chapter 3 (Stacks and Queues). The diagrams are redrawn for this site. The exercises keep the book's problem numbers, but the wording and solutions are ours.
+
+**Color key** — the same colors as the diagrams: <Hl c="blue">data structure</Hl> · <Hl c="orange">pointer / current step</Hl> · <Hl c="green">fast / good</Hl> · <Hl c="red">slow / pitfall</Hl> · <Hl c="purple">technique</Hl>
+
+Stacks and queues are simple structures, which makes them good interview material: the question is usually <Hl c="purple">"build something new from them"</Hl>. You need to know exactly how each one behaves.
+
+After this lesson, take the check: [Check — Stacks & Queues](./ch03-check).
+
+---
+
+## LIFO vs FIFO
+
+<LessonFigure src="/img/java-junior/stack-vs-queue.svg" alt="A stack with its top marked, and a queue that adds at the back and removes at the front" caption="Stack: last in, first out. Queue: first in, first out." maxWidth={600} />
+
+| | Stack | Queue |
+| --- | --- | --- |
+| Order | **L**ast **I**n **F**irst **O**ut | **F**irst **I**n **F**irst **O**ut |
+| Add | `push(x)` on top | `offer(x)` / `add(x)` at the back |
+| Remove | `pop()` from top | `poll()` / `remove()` from the front |
+| Look | `peek()` | `peek()` |
+| Typical use | undo, recursion, DFS, bracket matching | BFS, task scheduling, buffers |
+
+In Java, use <Hl c="blue">`ArrayDeque`</Hl> for both. The old `Stack` class is synchronized and legacy.
+
+```java
+Deque<Integer> stack = new ArrayDeque<>();
+stack.push(1); stack.push(2);
+System.out.println(stack.pop());   // 2
+
+Queue<Integer> queue = new ArrayDeque<>();
+queue.offer(1); queue.offer(2);
+System.out.println(queue.poll());  // 1
+```
+
+### Build one yourself
+
+Both are easy to write on top of a linked list. A stack only touches the head:
+
+```java
+class MyStack {
+    private static class Node { int data; Node next; Node(int d) { data = d; } }
+    private Node top;
+
+    void push(int x) { Node n = new Node(x); n.next = top; top = n; }
+    int pop() {
+        if (top == null) throw new java.util.EmptyStackException();
+        int x = top.data;
+        top = top.next;
+        return x;
+    }
+    boolean isEmpty() { return top == null; }
+}
+```
+
+A queue keeps a reference to <Hl c="orange">both ends</Hl>: add at `last`, remove at `first`. Remember to update `last` when the queue becomes empty.
+
+---
+
+## Stack with a running minimum
+
+Asking for `min()` in O(1) forces you to remember <Hl c="orange">history</Hl>: what the minimum was before the current minimum was pushed. A second stack of minimums does exactly that.
+
+<LessonFigure src="/img/java-junior/min-stack.svg" alt="Values stack 5 6 3 7 2 beside a mins stack 5 3 2" caption="mins only grows when a new minimum (or a tie) arrives" maxWidth={520} />
+
+---
+
+## A queue from two stacks
+
+One stack reverses the order, and a second stack reverses it back. The trick is to pour <Hl c="orange">only when the "oldest" stack is empty</Hl>. Otherwise you would mix new items in front of old ones.
+
+<LessonFigure src="/img/java-junior/queue-two-stacks.svg" alt="newest stack poured into oldest stack so 1 ends on top" caption="Pour newest into oldest lazily" maxWidth={560} />
+
+---
+
+## Interview exercises
+
+<CodeExercise
+  title="CtCI 3.2 — Stack Min"
+  heading="Exercise 3.2: Stack Min"
+  lang="java"
+  filename="Main.java"
+  prompt={`Finish MinStack so push, pop and min all run in O(1).
+
+Keep a second stack, mins. Push x onto mins when mins is empty or x <= mins.peek(). When you pop a value equal to mins.peek(), pop mins as well. min() is then just mins.peek().`}
+  sampleLog={`2
+3
+5`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class MinStack {
+        private final Deque<Integer> values = new ArrayDeque<>();
+        private final Deque<Integer> mins = new ArrayDeque<>();
+
+        void push(int x) {
+            values.push(x);
+            // TODO
+        }
+
+        int pop() {
+            int x = values.pop();
+            // TODO
+            return x;
+        }
+
+        int min() {
+            // TODO
+            return 0;
+        }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        MinStack s = new MinStack();
+        for (int x : new int[]{5, 6, 3, 7, 2}) s.push(x);
+        System.out.println(s.min());   // 2
+        s.pop();                       // removes 2
+        System.out.println(s.min());   // 3
+        s.pop();                       // 7
+        s.pop();                       // 3
+        System.out.println(s.min());   // 5
+    }
+}
+`}
+  hint="Compare with mins.peek() using ==; it is an int after unboxing because x is an int."
+  solution={`import java.util.*;
+
+public class Main {
+    static class MinStack {
+        private final Deque<Integer> values = new ArrayDeque<>();
+        private final Deque<Integer> mins = new ArrayDeque<>();
+
+        void push(int x) {
+            values.push(x);
+            if (mins.isEmpty() || x <= mins.peek()) mins.push(x);
+        }
+
+        int pop() {
+            int x = values.pop();
+            if (x == mins.peek()) mins.pop();
+            return x;
+        }
+
+        int min() {
+            return mins.peek();
+        }
+    }
+}
+`}
+  tests={[{ name: 'min after pops', equals: '2\n3\n5' }]}
+/>
+
+<CodeExercise
+  title="CtCI 3.4 — Queue via Stacks"
+  heading="Exercise 3.4: Queue via Stacks"
+  lang="java"
+  filename="Main.java"
+  prompt={`Finish MyQueue (first in, first out) using only two stacks.
+
+add(x) pushes onto newest. remove() and peek() read from oldest. If oldest is empty, first pour everything from newest into oldest, which reverses the order. Each element moves at most once, so the operations are amortized O(1).`}
+  sampleLog={`1
+2
+3
+4`}
+  starter={`import java.util.*;
+
+public class Main {
+    static class MyQueue {
+        private final Deque<Integer> newest = new ArrayDeque<>();
+        private final Deque<Integer> oldest = new ArrayDeque<>();
+
+        void add(int x) {
+            // TODO
+        }
+
+        private void shift() {
+            // TODO: only when oldest is empty, move all of newest onto oldest
+        }
+
+        int remove() {
+            shift();
+            // TODO
+            return -1;
+        }
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        MyQueue q = new MyQueue();
+        q.add(1); q.add(2); q.add(3);
+        System.out.println(q.remove());
+        q.add(4);
+        System.out.println(q.remove());
+        System.out.println(q.remove());
+        System.out.println(q.remove());
+    }
+}
+`}
+  hint="Pouring only when oldest is empty keeps the order right even if you add between removes."
+  solution={`import java.util.*;
+
+public class Main {
+    static class MyQueue {
+        private final Deque<Integer> newest = new ArrayDeque<>();
+        private final Deque<Integer> oldest = new ArrayDeque<>();
+
+        void add(int x) {
+            newest.push(x);
+        }
+
+        private void shift() {
+            if (oldest.isEmpty()) {
+                while (!newest.isEmpty()) oldest.push(newest.pop());
+            }
+        }
+
+        int remove() {
+            shift();
+            return oldest.pop();
+        }
+    }
+}
+`}
+  tests={[{ name: 'FIFO order', equals: '1\n2\n3\n4' }]}
+/>
+
+<CodeExercise
+  title="CtCI 3.5 — Sort Stack"
+  heading="Exercise 3.5: Sort Stack"
+  lang="java"
+  filename="Main.java"
+  prompt={`Write sortStack(s) so that, afterwards, the SMALLEST item is on top. You may use only one extra stack (no arrays or lists).
+
+Pop an item tmp from s. While the helper stack's top is LARGER than tmp, move that top back onto s. Then push tmp onto the helper. When s is empty, the helper holds the largest item on top, so pour it all back into s. This is O(n²) time and O(n) space.`}
+  sampleLog={`1 2 5 8 9`}
+  starter={`import java.util.*;
+
+public class Main {
+    static void sortStack(Deque<Integer> s) {
+        Deque<Integer> r = new ArrayDeque<>();
+        // TODO
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        Deque<Integer> s = new ArrayDeque<>();
+        for (int x : new int[]{5, 1, 9, 2, 8}) s.push(x);
+        sortStack(s);
+        StringBuilder out = new StringBuilder();
+        while (!s.isEmpty()) out.append(out.length() == 0 ? "" : " ").append(s.pop());
+        System.out.println(out);
+    }
+}
+`}
+  hint="r stays sorted with its largest on top; pouring r back into s puts the smallest on top of s."
+  solution={`import java.util.*;
+
+public class Main {
+    static void sortStack(Deque<Integer> s) {
+        Deque<Integer> r = new ArrayDeque<>();
+        while (!s.isEmpty()) {
+            int tmp = s.pop();
+            while (!r.isEmpty() && r.peek() > tmp) s.push(r.pop());
+            r.push(tmp);
+        }
+        while (!r.isEmpty()) s.push(r.pop());
+    }
+}
+`}
+  tests={[{ name: 'popped in order', equals: '1 2 5 8 9' }]}
+/>
+
+<CodeExercise
+  title="Bonus — Balanced Brackets"
+  heading="Exercise: Balanced Brackets"
+  lang="java"
+  filename="Main.java"
+  prompt={`A classic stack warm-up (not from the book's list). Write balanced(s): true if every ( [ { is closed by the matching ) ] } in the right order.
+
+Push each opening bracket. For a closing bracket, the stack must be non-empty and its pop() must be the matching opener. At the end, the stack must be empty.`}
+  sampleLog={`true
+false
+false`}
+  starter={`import java.util.*;
+
+public class Main {
+    static boolean balanced(String s) {
+        Deque<Character> stack = new ArrayDeque<>();
+        // TODO
+        return false;
+    }
+}
+`}
+  wrapSuffix={`
+class Runner {
+    public static void main(String[] args) {
+        System.out.println(balanced("{a[b(c)]}"));
+        System.out.println(balanced("([)]"));
+        System.out.println(balanced("(("));
+    }
+}
+`}
+  hint="Return stack.isEmpty() at the end so unclosed openers fail."
+  solution={`import java.util.*;
+
+public class Main {
+    static boolean balanced(String s) {
+        Deque<Character> stack = new ArrayDeque<>();
+        for (char c : s.toCharArray()) {
+            if (c == '(' || c == '[' || c == '{') {
+                stack.push(c);
+            } else if (c == ')' || c == ']' || c == '}') {
+                if (stack.isEmpty()) return false;
+                char open = stack.pop();
+                if ((c == ')' && open != '(') || (c == ']' && open != '[') || (c == '}' && open != '{')) return false;
+            }
+        }
+        return stack.isEmpty();
+    }
+}
+`}
+  tests={[{ name: 'three strings', equals: 'true\nfalse\nfalse' }]}
+/>
+
+---
+
+## Summary
+
+- Stack = LIFO (`push` / `pop` / `peek`), queue = FIFO (`offer` / `poll` / `peek`). Use `ArrayDeque`.
+- An extra stack can remember <Hl c="orange">history</Hl> (minimums, an undo trail).
+- Two stacks make a queue: pour lazily, for amortized O(1).
+- Brackets, expression parsing and DFS all use a stack. BFS uses a queue (next: Trees & Graphs).
+
+Next: [Check — Stacks & Queues](./ch03-check).

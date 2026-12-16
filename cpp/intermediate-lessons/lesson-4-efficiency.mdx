@@ -1,0 +1,455 @@
+---
+sidebar_position: 4
+title: "4. Efficiency I: Lazy and Eager Evaluation"
+---
+
+# 4. Efficiency I: Lazy and Eager Evaluation
+
+> **Inspired by:** Scott Meyers, *More Effective C++* (Chapter 4 "Efficiency", Items 16–20). The explanations, examples and exercises are our own, and updated for modern C++: `unique_ptr` instead of `auto_ptr`, `noexcept` instead of exception specifications, and move semantics.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Efficient C++ is mostly about **not doing work**: work you never needed (be lazy), work you will need again (cache it, and do it in big batches), and copies nobody asked for (temporaries). This lesson covers Items 16–20; [Efficiency II](./lesson-5-efficiency-2) covers the rest of the chapter.
+
+---
+
+## Item 16 — Remember the 80-20 rule
+
+About 80% of a program's resources are used by about 20% of its code. The exact numbers don't matter; the point is that <Hl c="red">guessing the slow part rarely works</Hl>. Profile with realistic input (perf, Instruments, VTune, a sampling profiler), find the hot spots, and optimize those.
+
+---
+
+## Item 17 — Consider lazy evaluation
+
+Don't compute anything until someone needs it.
+
+| Technique | Lazy idea |
+| --- | --- |
+| <Hl c="purple">Reference counting / copy-on-write</Hl> | share data on copy; copy for real only when someone writes (Lesson 7) |
+| <Hl c="purple">Lazy fetching</Hl> | load the big fields from the database the first time they are read |
+| <Hl c="purple">Lazy expression evaluation</Hl> | `m3 = m1 + m2` records the operation; if only `m3[4]` is used, compute that one element |
+| Distinguishing reads from writes | a read never pays for a copy (proxies, Lesson 7) |
+
+A lazy getter is `const` to callers but changes the cache inside, so mark the cache <Hl c="orange">`mutable`</Hl>.
+
+---
+
+## Item 18 — Amortize the cost of expected computations
+
+The opposite trick, *over-eager evaluation*: when you know a result will be needed again and again, do the work early or in bulk.
+
+- **Caching:** remember results you have already computed (`unordered_map`).
+- **Prefetching:** read a whole block from disk, fetch a cache line, or <Hl c="green">grow a vector to double its size</Hl>, because the next request is probably nearby.
+- Maintaining running values (min, max, average) as you go turns a query into O(1).
+
+---
+
+## Item 19 — Understand the origin of temporary objects
+
+A *temporary* is an unnamed object the compiler creates:
+
+1. <Hl c="orange">implicit conversions</Hl> to make a call work: `countChar("hello", 'l')` with a `const string&` parameter;
+2. <Hl c="orange">returning by value</Hl>: the result has to live somewhere.
+
+The ones that are easy to remove: parameters passed **by value** where `const&` would do, loops written as `for (auto x : v)` instead of `const auto&`, and functions that return copies of existing objects.
+
+---
+
+## Item 20 — Facilitate the return value optimization
+
+Functions like `operator*` *must* return a new object. Returning a reference doesn't work: to a local it dangles, to a static it is shared, and to a heap object it leaks. So return **by value**, and <Hl c="green">construct the result in the return statement</Hl>:
+
+```cpp
+Rational operator*(const Rational& a, const Rational& b) {
+    return Rational(a.num * b.num, a.den * b.den);   // built directly in the caller
+}
+```
+
+Compilers have done this *return value optimization* (RVO) for decades, and since C++17 it is guaranteed for this form. Returning a named local (`Rational r(...); return r;`) is usually elided too (NRVO), and otherwise it is *moved*.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Lazy fetching"
+  heading="Exercise: Lazy fetching"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A Record has a big description that lives in a slow database. Most callers only look at the id, so loading the description in the constructor wastes work.
+
+Make description() lazy: load it the FIRST time someone asks (db.fetch(id)), cache it, and return the cache on later calls. The getter is const, so the cache members must be mutable.`}
+  sampleLog={`id 7
+fetch 7
+desc: record #7
+desc: record #7
+fetches: 1`}
+  starter={`class Record {
+    int id;
+    string desc;
+public:
+    explicit Record(int i) : id(i), desc(db.fetch(i)) {}   // TODO: don't load here
+    int getId() const { return id; }
+    const string& description() const { return desc; }       // TODO: load on first use
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+struct SlowDb {
+    int fetches = 0;
+    string fetch(int id) {
+        fetches++;
+        cout << "fetch " << id << endl;
+        return "record #" + to_string(id);
+    }
+} db;
+
+`}
+  wrapSuffix={`
+int main() {
+    const Record r(7);
+    cout << "id " << r.getId() << endl;
+    const string& first = r.description();
+    cout << "desc: " << first << endl;
+    const string& again = r.description();
+    cout << "desc: " << again << endl;
+    cout << "fetches: " << db.fetches << endl;
+    return 0;
+}
+`}
+  hint="Add mutable bool loaded = false; and mutable string desc;. Leave desc out of the constructor, and fill it inside description() when !loaded."
+  solution={`class Record {
+    int id;
+    mutable bool loaded = false;
+    mutable string desc;
+public:
+    explicit Record(int i) : id(i) {}
+    int getId() const { return id; }
+    const string& description() const {
+        if (!loaded) {
+            desc = db.fetch(id);
+            loaded = true;
+        }
+        return desc;
+    }
+};
+`}
+  sourceChecks={[{name: 'mutable cache', pattern: 'mutable', must: true, hint: 'mutable bool loaded; mutable string desc;'}]}
+  tests={[{"name": "loads once, late", "equals": "id 7\nfetch 7\ndesc: record #7\ndesc: record #7\nfetches: 1"}]}
+/>
+
+<CodeExercise
+  title="Cache expensive lookups"
+  heading="Exercise: Cache expensive lookups"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Over-eager evaluation, part 1: if a result will be asked for again, remember it. lookupSalary(name) calls the slow directory.find(name) every time.
+
+Add a static unordered_map<string, int> cache inside the function. Return the cached value when there is one; otherwise call find once and store the result. The input has many repeated names.`}
+  sampleLog={`(input) ana ben ana ana ben cy
+total 1350, directory calls 3`}
+  starter={`int lookupSalary(const string& name) {
+    // TODO: cache results
+    return directory.find(name);
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+struct Directory {
+    int calls = 0;
+    int find(const string& name) {
+        calls++;
+        return name == "ana" ? 300 : name == "ben" ? 175 : 100;
+    }
+} directory;
+
+`}
+  wrapSuffix={`
+int main() {
+    string name;
+    int total = 0;
+    while (cin >> name) total += lookupSalary(name);
+    cout << "total " << total << ", directory calls " << directory.calls << endl;
+    return 0;
+}
+`}
+  hint="static unordered_map<string, int> cache; then if (it != cache.end()) return it->second; otherwise find, emplace, and return."
+  solution={`int lookupSalary(const string& name) {
+    static unordered_map<string, int> cache;
+    auto it = cache.find(name);
+    if (it != cache.end()) return it->second;
+    int salary = directory.find(name);
+    cache.emplace(name, salary);
+    return salary;
+}
+`}
+  sourceChecks={[{name: 'uses a map', pattern: 'unordered_map|\\bmap<', must: true, hint: 'static unordered_map<string, int> cache;'}]}
+  tests={[{"name": "six lookups", "equals": "total 1350, directory calls 3", "stdin": "ana ben ana ana ben cy"}, {"name": "one name", "equals": "total 500, directory calls 1", "stdin": "cy cy cy cy cy"}]}
+/>
+
+<CodeExercise
+  title="Amortized growth"
+  heading="Exercise: Amortized growth"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Over-eager evaluation, part 2: when you have to grow, grow MORE than you need, so the next pushes are free. This is how vector keeps push_back O(1) amortized.
+
+Finish IntVec::push: when size == cap, allocate a new array with capacity max(1, 2 * cap), copy the elements over, free the old array and count a reallocation. Read n from stdin, push 0..n-1, and print the reallocation count and the final capacity.`}
+  sampleLog={`(input) 100
+reallocations 8, capacity 128`}
+  starter={`class IntVec {
+    int* data = nullptr;
+    int size = 0, cap = 0;
+public:
+    int reallocs = 0;
+    ~IntVec() { delete[] data; }
+    void push(int x) {
+        // TODO: grow by doubling when full
+        data[size++] = x;
+    }
+    int capacity() const { return cap; }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    int n;
+    cin >> n;
+    IntVec v;
+    for (int i = 0; i < n; i++) v.push(i);
+    cout << "reallocations " << v.reallocs << ", capacity " << v.capacity() << endl;
+    return 0;
+}
+`}
+  hint="if (size == cap) { newCap = cap == 0 ? 1 : 2 * cap; allocate, copy, delete[] the old array, swap in, reallocs++ }"
+  solution={`class IntVec {
+    int* data = nullptr;
+    int size = 0, cap = 0;
+public:
+    int reallocs = 0;
+    ~IntVec() { delete[] data; }
+    void push(int x) {
+        if (size == cap) {
+            int newCap = cap == 0 ? 1 : 2 * cap;
+            int* bigger = new int[newCap];
+            for (int i = 0; i < size; i++) bigger[i] = data[i];
+            delete[] data;
+            data = bigger;
+            cap = newCap;
+            reallocs++;
+        }
+        data[size++] = x;
+    }
+    int capacity() const { return cap; }
+};
+`}
+  sourceChecks={[{name: 'doubles', pattern: '2\\s*\\*\\s*cap|cap\\s*\\*\\s*2', must: true, hint: 'newCap = 2 * cap'}]}
+  tests={[{"name": "100 pushes", "equals": "reallocations 8, capacity 128", "stdin": "100"}, {"name": "1000 pushes", "equals": "reallocations 11, capacity 1024", "stdin": "1000"}, {"name": "one push", "equals": "reallocations 1, capacity 1", "stdin": "1"}]}
+/>
+
+<CodeExercise
+  title="Kill hidden temporaries"
+  heading="Exercise: Kill hidden temporaries"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Every pass by value and every loop variable written as auto x makes a copy. The given Big type counts its copies.
+
+Fix the three places that copy for no reason:
+1. totalSize takes its vector by value;
+2. its loop uses auto b;
+3. longest returns a copy of the element when it could return a const reference.
+
+After the fixes, main reports 0 copies.`}
+  sampleLog={`size 60, longest 30, copies 0`}
+  starter={`int totalSize(vector<Big> items) {
+    int sum = 0;
+    for (auto b : items) sum += b.size;
+    return sum;
+}
+
+Big longest(const vector<Big>& items) {
+    const Big* best = &items[0];
+    for (const Big& b : items) if (b.size > best->size) best = &b;
+    return *best;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+struct Big {
+    static int copies;
+    int size;
+    explicit Big(int s) : size(s) {}
+    Big(const Big& o) : size(o.size) { copies++; }
+};
+int Big::copies = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<Big> items;
+    items.reserve(3);
+    items.emplace_back(10);
+    items.emplace_back(30);
+    items.emplace_back(20);
+    Big::copies = 0;
+    int total = totalSize(items);
+    int best = longest(items).size;
+    cout << "size " << total << ", longest " << best << ", copies " << Big::copies << endl;
+    return 0;
+}
+`}
+  hint="const vector<Big>& items, const auto& b, and return const Big&."
+  solution={`int totalSize(const vector<Big>& items) {
+    int sum = 0;
+    for (const auto& b : items) sum += b.size;
+    return sum;
+}
+
+const Big& longest(const vector<Big>& items) {
+    const Big* best = &items[0];
+    for (const Big& b : items) if (b.size > best->size) best = &b;
+    return *best;
+}
+`}
+  tests={[{"name": "no copies", "equals": "size 60, longest 30, copies 0"}]}
+/>
+
+<CodeExercise
+  title="Return by value (RVO)"
+  heading="Exercise: Return by value (RVO)"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`multiply returns a heap pointer: the caller has to remember to delete it, and the nested call below leaks. Returning a reference to a local would dangle.
+
+Make it a real operator*: return the Rational BY VALUE, built right in the return statement: return Rational(...). The compiler constructs the result directly in the caller's variable (return value optimization), so no copy is made, which main checks.`}
+  sampleLog={`3/8
+1/8
+copies 0`}
+  starter={`Rational* multiply(const Rational& a, const Rational& b) {
+    return new Rational(a.num * b.num, a.den * b.den);    // TODO
+}
+
+// TODO: Rational operator*(const Rational& a, const Rational& b)
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+using namespace std;
+
+struct Rational {
+    static int copies;
+    int num, den;
+    Rational(int n, int d) : num(n), den(d) {}
+    Rational(const Rational& o) : num(o.num), den(o.den) { copies++; }
+};
+int Rational::copies = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    Rational half(1, 2), quarter(1, 4), threeQ(3, 4);
+    Rational r = half * threeQ;
+    cout << r.num << "/" << r.den << endl;
+    Rational s = half * half * Rational(1, 2);
+    cout << s.num << "/" << s.den << endl;
+    (void)quarter;
+    cout << "copies " << Rational::copies << endl;
+    return 0;
+}
+`}
+  hint="Rational operator*(const Rational& a, const Rational& b) { return Rational(a.num * b.num, a.den * b.den); }"
+  solution={`Rational operator*(const Rational& a, const Rational& b) {
+    return Rational(a.num * b.num, a.den * b.den);
+}
+`}
+  sourceChecks={[{name: 'no heap', pattern: '\\bnew\\b', must: false, hint: 'return by value'}]}
+  tests={[{"name": "products", "equals": "3/8\n1/8\ncopies 0"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-4-efficiency"
+  title="Efficiency I check"
+  questions={[
+    {
+      prompt: 'What does the 80-20 rule tell you to do before optimizing?',
+      choices: ['Rewrite everything in assembly', 'Profile: a small part of the code accounts for most of the run time, and intuition about which part is usually wrong', 'Optimize the longest function', 'Inline everything'],
+      answer: 1,
+      why: 'Measure with real data, then optimize the hot 20%.',
+    },
+    {
+      prompt: 'Lazy evaluation means…',
+      choices: ['Never computing results', 'Postponing work until its result is actually needed, which skips the work entirely when it never is', 'Using threads', 'Caching everything at startup'],
+      answer: 1,
+      why: 'Examples: copy-on-write, loading fields on demand, deferring matrix expressions.',
+    },
+    {
+      prompt: 'A const getter needs to fill a cache. What lets it modify the cache member?',
+      choices: ['const_cast on this', 'Declaring the cache members mutable', 'Making the getter non-const', 'static members'],
+      answer: 1,
+      why: 'mutable says “not part of the logical state”.',
+    },
+    {
+      prompt: 'Why does vector double its capacity instead of growing by one?',
+      choices: ['To waste memory', 'Over-eager allocation amortizes the cost of copying: n pushes cost O(n) total, O(1) each on average', 'Because of alignment', 'It is required by the OS'],
+      answer: 1,
+      why: 'Growing by a constant amount would make n pushes O(n²).',
+    },
+    {
+      prompt: 'Which call creates an unnamed temporary?',
+      choices: ['f(const string& s) called with a string variable', 'f(const string& s) called with a C string literal "hi"', 'f(string& s) called with a string variable', 'None'],
+      answer: 1,
+      why: 'The literal must be converted to a string, and the temporary binds to the const reference. A non-const reference would reject it.',
+    },
+    {
+      prompt: 'Why should operator* return a Rational by value and not by reference?',
+      choices: ['References are slower', 'A reference to a local dangles, a reference to a static breaks expressions like (a*b == c*d), and a heap object leaks', 'Style only', 'Values can be virtual'],
+      answer: 1,
+      why: 'Return the constructor expression directly so the compiler can elide the copy (RVO; guaranteed for prvalues since C++17).',
+    },
+    {
+      prompt: 'for (auto s : names) over a vector<string>…',
+      choices: ['Is free', 'Copies every string; use const auto& s to read in place', 'Moves the strings out', 'Does not compile'],
+      answer: 1,
+      why: 'Hidden copies are the most common avoidable temporaries.',
+    },
+  ]}
+/>
+
+## Summary
+
+- Profile first: the 80-20 rule.
+- **Lazy:** defer work until it is needed (`mutable` caches, copy-on-write).
+- **Eager:** cache repeated results, prefetch, and grow geometrically.
+- Remove hidden temporaries: `const&` parameters, `const auto&` loops.
+- Return new objects by value, built in the `return` statement (RVO).
+
+
+Next: [5. Efficiency II: Conversions, op= and Virtual Costs](./lesson-5-efficiency-2).
