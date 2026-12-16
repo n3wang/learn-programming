@@ -311,22 +311,17 @@ export default function JavaApiDrillSimulator({
   const splitOn = Boolean(sideError || runResult);
 
   useEffect(() => {
-    const onFs = () => {
-      const el = rootRef.current;
-      setIsFullscreen(Boolean(el && document.fullscreenElement === el));
+    if (!isFullscreen) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
     };
-    document.addEventListener('fullscreenchange', onFs);
-    return () => document.removeEventListener('fullscreenchange', onFs);
-  }, []);
+  }, [isFullscreen]);
 
+  // CSS overlay, not the browser Fullscreen API, so Escape does not leave it.
   const toggleFullscreen = useCallback(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    if (document.fullscreenElement === el) {
-      document.exitFullscreen?.().catch(() => {});
-    } else {
-      el.requestFullscreen?.().catch(() => {});
-    }
+    setIsFullscreen((on) => !on);
   }, []);
 
   const toggleDocs = useCallback(() => setShowFrame((v) => !v), []);
@@ -534,8 +529,7 @@ export default function JavaApiDrillSimulator({
       const root = rootRef.current;
       if (!root) return;
       // Capture phase: beat CodeMirror so chords work while typing.
-      const inDrill =
-        root.contains(e.target) || document.fullscreenElement === root || root.contains(document.activeElement);
+      const inDrill = root.contains(e.target) || root.contains(document.activeElement);
       if (!inDrill) return;
 
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
