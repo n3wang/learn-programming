@@ -5,7 +5,8 @@ WORKDIR /app
 COPY package.json yarn.lock ./
 RUN yarn install --frozen-lockfile
 
-# Build static site
+# Build static site. The full SSG exceeds Node 20's default ~4GB heap.
+ENV NODE_OPTIONS="--max-old-space-size=8192"
 COPY . .
 RUN yarn build
 

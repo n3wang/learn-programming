@@ -303,8 +303,12 @@ export function webpackMemoryPlugin() {
           resolve: {alias: confettiAlias},
         };
       }
+      // One module at a time, no compile cache, no server source maps.
+      // The Docker build was dying at Node's default ~4GB heap during SSG.
       return {
         parallelism: 1,
+        cache: false,
+        devtool: false,
         resolve: {alias: confettiAlias},
       };
     },
