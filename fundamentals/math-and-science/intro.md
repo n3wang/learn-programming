@@ -165,7 +165,7 @@ Numerical experiments: what a computer can actually compute, and how truncation,
 
 ## Visual Complex Analysis
 
-Complex numbers as movements of the plane. A study companion to chapters 1 and 2 of Tristan Needham's *Visual Complex Analysis*, with every figure redrawn as a slider-driven animation.
+Complex numbers as movements of the plane. A study companion to all twelve chapters of Tristan Needham's *Visual Complex Analysis*, with every figure redrawn as a slider-driven animation.
 
 - [Overview](/fundamentals/math-and-science/visual-complex-analysis/intro) — how the interactive figures work, with a map from sections to book figures.
 - [1.1 Introduction: the complex plane](/fundamentals/math-and-science/visual-complex-analysis/01-01-complex-plane) — addition and multiplication as geometry; Bombelli’s cubic.
@@ -180,6 +180,53 @@ Complex numbers as movements of the plane. A study companion to chapters 1 and 2
 - [2.6 Multifunctions](/fundamentals/math-and-science/visual-complex-analysis/02-06-multifunctions) — branch points, cuts, single-valued branches.
 - [2.7 The logarithm function](/fundamentals/math-and-science/visual-complex-analysis/02-07-logarithm) — $\log z=\ln|z|+i\arg z$; general powers; $i^i$.
 - [2.8 Averaging over circles](/fundamentals/math-and-science/visual-complex-analysis/02-08-averaging) — centroids, polygons, Gauss’s Mean Value Theorem.
+- [3.2 Inversion](/fundamentals/math-and-science/visual-complex-analysis/03-02-inversion) — circles to circles, angles reversed, spheres to spheres.
+- [3.3 Applications of Inversion](/fundamentals/math-and-science/visual-complex-analysis/03-03-inversion-applications) — touching circles, a quadrilateral with orthogonal diagonals, Ptolemy.
+- [3.4 The Riemann Sphere](/fundamentals/math-and-science/visual-complex-analysis/03-04-riemann-sphere) — the plane wrapped on a ball, and $\infty$ as an ordinary point.
+- [3.5 Möbius: Basic Results](/fundamentals/math-and-science/visual-complex-analysis/03-05-mobius-basics) — four simple steps, circles, symmetry, the cross-ratio.
+- [3.6 Möbius as Matrices](/fundamentals/math-and-science/visual-complex-analysis/03-06-mobius-matrices) — composition as matrix multiplication, and eigenvectors.
+- [3.7 – 3.8 Classification](/fundamentals/math-and-science/visual-complex-analysis/03-07-mobius-classification) — elliptic, hyperbolic, loxodromic and parabolic motions.
+- [3.9 Automorphisms of the Disc](/fundamentals/math-and-science/visual-complex-analysis/03-09-disc-automorphisms) — the motions of the disc, and Riemann’s mapping theorem.
+- [4.1 – 4.3 The Amplitwist](/fundamentals/math-and-science/visual-complex-analysis/04-01-amplitwist-concept) — why a derivative is a small expansion with a rotation.
+- [4.4 – 4.5 Complex Derivative](/fundamentals/math-and-science/visual-complex-analysis/04-04-complex-derivative) — amplitwists of $z^2$, $\bar z$ and others.
+- [4.6 – 4.7 Conformal = Analytic](/fundamentals/math-and-science/visual-complex-analysis/04-06-conformal-analytic) — angles kept, sheets torn, critical points.
+- [4.8 Cauchy–Riemann](/fundamentals/math-and-science/visual-complex-analysis/04-08-cauchy-riemann) — the two equations from one tiny square.
+- [5.1 – 5.2 Cauchy–Riemann Revealed](/fundamentals/math-and-science/visual-complex-analysis/05-01-cauchy-riemann-revealed) — the polar form, and how rigid analytic maps are.
+- [5.3 – 5.5 Rules](/fundamentals/math-and-science/visual-complex-analysis/05-03-rules-of-differentiation) — $\log z$, the chain rule, products and inverses as pictures.
+- [5.6 – 5.8 Powers and eᶻ](/fundamentals/math-and-science/visual-complex-analysis/05-06-power-and-exponential) — $z^n$ and $e^z$ without a limit in sight.
+- [5.9 Curvature](/fundamentals/math-and-science/visual-complex-analysis/05-09-curvature) — how a map bends lines: one number for all directions.
+- [5.10 Celestial Mechanics](/fundamentals/math-and-science/visual-complex-analysis/05-10-celestial-mechanics) — elliptical orbits, and from Hooke’s law to Newton’s.
+- [5.11 Analytic Continuation](/fundamentals/math-and-science/visual-complex-analysis/05-11-analytic-continuation) — one function from a scrap of information, and reflection.
+- [6.1 Parallels and Curvature](/fundamentals/math-and-science/visual-complex-analysis/06-01-curved-surfaces) — parallels, bending a sheet, Gauss’s curvature.
+- [6.2 Spherical Geometry](/fundamentals/math-and-science/visual-complex-analysis/06-02-spherical-geometry) — rotations as reflections, as Möbius maps, as quaternions.
+- [6.3 The Hyperbolic Plane](/fundamentals/math-and-science/visual-complex-analysis/06-03-hyperbolic-plane) — the tractrix, its surface, and a map of it on the half-plane.
+- [6.3 Hyperbolic Motions](/fundamentals/math-and-science/visual-complex-analysis/06-04-hyperbolic-motions) — h-rotations, limit rotations, h-translations, triangles.
+- [6.3 Disc, Hemisphere, Space](/fundamentals/math-and-science/visual-complex-analysis/06-05-disc-and-space-models) — Poincaré’s disc, Klein’s disc, hyperbolic space.
+- [7.1 Winding Numbers](/fundamentals/math-and-science/visual-complex-analysis/07-01-winding-number) — counting turns, the crossing rule, Hopf’s theorem.
+- [7.4 The Argument Principle](/fundamentals/math-and-science/visual-complex-analysis/07-04-argument-principle) — counting roots by looking at a loop.
+- [7.6 Rouché and Maxima](/fundamentals/math-and-science/visual-complex-analysis/07-06-rouche-and-maxima) — a dog on a lead, and why maxima sit on the edge.
+- [7.8 Schwarz–Pick Lemma](/fundamentals/math-and-science/visual-complex-analysis/07-08-schwarz-pick) — analytic maps of the disc never increase h-distance.
+- [7.9 Generalized Argument Principle](/fundamentals/math-and-science/visual-complex-analysis/07-09-generalized-argument-principle) — poles count negatively; essential singularities.
+- [8.3 The Complex Integral](/fundamentals/math-and-science/visual-complex-analysis/08-02-complex-integral) — a sum of little turned arrows.
+- [8.4 Inversion and Powers](/fundamentals/math-and-science/visual-complex-analysis/08-04-inversion-conjugation-powers) — why $2\pi i$, area from $\bar z$, and powers.
+- [8.8 The Fundamental Theorem](/fundamentals/math-and-science/visual-complex-analysis/08-08-fundamental-theorem) — antiderivatives, $\log$ as an integral, parts.
+- [8.10 Cauchy's Theorem](/fundamentals/math-and-science/visual-complex-analysis/08-10-cauchy-theorem) — a net of small squares that all cancel.
+- [9.1 Cauchy's Formula](/fundamentals/math-and-science/visual-complex-analysis/09-01-cauchy-formula) — the rim decides everything inside.
+- [9.2 Taylor Series](/fundamentals/math-and-science/visual-complex-analysis/09-02-taylor-series) — all derivatives at once, and power series.
+- [9.3 Calculus of Residues](/fundamentals/math-and-science/visual-complex-analysis/09-03-calculus-of-residues) — real integrals and $\sum1/n^2$ from poles.
+- [9.4 Laurent Series](/fundamentals/math-and-science/visual-complex-analysis/09-04-laurent-series) — series in a ring.
+- [10.1 Vector Fields](/fundamentals/math-and-science/visual-complex-analysis/10-01-vector-fields) — a function as arrows, and as a flow.
+- [10.2 The Index](/fundamentals/math-and-science/visual-complex-analysis/10-02-index) — a whole number for each singular point.
+- [10.3 Poincaré–Hopf](/fundamentals/math-and-science/visual-complex-analysis/10-03-poincare-hopf) — hairy balls, doughnuts, and $V-E+F$.
+- [11.1 Flux and Work](/fundamentals/math-and-science/visual-complex-analysis/11-01-flux-and-work) — divergence, curl, Gauss and Stokes.
+- [11.2 Pólya's Field](/fundamentals/math-and-science/visual-complex-analysis/11-02-polya-vector-field) — $\int H\,dz$ = work + $i$ flux.
+- [11.2 Multipoles](/fundamentals/math-and-science/visual-complex-analysis/11-02b-multipoles) — poles as sources, vortices, dipoles and quadrupoles.
+- [11.3 The Complex Potential](/fundamentals/math-and-science/visual-complex-analysis/11-03-complex-potential) — one analytic function for a whole flow.
+- [12.1–12.2 Harmonic Duals](/fundamentals/math-and-science/visual-complex-analysis/12-01-harmonic-duals) — helicoid to catenoid, and a test with squares.
+- [12.3–12.4 Complex Gradient](/fundamentals/math-and-science/visual-complex-analysis/12-03-complex-gradient) — $\nabla$ as a complex number, curvature as a flow.
+- [12.5 Flow Around an Obstacle](/fundamentals/math-and-science/visual-complex-analysis/12-05-flow-around-obstacles) — spinning cylinders, image sources, ellipses.
+- [12.6 Riemann's Mapping Theorem](/fundamentals/math-and-science/visual-complex-analysis/12-06-riemann-mapping) — a fluid finds the conformal map.
+- [12.7 Dirichlet's Problem](/fundamentals/math-and-science/visual-complex-analysis/12-07-dirichlet-problem) — temperature as what a hyperbolic observer sees.
 
 ## Planned Topics
 

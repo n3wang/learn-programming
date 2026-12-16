@@ -11,8 +11,16 @@ const ring = (n, r, c = O, t0 = 0) => C.range(n).map((k) => add(c, pol(r, t0 + (
 const levels = (g, n) => C.range(2 * n + 1).map((k) => (k - n) * g);
 const trace = (V, z, len, o = {}) => [...stream(V, z, -len, {ds: 0.05, ...o}).reverse(), ...stream(V, z, len, {ds: 0.05, ...o}).slice(1)];
 const flows = (V, seeds, len, c = 'a', o = {}, w = 1.3) => seeds.map((z) => { const l = trace(V, z, len, o); return [L(l, {c, w}), chevron(l, 0.5, c)]; });
-/** Apply a map to every segment of a set of contour lines. */
-const through = (items, g, big = 40) => items.map((it) => { const segs = it.segs.map((s) => s.map(g)).filter((s) => s.every((z) => abs(z) < big)); return {...it, segs, pts: segs.flat()}; }).filter((it) => it.segs.length);
+/** Apply a map to every point of a set of contour lines, cutting them where they run off the picture. */
+const through = (items, g, big = 40) => items.map((it) => {
+  const segs = [];
+  for (const s of it.segs) {
+    let run = [];
+    for (const z of s.map(g)) { if (abs(z) < big) run.push(z); else { if (run.length > 1) segs.push(run); run = []; } }
+    if (run.length > 1) segs.push(run);
+  }
+  return {...it, segs, pts: segs.flat()};
+}).filter((it) => it.segs.length);
 /** Level curves of F(w) outside (s from 0 up) or inside (s below 0) the unit circle, drawn after the map g. */
 const ringContours = (Fn, [s0, s1], lv, g, o = {}, n = 34) => through(contour(([s, t]) => Fn(C.exp([s, t])), [s0, s1], [0, TAU], lv, n, o), ([s, t]) => g(C.exp([s, t])));
 const DISC = arc(O, 1, 0, TAU, 120);
@@ -114,7 +122,7 @@ export const CH12_HARMONIC = {
         base.push(z);
         if (arg(z) < 0 || (j > 4 && arg(z) > 1.65)) break;
       }
-      const up = (z0) => { let z = z0; const out = [z]; for (let m = 0; m < 6; m++) { for (let i = 0; i < 10; i++) { const g = grad(z); z = add(z, scale(g, du / 10 / abs(g) ** 2)); } out.push(z); } return out; };
+      const up = (z0) => { let z = z0; const out = [z]; for (let m = 0; m < 6; m++) { for (let i = 0; i < 10; i++) { const g = grad(z); z = add(z, scale(g, du / 10 / abs(g) ** 2)); } for (let i = 0; i < 2; i++) { const g = grad(z); z = add(z, scale(g, (u0 + (m + 1) * du - u(z)) / abs(g) ** 2)); } out.push(z); } return out; };
       const rows = base.map(up);
       const cells = [];
       for (let j = 0; j + 1 < rows.length; j++) for (let m = 0; m < 6; m++) {
@@ -123,7 +131,11 @@ export const CH12_HARMONIC = {
         cells.push({q, r, m});
       }
       const last = cells.filter((x) => x.m === 5).map((x) => x.r);
-      const curvesK = C.range(7).map((m) => { const pts = C.sample((t) => { let z = pol(1.2, t); for (let i = 0; i < 25; i++) { const g = grad(z); z = add(z, scale(g, clamp((u0 + m * du - u(z)) / abs(g) ** 2, -0.4, 0.4))); } return z; }, 0.01, TAU + 0.01, 90); return L(pts, {c: 'muted', w: 1}); });
+      const curvesK = C.range(7).map((m) => {
+        const v = u0 + m * du;
+        const [p, q] = k === 2 ? [c * Math.cosh(v), c * Math.sinh(v)] : [Math.exp(v) * (k ? Math.sqrt(3.2) : 1), Math.exp(v)];
+        return L(C.sample((t) => [p * Math.cos(t), q * Math.sin(t)], 0, TAU, 120), {c: 'muted', w: 1});
+      });
       const h = [4, 4.2, 4.2][k];
       const ok = Math.max(...last) - Math.min(...last) < 0.12;
       return {
@@ -333,7 +345,7 @@ export const CH12_HARMONIC = {
       S('r', '|s|', 1.15, 3, 0.01, 1.9),
       S('t', 'direction of the dipole', 0, 360, 1, 100, '', DEG),
       S('m', 'reveal the images', 0, 1, 0.01, 0.35, '', {ms: 3000}),
-      S('yaw', 'turn the sphere', 0, 360, 1, 60, '', DEG),
+      S('yaw', 'turn the sphere', 0, 360, 1, 240, '', DEG),
     ],
     compute({k, r, t, m, yaw}) {
       const s = [r, 0];
@@ -343,17 +355,20 @@ export const CH12_HARMONIC = {
       // d/dz of conj F(1/z̄) = −conj(F′(1/z̄))/z²
       const H = (z) => sub(dF(z), sdiv(conj(dF(inv(conj(z)))), mul(z, z)));
       const V = (z) => conj(H(z));
-      const inside = (z) => abs(z) < 1;
       const near = r - 1;
-      const seedsOut = k === 1 ? C.range(9).map((j) => [r + 0.12 * 1.5 ** j, 0]) : k === 0 ? ring(26, 0.1, s, 0.06) : [0.12, 0.25, 0.5, 1, 2].flatMap((d) => [1, -1].map((g) => add(s, mul(mul(e, [0, 1]), [g * Math.min(d, 1.5), 0])))).filter((z) => abs(z) > 1.02);
-      const seedsIn = seedsOut.map((z) => inv(conj(z)));
-      const opt = {ds: 0.03, box: 5};
-      const outL = seedsOut.map((z) => trace(V, z, 12, {...opt, stop: (w) => abs(w) < 0.999 || abs(sub(w, s)) < 0.06}));
-      const inL = seedsIn.map((z) => trace(V, z, 5, {ds: 0.012, box: 5, stop: (w) => !inside(w) || abs(sub(w, q)) < 0.03 || abs(w) < 0.02}));
+      // Outside: integrate from the source, or draw level curves of Ψ. Inside: the same lines, inverted.
+      const Psi = k === 1
+        ? (z) => Math.log(abs(sub(inv(conj(z)), s)) / abs(sub(z, s)))
+        : (z) => -mul(e, inv(sub(z, s)))[1] + mul(e, inv(sub(inv(conj(z)), s)))[1];
+      const steps = k === 1 ? levels(0.3, 12) : [0.06, 0.15, 0.3, 0.5, 0.8, 1.2, 1.8, 2.6, 4].flatMap((v) => [v, -v]);
+      const outL = k === 0
+        ? ring(26, 0.1, s, 0.06).map((z) => trace(V, z, 12, {ds: 0.03, box: 5, stop: (w) => abs(w) < 0.999 || abs(sub(w, s)) < 0.06}))
+        : ringContours(Psi, [0, 2.4], steps.filter((v) => v), (z) => z, {jump: k === 1 ? 1.2 : 3}, 80).flatMap((it) => it.segs).filter((l) => l.length > 4);
+      const inL = outL.map((l) => l.map((z) => inv(conj(z))));
       const cam = camera(rad(yaw), rad(15));
       return {
         panels: [
-          P('Plane', [-3.2, 4.2], [-3.2, 3.2], [outL.map((l) => [L(l, {c: 'a', w: 1.3}), chevron(l, 0.5, 'a')]), inL.map((l) => L(l, {c: 'd', w: 0.9})), F(DISC, 'muted', {fo: 0.96 * (1 - m), w: 0}), L(DISC, OUT), D(s, 's', {c: 'b', r: 6}), m > 0.2 ? [D(q, '', {c: 'd', r: 4}), k < 2 ? D(O, '', {c: 'c', r: 4}) : []] : []], {axes: false}),
+          P('Plane', [-3.2, 4.2], [-3.2, 3.2], [outL.map((l) => [L(l, {c: 'a', w: 1.3}), k ? [] : chevron(l, 0.5, 'a')]), k ? field((z) => (abs(z) < 1.1 ? O : V(z)), [-3.2, 4.2], [-3.2, 3.2], 13, {o: 0.6}) : [], inL.map((l) => L(l, {c: 'd', w: 0.9})), F(DISC, 'muted', {fo: 0.96 * (1 - m), w: 0}), L(DISC, OUT), D(s, 's', {c: 'b', r: 6}), m > 0.2 ? [D(q, '', {c: 'd', r: 4}), k < 2 ? D(O, '', {c: 'c', r: 4}) : []] : []], {axes: false}),
           PO('Riemann sphere', 1.2, [globe(cam, {}), onSphere(cam, DISC.map(toSphere), {c: 'ink', w: 2.6}), outL.map((l) => onSphere(cam, l.map(toSphere), {c: 'a', w: 1.2})), inL.map((l) => onSphere(cam, l.map(toSphere), {c: 'd', w: 1})), spot(cam, toSphere(s), 's', {c: 'b', r: 5}), spot(cam, toSphere(q), '', {c: 'd', r: 5})], {axes: false}),
         ],
         stats: [['image at 1/s̄', f(1 / r)], ['also at 0', k === 0 ? 'an equal sink' : k === 1 ? 'a vortex that balances the image' : 'nothing'], ['flow across |z| = 1 at i', f(Math.abs(V([0, 1])[1]), 4)]],

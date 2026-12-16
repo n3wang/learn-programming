@@ -1,9 +1,17 @@
 import React, {useId} from 'react';
+import {toneForExactLabel} from '../../lesson/varColors';
 import styles from './complex.module.css';
 
 const H = 340; // every panel is H units tall, so text is the same size everywhere
 
 const col = (c) => `var(--cx-${c ?? 'ink'})`;
+
+/** A plain black mark labelled with one letter picks up that letter’s colour. */
+function withLetterColor(it) {
+  if (it.c && it.c !== 'ink') return it;
+  const tone = toneForExactLabel(it.label || it.s || '');
+  return tone ? {...it, c: tone} : it;
+}
 
 /** Split "e^{iθ}" / "c_{1}" into raised and lowered tspans. */
 function rich(s) {
@@ -74,6 +82,7 @@ export default function PlaneView({panel}) {
   const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
   const draw = (it, i) => {
+    it = withLetterColor(it);
     switch (it.t) {
       case 'line': {
         const pts = it.pts.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).map(px);
@@ -101,7 +110,7 @@ export default function PlaneView({panel}) {
             key={i}
             d={it.segs
               .map((s) => s.map(px))
-              .map(([p, q]) => `M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`)
+              .map((l) => l.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(''))
               .join('')}
             fill="none"
             stroke={col(it.c)}

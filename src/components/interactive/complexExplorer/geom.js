@@ -214,33 +214,58 @@ export function stream(V, z0, len, {ds = 0.04, box = 8, stop} = {}) {
   return pts;
 }
 
-/** Level curves of g on a box (marching squares), as separate short segments joined into one path per level. */
+/** Level curves of g on a box (marching squares), joined into long lines: one path per level. */
 export function contour(g, [x0, x1], [y0, y1], levels, n = 60, o = {}) {
   const m = Math.max(4, Math.round((n * (y1 - y0)) / (x1 - x0)));
-  const X = (i) => x0 + ((x1 - x0) * i) / n;
-  const Y = (j) => y0 + ((y1 - y0) * j) / m;
-  const V = C.range(n + 1).map((i) => C.range(m + 1).map((j) => g([X(i), Y(j)])));
-  const out = [];
-  for (const lv of levels) {
-    const segs = [];
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < m; j++) {
-        const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-        const h = q.map(([a, b]) => V[a][b] - lv);
-        if (!h.every(Number.isFinite) || Math.max(...h) - Math.min(...h) > (o.jump ?? Infinity)) continue;
+  const [dx, dy] = [(x1 - x0) / n, (y1 - y0) / m];
+  const V = new Float64Array((n + 1) * (m + 1));
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) V[i * (m + 1) + j] = g([x0 + dx * i, y0 + dy * j]);
+  const jump = o.jump ?? Infinity;
+  const ls = [...levels].sort((a, b) => a - b);
+  const nets = ls.map(() => ({pt: new Map(), next: new Map()}));
+  const lower = (v) => { let [a, b] = [0, ls.length]; while (a < b) { const c = (a + b) >> 1; if (ls[c] < v) a = c + 1; else b = c; } return a; };
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      const c = i * (m + 1) + j;
+      const h = [V[c], V[c + m + 1], V[c + m + 2], V[c + 1]];
+      const [lo, hi] = [Math.min(...h), Math.max(...h)];
+      if (!(Number.isFinite(lo) && Number.isFinite(hi)) || hi - lo > jump) continue;
+      for (let l = lower(lo); l < ls.length && ls[l] < hi; l++) {
+        const lv = ls[l];
+        const {pt, next} = nets[l];
         const hit = [];
         for (let k = 0; k < 4; k++) {
-          const [p, r] = [h[k], h[(k + 1) % 4]];
-          if (p > 0 !== r > 0) {
-            const t = p / (p - r);
-            const [a, b] = [q[k], q[(k + 1) % 4]];
-            hit.push([X(a[0] + (b[0] - a[0]) * t), Y(a[1] + (b[1] - a[1]) * t)]);
-          }
+          const [p, r] = [h[k] - lv, h[(k + 1) % 4] - lv];
+          if (p > 0 === r > 0) continue;
+          const t = p / (p - r);
+          // Every grid edge has a number, shared by the two cells beside it.
+          const id = 2 * [c, c + m + 1, c + 1, c][k] + (k % 2);
+          if (!pt.has(id)) pt.set(id, [[x0 + dx * (i + t), y0 + dy * j], [x0 + dx * (i + 1), y0 + dy * (j + t)], [x0 + dx * (i + 1 - t), y0 + dy * (j + 1)], [x0 + dx * i, y0 + dy * (j + 1 - t)]][k]);
+          hit.push(id);
         }
-        for (let k = 0; k + 1 < hit.length; k += 2) segs.push([hit[k], hit[k + 1]]);
+        for (let k = 0; k + 1 < hit.length; k += 2) {
+          const [a, b] = [hit[k], hit[k + 1]];
+          if (next.has(a)) next.get(a).push(b); else next.set(a, [b]);
+          if (next.has(b)) next.get(b).push(a); else next.set(b, [a]);
+        }
       }
     }
-    if (segs.length) out.push({t: 'segs', segs, c: 'muted', w: 1.2, ...o, pts: segs.flat()});
   }
-  return out;
+  return nets.flatMap(({pt, next}) => {
+    const segs = [];
+    const walk = (from) => {
+      const line = [pt.get(from)];
+      for (let a = from; next.get(a).length; ) {
+        const b = next.get(a).pop();
+        const back = next.get(b);
+        back.splice(back.indexOf(a), 1);
+        line.push(pt.get(b));
+        a = b;
+      }
+      if (line.length > 1) segs.push(line);
+    };
+    for (const [a, v] of next) if (v.length === 1) walk(a);
+    for (const [a, v] of next) if (v.length) walk(a);
+    return segs.length ? [{t: 'segs', c: 'muted', w: 1.2, ...o, segs, pts: segs.flat()}] : [];
+  });
 }

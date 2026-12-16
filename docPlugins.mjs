@@ -2,6 +2,8 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import {createRequire} from 'module';
 import {GlobExcludeDefault} from '@docusaurus/utils';
+import {katexTrust} from './src/utils/katexOptions.js';
+import {remarkVcaLetters} from './src/remark/vcaLetters.js';
 
 const require = createRequire(import.meta.url);
 const defaultSidebar = require.resolve('./sidebars.js');
@@ -13,7 +15,7 @@ const fundamentalsSidebar = require.resolve('./sidebars.fundamentals.js');
  * - curly “ ” in prose that leaks into math tokenization
  */
 function katexStrict(errorCode, errorMsg) {
-  if (errorCode === 'newLineInDisplayMode') {
+  if (errorCode === 'newLineInDisplayMode' || errorCode === 'htmlExtension') {
     return 'ignore';
   }
   if (
@@ -27,7 +29,8 @@ function katexStrict(errorCode, errorMsg) {
 }
 
 const mathRemark = [remarkMath];
-const mathRehype = [[rehypeKatex, {strict: katexStrict, throwOnError: false}]];
+const vcaRemark = [remarkMath, remarkVcaLetters];
+const mathRehype = [[rehypeKatex, {strict: katexStrict, throwOnError: false, trust: katexTrust}]];
 
 /** @type {Array<[string, import('@docusaurus/plugin-content-docs').Options]>} */
 const DOC_INSTANCES = [
@@ -183,7 +186,7 @@ function fundamentalsPlugin() {
   return docPlugin('fundamentals', {
     path: 'fundamentals',
     routeBasePath: 'fundamentals',
-    remarkPlugins: mathRemark,
+    remarkPlugins: vcaRemark,
     rehypePlugins: mathRehype,
     sidebarItemsGenerator: fundamentalsSidebarItemsGenerator,
     ...(exclude ? {exclude} : {}),

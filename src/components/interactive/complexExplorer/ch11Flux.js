@@ -168,10 +168,11 @@ export const CH11_FLUX = {
       const e = 1 / n;
       const g = 24;
       const cells = [];
+      const edge = egg(x, y, 1.35, 90);
       let [D2, C2] = [0, 0];
       for (let i = -3 * n; i < 4 * n; i++) for (let j = -3 * n; j < 4 * n; j++) {
         const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [a * e, b * e]);
-        if (q.every((z) => wind(egg(x, y, 1.35, 90), z) === 1)) cells.push(q);
+        if (q.every((z) => Math.hypot(z[0] - x, z[1] - y) < 1.7 && wind(edge, z) === 1)) cells.push(q);
       }
       // Region integrals in polar strips about the centre.
       for (let i = 0; i < 180; i++) {

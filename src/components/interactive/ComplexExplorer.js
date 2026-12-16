@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import MathText from '@site/src/components/ProblemSet/MathText';
-import {colorTex} from '@site/src/components/lesson/varColors';
+import {colorTex, toneForParam} from '@site/src/components/lesson/varColors';
 import CEBlock from '@site/src/components/interactive/shell/CEBlock';
 import PlaneView, {panelRatio} from './complexExplorer/PlaneView';
 import {getComplexPreset} from './complexExplorer/presets';
@@ -51,7 +51,8 @@ function useSweep(params, values, setValues) {
 
 function Param({p, value, playing, onPlay, onChange}) {
   const decimals = p.step >= 1 ? 0 : p.step >= 0.1 ? 1 : 2;
-  const ink = p.color ? {'--slider-ink': `var(--cx-${p.color})`} : undefined;
+  const tone = toneForParam(p);
+  const ink = tone ? {'--slider-ink': `var(--cx-${tone})`} : undefined;
   return (
     <div style={ink}>
       <div className={styles.paramHead}>

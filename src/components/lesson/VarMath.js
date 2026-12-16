@@ -72,9 +72,21 @@ function useTocSlot() {
 
 const LETTER_KEY_OPEN = 'lp.letterKeyOpen';
 
+function listIds(ids) {
+  if (typeof ids === 'string') return ids.split(/\s+/).filter(Boolean);
+  return ids || [];
+}
+
 /** Colour key for the letters named in `ids`. On a wide page it sits in the right-hand column. */
-export function VarKey({ids}) {
-  const rows = (ids || []).map((id) => VAR_LETTERS[id]).filter(Boolean);
+export function VarKey({ids, notes}) {
+  const rows = listIds(ids)
+    .map((id) => {
+      const row = VAR_LETTERS[id];
+      if (!row) return null;
+      const what = notes && notes[id] ? notes[id] : row.what;
+      return {...row, id, what};
+    })
+    .filter(Boolean);
   const host = useTocSlot();
   const [open, setOpen] = useState(true);
 
@@ -109,7 +121,7 @@ export function VarKey({ids}) {
       {open ? (
       <ul className="cx-var-key">
         {rows.map((row) => (
-          <li key={row.say + row.what}>
+          <li key={row.id}>
             <span className={`cx-var-swatch cx-var-${row.tone}`}>
               {row.read ? <span className="cx-var-read">{row.read}</span> : null}
               <span className="cx-var-glyph" aria-hidden={row.read ? 'true' : undefined}>
