@@ -2,7 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import katex from 'katex';
 import {katexRenderOptions} from '@site/src/utils/katexOptions';
-import {VAR_LETTERS, colorTex} from './varColors';
+import {BOOK_NOTES, VAR_LETTERS, colorTex} from './varColors';
 
 function renderTex(tex, display) {
   return katex.renderToString(colorTex(tex), katexRenderOptions({displayMode: display}));
@@ -78,7 +78,8 @@ function listIds(ids) {
 }
 
 /** Colour key for the letters named in `ids`. On a wide page it sits in the right-hand column. */
-export function VarKey({ids, notes}) {
+export function VarKey({ids, notes: own, book}) {
+  const notes = own ?? BOOK_NOTES[book];
   const rows = listIds(ids)
     .map((id) => {
       const row = VAR_LETTERS[id];

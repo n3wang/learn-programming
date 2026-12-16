@@ -62,7 +62,7 @@ function Head({from, to, c, size = 8}) {
 export const panelRatio = (p) => p.ratio ?? (p.x[1] - p.x[0]) / (p.y[1] - p.y[0]);
 
 /** One plane (or 3-D scene, when axes === false) drawn from a list of items. */
-export default function PlaneView({panel}) {
+export default function PlaneView({panel, imaginary = true}) {
   const clip = useId();
   const {x, y, items, title, axes = true} = panel;
   const W = H * panelRatio(panel);
@@ -223,7 +223,7 @@ export default function PlaneView({panel}) {
                 {!zero && ty > 10 && ty < H - 10 ? (
                   <text x={clampTo(origin[0] - 4, 24, W - 4)} y={ty + 3} textAnchor="end" className={styles.tick}>
                     {num}
-                    {panel.ratio ? '' : 'i'}
+                    {panel.ratio || !(panel.imaginary ?? imaginary) ? '' : 'i'}
                   </text>
                 ) : null}
               </g>

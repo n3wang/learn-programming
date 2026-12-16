@@ -92,6 +92,124 @@ export const VAR_LETTERS = {
   sin: letter('sin', 'c', 'sin', 'Sine. On the unit circle, the vertical part.', {tex: '\\sin', read: 'sine'}),
 };
 
+/** Letters used by the algebra books only, so complex analysis leaves them black. */
+const GROUP_ONLY = {
+  e: letter('e', 'theta', 'e', ''),
+  U: letter('U', 'u', 'U', ''),
+  W: letter('W', 'w', 'W', ''),
+  tau: letter('tau', 't', 'τ', '', {tex: '\\tau', read: 'tau'}),
+  mu: letter('mu', 'b', 'μ', '', {tex: '\\mu', read: 'mu'}),
+  chi: letter('chi', 'phi', 'χ', '', {tex: '\\chi', read: 'chi'}),
+};
+Object.assign(VAR_LETTERS, GROUP_ONLY);
+
+/** What each letter stands for in the group theory lessons. */
+const GROUP_NOTES = {
+  a: 'A mirror line, or a group element (a generator) named a.',
+  b: 'A second mirror line, or a second generator.',
+  c: 'A third mirror line or generator, or a constant.',
+  d: 'A rotation, usually the smallest turn of a regular polygon. With two points, a distance.',
+  e: 'The identity element of a group: the move that changes nothing.',
+  f: 'A function, or an isometry.',
+  g: 'An element of a group.',
+  h: 'Another element of a group, often one from a subgroup H.',
+  i: 'An index, or one of the quaternion units.',
+  j: 'An index, or one of the quaternion units.',
+  k: 'A whole number, a power, or a quaternion unit.',
+  l: 'A straight line, or a whole number.',
+  m: 'A whole number, such as a second order or a second power.',
+  n: 'A whole number: the sides of a polygon, an order, or a power.',
+  p: 'A prime number, or the sides of a polygon.',
+  q: 'A second prime number, or the polygons at a corner.',
+  r: 'A relation, or a radius.',
+  s: 'A reflection. A small letter below it names its mirror line.',
+  t: 'A translation, a transposition, or the progress of a movement.',
+  u: 'A word or an element of a group.',
+  v: 'The arrow of a translation, or a word.',
+  w: 'A word: a row of generators and their inverses.',
+  x: 'An element of a set that a group acts on, a generator, or a coordinate.',
+  y: 'A second element, generator or coordinate.',
+  z: 'A third element, generator or coordinate.',
+  A: 'A point, or a set. With a number below it, an alternating group (the even permutations).',
+  B: 'A point, or a set.',
+  C: 'A point. C(G) is the centre of G: the elements that commute with all others.',
+  D: 'D with a number below it is a dihedral group: the symmetries of a regular polygon.',
+  E: 'The group of all isometries of the plane.',
+  F: 'A figure, or a free group.',
+  G: 'A group.',
+  H: 'A subgroup, or a second group.',
+  J: 'A subgroup inside another one.',
+  K: 'A conjugacy class, or a subgroup.',
+  L: 'A lattice or a length.',
+  M: 'A point, such as the centre of a cube.',
+  N: 'A normal subgroup.',
+  O: 'The orthogonal group: the isometries that keep the origin fixed.',
+  P: 'A point, or a group presentation.',
+  Q: 'A point, or the quaternion group. As ℚ, the rational numbers.',
+  R: 'The set of relations of a presentation, or a point. As ℝ, the real numbers.',
+  S: 'S with a number below it is a symmetric group: all permutations.',
+  T: 'The group of translations.',
+  U: 'A subgroup.',
+  V: 'A set of corners, or the Klein four-group.',
+  W: 'The symmetry group of the cube.',
+  X: 'A set that a group acts on, or a set of generators.',
+  Y: 'A second set.',
+  Z: 'The integers, ℤ. With a number below it, clock arithmetic with that many hours.',
+  alpha: 'An angle, or an isometry named alpha.',
+  beta: 'An angle, or an isometry named beta.',
+  gamma: 'An angle, or a path.',
+  Gamma: 'The Cayley graph of a group.',
+  delta: 'How thin triangles are: the delta of a hyperbolic space.',
+  epsilon: 'An exponent that is +1 or −1.',
+  theta: 'An angle.',
+  phi: 'A homomorphism: a map between groups that respects the operation.',
+  psi: 'A second homomorphism.',
+  Phi: 'A map from a Cayley graph into a space.',
+  pi: 'The number pi. A half turn is pi radians.',
+  sigma: 'A permutation.',
+  Sigma: 'A sum.',
+  tau: 'A translation.',
+  mu: 'A second translation.',
+  lambda: 'A scale factor.',
+  chi: 'The Euler number: corners minus edges plus faces.',
+};
+
+/** What each letter stands for in the linear algebra lessons. */
+const LINEAR_NOTES = {
+  a: 'A number (scalar), often a coefficient.', b: 'A second number, or the right-hand side of an equation.', c: 'A third number.', d: 'A number, or a degree.',
+  e: 'A basis vector. e₁, e₂, … often have length 1 and are perpendicular to each other.', f: 'A function, or a second orthonormal basis vector.', g: 'A second function.', h: 'A third function.',
+  i: 'An index. In complex numbers, the square root of −1.', j: 'An index, usually of a row.', k: 'An index or a power, usually of a column.', l: 'An index.',
+  m: 'A whole number: how many vectors, or how many rows.', n: 'A whole number: often the dimension, or how many columns.',
+  p: 'A polynomial.', q: 'A second polynomial.', r: 'A remainder, a rank, or a radius.', s: 'A singular value, or a second polynomial.', t: 'A real number that varies.',
+  u: 'A vector in a subspace U.', v: 'A vector.', w: 'A second vector.', x: 'A first coordinate, a variable, or a vector.', y: 'A second coordinate, or a vector.', z: 'A third coordinate, or a complex number.',
+  A: 'A matrix.', B: 'A second matrix.', C: 'A change-of-basis matrix. As ℂ, the complex numbers.', D: 'A diagonal matrix, or differentiation.', E: 'An eigenspace.', F: 'As 𝔽, the numbers in use: ℝ or ℂ.', G: 'A generalized eigenspace.',
+  H: 'A space.', I: 'The identity: the map that moves nothing.', J: 'A Jordan block.', L: 'L(V, W) is the space of all linear maps from V to W.', M: 'The matrix of a linear map.', N: 'A nilpotent operator.', O: 'The origin.',
+  P: 'A projection. P(F) is the space of polynomials.', Q: 'A matrix with perpendicular unit columns.', R: 'A second linear map, or an upper-triangular matrix. As ℝ, the real numbers.', S: 'A second linear map.', T: 'A linear map. From V to V it is called an operator.',
+  U: 'A subspace.', V: 'A vector space.', W: 'A second vector space, or a second subspace.', X: 'A third space.', Y: 'A space.', Z: 'A space. As ℤ, the whole numbers.',
+  alpha: 'An alternating form, or an angle.', beta: 'A bilinear form, or a number.', gamma: 'A number.', delta: 'A small number.', epsilon: 'A small positive number.', theta: 'An angle.', pi: 'The number pi. As a map, it sends v to the translate v + U.',
+  lambda: 'A number (scalar), very often an eigenvalue.', mu: 'A second number or eigenvalue.', sigma: 'A permutation.', tau: 'A bilinear map to a tensor product.', phi: 'A linear functional: a linear map whose values are numbers.', psi: 'A second linear functional.', Sigma: 'A sum.',
+};
+
+/** What each letter stands for in the abstract algebra lessons. */
+const ALGEBRA_NOTES = {
+  a: 'An element of a group, a ring or a field, or a whole number.', b: 'A second element.', c: 'A third element.', d: 'A divisor, often the greatest common divisor, or a degree.', e: 'An idempotent (e² = e), or an exponent.',
+  f: 'A polynomial, or a map.', g: 'An element of a group, or a second polynomial.', h: 'A second group element, or a third polynomial.', i: 'An index, or the square root of −1.', j: 'An index, or a quaternion unit.', k: 'A whole number, a quaternion unit, or a field.', l: 'A whole number.',
+  m: 'A whole number, or an element of a module.', n: 'A whole number: a modulus, a degree or a dimension.', p: 'A prime number, or a polynomial.', q: 'A second prime, a power of a prime, or a quotient.', r: 'A rotation in a group, an element of a ring, or a remainder.', s: 'A reflection in a group, or an element of a ring.', t: 'A variable, or a transcendental element.',
+  u: 'A unit: an element with an inverse.', v: 'A vector.', w: 'A vector or a word.', x: 'A variable, or an element.', y: 'A second variable or element.', z: 'A third variable or element, or a complex number.',
+  A: 'A matrix, a module, or an abelian group.', B: 'A second matrix or module.', C: 'A module or a curve. As ℂ, the complex numbers.', D: 'A set of denominators, or a whole number. With a number below it, a dihedral group.', E: 'A field between two others.', F: 'A field: a place where you can add, subtract, multiply and divide. F with a number below it has that many elements.',
+  G: 'A group, often a Galois group.', H: 'A subgroup. In homology, a group that measures what is missing.', I: 'An ideal: the multiples in a generalized sense.', J: 'A second ideal, or a Jordan block.', K: 'A larger field, a kernel, or a second subgroup.', L: 'A third field.', M: 'A module, or a maximal ideal.', N: 'A normal subgroup, a submodule, or a norm.',
+  O: 'A ring of whole numbers inside a field.', P: 'A prime ideal, or a Sylow subgroup.', Q: 'A second prime ideal, or the quaternion group. As ℚ, the rational numbers.', R: 'A ring: a place where you can add, subtract and multiply. As ℝ, the real numbers.', S: 'A second ring, or a set. With a number below it, a symmetric group.', T: 'A linear map.',
+  U: 'A submodule or an open set.', V: 'A vector space, or the zeros of some polynomials.', W: 'A second vector space or variety.', X: 'A set, or a space.', Y: 'A second set or space.', Z: 'The whole numbers, ℤ. Z(G) is the centre of a group.',
+  alpha: 'A root of a polynomial, or a map.', beta: 'A second root, or a map.', gamma: 'A third root, or a map.', delta: 'A map, or a square root of the discriminant.', theta: 'An angle, or an element that generates a field.', lambda: 'An eigenvalue or a number.', mu: 'A multiplication map, or a number.', nu: 'A valuation: how often a prime divides.',
+  pi: 'The projection onto a quotient, a prime element, or the number 3.14…', rho: 'A root of 1, or a representation.', sigma: 'An automorphism or a permutation.', tau: 'A second automorphism or a transposition.', phi: 'A homomorphism. φ(n) counts the units modulo n.', psi: 'A second homomorphism, or a character.', chi: 'A character: the trace of each group element.',
+  zeta: 'A root of 1: a corner of a regular polygon on the unit circle.', Phi: 'A cyclotomic polynomial.', Sigma: 'A sum.', Delta: 'The discriminant.', epsilon: 'A sign, +1 or −1.', Pi: 'A product.',
+};
+
+/** Meanings for the Letters key, one table per book. */
+export const BOOK_NOTES = {group: GROUP_NOTES, linear: LINEAR_NOTES, algebra: ALGEBRA_NOTES};
+
+const inBook = (id, book) => Boolean(id && VAR_LETTERS[id]) && (Boolean(book) || !GROUP_ONLY[id]);
+
 export const LETTER_ORDER = Object.keys(VAR_LETTERS);
 
 const MACRO_ID = {};
@@ -148,12 +266,12 @@ function endOfGroup(tex, i) {
 }
 
 /** Colour known letters in a TeX string. Returns the TeX and the letter ids used. */
-export function colorLessonMath(tex) {
+export function colorLessonMath(tex, book) {
   const src = String(tex);
   const ids = [];
   const seen = new Set();
   const note = (id) => {
-    if (!VAR_LETTERS[id] || seen.has(id)) return;
+    if (!inBook(id, book) || seen.has(id)) return;
     seen.add(id);
     ids.push(id);
   };
@@ -177,7 +295,7 @@ export function colorLessonMath(tex) {
       if (macro) {
         const name = macro[0];
         const id = MACRO_ID[name];
-        if (id) {
+        if (inBook(id, book)) {
           note(id);
           out += emit(id, name, src, i);
           i += name.length;
@@ -204,13 +322,13 @@ export function colorLessonMath(tex) {
       }
     }
     const glyph = GLYPH_ID[src[i]];
-    if (glyph && !/^[A-Za-z]$/.test(src[i])) {
+    if (inBook(glyph, book) && !/^[A-Za-z]$/.test(src[i])) {
       note(glyph);
       out += emit(glyph, src[i], src, i);
       i += 1;
       continue;
     }
-    if (/[A-Za-z]/.test(src[i]) && VAR_LETTERS[src[i]]) {
+    if (/[A-Za-z]/.test(src[i]) && inBook(src[i], book)) {
       note(src[i]);
       out += emit(src[i], src[i], src, i);
       i += 1;
@@ -223,22 +341,22 @@ export function colorLessonMath(tex) {
 }
 
 /** `\v{theta}` and bare letters → KaTeX spans in those letters’ colours. */
-export function colorTex(tex) {
+export function colorTex(tex, book) {
   const withV = String(tex).replace(/\\v\{([A-Za-z]+)\}/g, (full, name) => {
     const row = VAR_LETTERS[name];
     if (!row) return full;
     return wrap(name, row.tex);
   });
-  return colorLessonMath(withV).tex;
+  return colorLessonMath(withV, book).tex;
 }
 
 function isolatedId(text) {
   const src = String(text);
   for (const ch of src) {
-    if (GLYPH_ID[ch] && !/^[A-Za-z]$/.test(ch)) return GLYPH_ID[ch];
+    if (inBook(GLYPH_ID[ch]) && !/^[A-Za-z]$/.test(ch)) return GLYPH_ID[ch];
   }
   const match = src.match(/(^|[^A-Za-z])([A-Za-z])(?![A-Za-z])/);
-  if (match && VAR_LETTERS[match[2]]) return match[2];
+  if (match && inBook(match[2])) return match[2];
   return null;
 }
 
@@ -269,5 +387,5 @@ export function toneForExactLabel(text) {
   const s = String(text || '').trim();
   if (!s) return null;
   const id = GLYPH_ID[s] || (s.length === 1 && VAR_LETTERS[s] ? s : null);
-  return id ? VAR_LETTERS[id].tone : null;
+  return inBook(id) ? VAR_LETTERS[id].tone : null;
 }

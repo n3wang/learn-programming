@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Highlight, themes} from 'prism-react-renderer';
 import useHtmlColorMode from '@site/src/components/codeWorkspace/useHtmlColorMode';
 import TranslatableParagraph from '@site/src/components/Translate/TranslatableParagraph';
+import MathText from '@site/src/components/ProblemSet/MathText';
 import {revealSegment} from '@site/src/data/lessonFlags/store';
 import styles from './styles.module.css';
 
@@ -72,6 +73,31 @@ function parsePrompt(q) {
   return {lead: raw, code: null, lang: 'text'};
 }
 
+/** Plain string, or KaTeX when the author wrote `$...$` / `$$...$$`. */
+function QuizMath({text}) {
+  if (text == null || text === '') {
+    return null;
+  }
+  const value = String(text);
+  if (!value.includes('$')) {
+    return value;
+  }
+  return <MathText text={value} />;
+}
+
+function wrongNote(q, kind) {
+  if (q?.whyWrong) {
+    return q.whyWrong;
+  }
+  if (kind === 'multi') {
+    return 'Not quite — adjust your selections and try again.';
+  }
+  if (kind === 'order') {
+    return 'Not quite — reorder and try again.';
+  }
+  return 'Not quite. Try a different option.';
+}
+
 function Prompt({q}) {
   const {lead, code, lang} = parsePrompt(q);
   const colorMode = useHtmlColorMode();
@@ -84,7 +110,13 @@ function Prompt({q}) {
   return (
     <div className={styles.promptBlock}>
       {lead ? (
-        <TranslatableParagraph className={styles.prompt}>{lead}</TranslatableParagraph>
+        <TranslatableParagraph
+          as={lead.includes('$$') ? 'div' : 'p'}
+          className={styles.prompt}
+          translateKey={lead}
+        >
+          <QuizMath text={lead} />
+        </TranslatableParagraph>
       ) : null}
       {code ? (
         <div className={styles.snippet}>
@@ -212,10 +244,15 @@ function arraysEqualAsSets(a, b) {
 }
 
 function ChoiceLabel({choice}) {
-  if (String(choice).includes('\n')) {
-    return <pre className={styles.choiceCode}>{choice}</pre>;
+  const text = choice == null ? '' : String(choice);
+  if (text.includes('\n') || looksLikeCode(text)) {
+    return <pre className={styles.choiceCode}>{text}</pre>;
   }
-  return <span>{choice}</span>;
+  return (
+    <span className={styles.choiceText}>
+      <QuizMath text={text} />
+    </span>
+  );
 }
 
 function OrderList({items, ids, onChange, disabled, status, correctIds}) {
@@ -735,7 +772,9 @@ export default function MultipleChoice({
         <section className={styles.quiz} aria-label={title}>
           <header className={styles.header}>
             <span className={styles.badge}>Essay</span>
-            <h3 className={styles.title}>{title}</h3>
+            <h3 className={styles.title}>
+              <QuizMath text={title} />
+            </h3>
           </header>
           <div className={styles.finish}>
             <p className={styles.scorePass}>
@@ -768,7 +807,9 @@ export default function MultipleChoice({
       <section className={styles.quiz} aria-label={title}>
         <header className={styles.header}>
           <span className={styles.badge}>Essay</span>
-          <h3 className={styles.title}>{title}</h3>
+          <h3 className={styles.title}>
+            <QuizMath text={title} />
+          </h3>
           <span className={styles.progress}>
             {essayStep + 1} / {total}
           </span>
@@ -798,11 +839,13 @@ export default function MultipleChoice({
               </div>
               <div className={styles.essayPane}>
                 <h4 className={styles.essayPaneTitle}>Reference</h4>
-                <p className={styles.essayPaneBody}>{refText}</p>
+                <p className={styles.essayPaneBody}>
+                  <QuizMath text={refText} />
+                </p>
                 {essayQ?.why ? (
                   <p className={styles.essayWhy}>
                     <strong>Why: </strong>
-                    {essayQ.why}
+                    <QuizMath text={essayQ.why} />
                   </p>
                 ) : null}
               </div>
@@ -880,7 +923,9 @@ export default function MultipleChoice({
       <section className={styles.quiz} aria-label={title}>
         <header className={styles.header}>
           <span className={styles.badge}>Quiz</span>
-          <h3 className={styles.title}>{title}</h3>
+          <h3 className={styles.title}>
+            <QuizMath text={title} />
+          </h3>
         </header>
         <div className={styles.finish}>
           <p className={styles.scorePass}>
@@ -917,12 +962,15 @@ export default function MultipleChoice({
       : kind === 'multi'
         ? 'Select all that apply, then check.'
         : 'Pick an answer to see if you are right.';
+  const missNote = wrongNote(q, kind);
 
   return (
     <section className={styles.quiz} aria-label={title}>
       <header className={styles.header}>
         <span className={styles.badge}>Quiz</span>
-        <h3 className={styles.title}>{title}</h3>
+        <h3 className={styles.title}>
+          <QuizMath text={title} />
+        </h3>
         <span className={styles.progress}>
           {state.step + 1} / {total}
         </span>
@@ -1020,18 +1068,27 @@ export default function MultipleChoice({
         ) : null}
 
         {state.status === 'right' ? (
-          <TranslatableParagraph className={styles.whyOk}>
-            {`Correct.${q.why ? ` ${q.why}` : ''}`}
+          <TranslatableParagraph
+            as={q.why && String(q.why).includes('$$') ? 'div' : 'p'}
+            className={styles.whyOk}
+            translateKey={`Correct.${q.why ? ` ${q.why}` : ''}`}
+          >
+            Correct.
+            {q.why ? (
+              <>
+                {' '}
+                <QuizMath text={q.why} />
+              </>
+            ) : null}
           </TranslatableParagraph>
         ) : null}
         {state.status === 'wrong' ? (
-          <TranslatableParagraph className={styles.why}>
-            {q.whyWrong ||
-              (kind === 'multi'
-                ? 'Not quite — adjust your selections and try again.'
-                : kind === 'order'
-                  ? 'Not quite — reorder and try again.'
-                  : 'Not quite. Try a different option.')}
+          <TranslatableParagraph
+            as={String(missNote).includes('$$') ? 'div' : 'p'}
+            className={styles.why}
+            translateKey={missNote}
+          >
+            <QuizMath text={missNote} />
           </TranslatableParagraph>
         ) : null}
       </div>

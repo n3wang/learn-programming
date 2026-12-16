@@ -105,6 +105,57 @@ const VCA_CHAPTERS = {
   12: '12. Flows and Harmonics',
 };
 
+/** Short chapter names for the Group Theory sidebar. */
+const GROUP_CHAPTERS = {
+  1: '1. Isometries',
+  2: '2. Groups',
+  3: '3. Subgroups and Maps',
+  4: '4. Groups in Action',
+  5: '5. Presentations',
+  6: '6. Products',
+  7: '7. Finite Groups',
+  8: '8. Abelian and Solvable',
+  9: '9. The Hyperbolic Plane',
+  10: '10. Hyperbolic Groups',
+};
+
+/** Short chapter names for the Linear Algebra sidebar. */
+const LINEAR_CHAPTERS = {
+  1: '1. Vector Spaces',
+  2: '2. Bases and Dimension',
+  3: '3. Linear Maps',
+  4: '4. Polynomials',
+  5: '5. Eigenvalues',
+  6: '6. Inner Products',
+  7: '7. Operators and Lengths',
+  8: '8. Jordan Form',
+  9: '9. Determinants',
+};
+
+/** Short chapter names for the Abstract Algebra sidebar. */
+const ALGEBRA_CHAPTERS = {
+  0: '0. Integers',
+  1: '1. Groups',
+  2: '2. Subgroups',
+  3: '3. Quotient Groups',
+  4: '4. Group Actions',
+  5: '5. Products of Groups',
+  6: '6. More Group Theory',
+  7: '7. Rings',
+  8: '8. Factorization',
+  9: '9. Polynomial Rings',
+  10: '10. Modules',
+  11: '11. Vector Spaces',
+  12: '12. Modules over PIDs',
+  13: '13. Field Extensions',
+  14: '14. Galois Theory',
+  15: '15. Algebra and Geometry',
+  16: '16. Dedekind Domains',
+  17: '17. Homological Algebra',
+  18: '18. Representations',
+  19: '19. Characters at Work',
+};
+
 function chapterNumber(item) {
   const label = String(item.label || '');
   const dotted = label.match(/^(\d+)\./);
@@ -114,12 +165,12 @@ function chapterNumber(item) {
 }
 
 /** Group the flat lesson list into chapters. Inactive chapters stay collapsed. */
-export function groupVisualComplexChapters(category) {
+export function groupVisualComplexChapters(category, names = VCA_CHAPTERS) {
   const loose = [];
   const groups = new Map();
   for (const item of category.items) {
     const n = item.type === 'doc' ? chapterNumber(item) : null;
-    if (!n) {
+    if (n === null) {
       loose.push(item);
       continue;
     }
@@ -130,7 +181,7 @@ export function groupVisualComplexChapters(category) {
     .sort((a, b) => a[0] - b[0])
     .map(([n, items]) => ({
       type: 'category',
-      label: VCA_CHAPTERS[n] || `Chapter ${n}`,
+      label: names[n] || `Chapter ${n}`,
       collapsible: true,
       collapsed: true,
       items,
@@ -142,6 +193,9 @@ function collapseMathBooks(items) {
   return items.map((item) => {
     if (item.type !== 'category') return item;
     if (item.label === 'Visual Complex Analysis') return groupVisualComplexChapters(item);
+    if (item.label === 'Group Theory') return groupVisualComplexChapters(item, GROUP_CHAPTERS);
+    if (item.label === 'Linear Algebra') return groupVisualComplexChapters(item, LINEAR_CHAPTERS);
+    if (item.label === 'Abstract Algebra') return groupVisualComplexChapters(item, ALGEBRA_CHAPTERS);
     if (item.label === 'Calculus' || item.label === 'Computational Physics') {
       return {...item, collapsible: true, collapsed: true};
     }

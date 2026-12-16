@@ -228,6 +228,56 @@ Complex numbers as movements of the plane. A study companion to all twelve chapt
 - [12.6 Riemann's Mapping Theorem](/fundamentals/math-and-science/visual-complex-analysis/12-06-riemann-mapping) — a fluid finds the conformal map.
 - [12.7 Dirichlet's Problem](/fundamentals/math-and-science/visual-complex-analysis/12-07-dirichlet-problem) — temperature as what a hyperbolic observer sees.
 
+## Group Theory
+
+Symmetry as something you can calculate with. A study companion to Stephan Rosebrock's *Visual Group Theory*, with every idea redrawn as a slider-driven figure.
+
+- [Overview](/fundamentals/math-and-science/group-theory/intro) — how the figures work, with a map from sections to book figures.
+- [1.1 Isometries](/fundamentals/math-and-science/group-theory/01-01-isometries) — turns, flips, shifts and glides.
+- [1.2 Figures & Permutations](/fundamentals/math-and-science/group-theory/01-02-figures-and-permutations) — corners that change places, and one move after another.
+- [1.3 Structure of Isometries](/fundamentals/math-and-science/group-theory/01-03-structure-of-isometries) — every movement made from at most three mirrors.
+- [1.4 Higher Dimensions](/fundamentals/math-and-science/group-theory/01-04-higher-dimensions) — the 24 turns and the mirrors of a cube.
+- [2.1 Definition of a Group](/fundamentals/math-and-science/group-theory/02-01-groups) — three rules, dihedral groups, a room of mirrors.
+- [2.2 Order & Abelian Groups](/fundamentals/math-and-science/group-theory/02-02-order-and-abelian) — when the order of two moves matters.
+- [2.3 Cyclic Groups](/fundamentals/math-and-science/group-theory/02-03-cyclic-groups) — clocks, and friezes that never end.
+- [2.4 Properties of Groups](/fundamentals/math-and-science/group-theory/02-04-properties-of-groups) — group tables as sudokus, socks and shoes.
+- [2.5 Order of an Element](/fundamentals/math-and-science/group-theory/02-05-order-of-elements) — cycles as wheels that turn together.
+- [3.1 Subgroups](/fundamentals/math-and-science/group-theory/03-01-subgroups) — figures inside figures, and a map of all subgroups.
+- [3.2 Cosets](/fundamentals/math-and-science/group-theory/03-02-cosets) — a polygon cut into equal parts, and Lagrange’s theorem.
+- [3.3 Homomorphisms](/fundamentals/math-and-science/group-theory/03-03-homomorphisms) — a number line wrapped around a clock.
+- [3.4 Normal Subgroups](/fundamentals/math-and-science/group-theory/03-04-normal-subgroups) — left against right, and tables made of blocks.
+- [3.5 Translations](/fundamentals/math-and-science/group-theory/03-05-translations) — each movement as a turn and a shift.
+- [4.1 Symmetric Group](/fundamentals/math-and-science/group-theory/04-01-symmetric-group) — strings and rings: even and odd permutations.
+- [4.2 Operations on Sets](/fundamentals/math-and-science/group-theory/04-02-group-actions) — where a point can go.
+- [4.3 Conjugation](/fundamentals/math-and-science/group-theory/04-03-conjugation) — the same movement, seen from elsewhere.
+- [4.4 Orbit and Stabilizer](/fundamentals/math-and-science/group-theory/04-04-orbit-stabilizer) — counting the symmetries of solids, and the class equation.
+- [4.5 Cayley Graphs](/fundamentals/math-and-science/group-theory/04-05-cayley-graphs) — maps of groups, also drawn on solids.
+- [4.6 Decomposition of the Plane](/fundamentals/math-and-science/group-theory/04-06-plane-decompositions) — tilings with one triangle for each element, and wallpapers.
+- [5.1 Presentations](/fundamentals/math-and-science/group-theory/05-01-presentations) — words as walks, relations as round trips.
+- [5.2 Free Groups](/fundamentals/math-and-science/group-theory/05-02-free-groups) — endless trees and a game of ping-pong.
+- [5.3 Tietze & Decidability](/fundamentals/math-and-science/group-theory/05-03-tietze-and-decidability) — one group with many faces, and questions no computer can answer.
+- [6.1 Direct Product](/fundamentals/math-and-science/group-theory/06-01-direct-product) — two clocks at once, and the turns of a box.
+- [6.2 Free Product](/fundamentals/math-and-science/group-theory/06-02-free-product) — two kinds of mirrors, and triangles joined like a tree.
+- [6.3 Semidirect Product](/fundamentals/math-and-science/group-theory/06-03-semidirect-product) — rings that run backwards or with longer steps.
+- [6.4 Discontinuous Groups](/fundamentals/math-and-science/group-theory/06-04-discontinuous-groups) — lattices, and shifts that crowd together.
+- [7.1 A Family of Examples](/fundamentals/math-and-science/group-theory/07-01-an-example) — a family of groups that can collapse.
+- [7.2 Sylow Theorems](/fundamentals/math-and-science/group-theory/07-02-sylow-theorems) — which subgroups a finite group must have.
+- [7.3 Groups of Small Order](/fundamentals/math-and-science/group-theory/07-03-small-groups) — all groups with up to 15 elements.
+- [7.4 The Orthogonal Group](/fundamentals/math-and-science/group-theory/07-04-orthogonal-group) — rosettes, and why crystals have no fivefold turns.
+- [7.5 Decompositions of the Sphere](/fundamentals/math-and-science/group-theory/07-05-regular-spheres) — the Platonic solids as maps on a ball.
+- [7.6 Counting Orbits](/fundamentals/math-and-science/group-theory/07-06-counting-orbits) — necklaces and painted cubes.
+- [8.1 Commutators](/fundamentals/math-and-science/group-theory/08-01-commutators) — walks that close only if the order does not matter.
+- [8.2 Abelian Groups](/fundamentals/math-and-science/group-theory/08-02-finite-abelian-groups) — sorting prime powers into one normal form.
+- [8.3 Solvable Groups](/fundamentals/math-and-science/group-theory/08-03-solvable-groups) — peeling groups like onions, and a walk that climbs.
+- [9.1 Axiomatic Geometry](/fundamentals/math-and-science/group-theory/09-01-axiomatic-geometry) — many parallels, and a ruler that shrinks.
+- [9.2 Isometries of the Hyperbolic Plane](/fundamentals/math-and-science/group-theory/09-02-hyperbolic-isometries) — a new kind of rotation, and triangles that are always thin.
+- [9.3 Hyperbolic Decompositions](/fundamentals/math-and-science/group-theory/09-03-hyperbolic-tilings) — infinitely many tilings, and groups of three mirrors.
+- [10.1 Van Kampen Diagrams](/fundamentals/math-and-science/group-theory/10-01-van-kampen-diagrams) — proofs made of tiles.
+- [10.2 Quasi-Isometries](/fundamentals/math-and-science/group-theory/10-02-quasi-isometries) — groups seen from far away.
+- [10.3 Isoperimetric Inequalities](/fundamentals/math-and-science/group-theory/10-03-isoperimetric-inequalities) — how much a fence can enclose.
+- [10.4 Hyperbolic Groups](/fundamentals/math-and-science/group-theory/10-04-hyperbolic-groups) — thin triangles, and a greedy method for words.
+- [10.5 Combings](/fundamentals/math-and-science/group-theory/10-05-combings) — two walkers who stay close together.
+
 ## Planned Topics
 
 ### Linear Algebra

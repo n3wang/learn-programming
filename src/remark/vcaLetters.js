@@ -17,6 +17,9 @@ function writeMath(node, tex) {
   }
 }
 
+/** Folder → book. The book decides what each letter in the key means. */
+const BOOKS = [['/group-theory/', 'group'], ['/linear-algebra/', 'linear'], ['/abstract-algebra/', 'algebra']];
+
 function walk(node, fn) {
   fn(node);
   if (Array.isArray(node.children)) {
@@ -25,19 +28,20 @@ function walk(node, fn) {
 }
 
 /**
- * On Visual Complex Analysis lessons, colour known letters in the math
+ * On Visual Complex Analysis, Group Theory, Linear Algebra and Abstract Algebra lessons, colour known letters in the math
  * and add the Letters key. The Euler page already has its own key.
  */
 export function remarkVcaLetters() {
   return (tree, file) => {
     const filePath = String(file.path || file.history?.[0] || '').replace(/\\/g, '/');
-    if (!filePath.includes('visual-complex-analysis')) return;
+    const book = BOOKS.find(([dir]) => filePath.includes(dir))?.[1];
+    if (!book && !filePath.includes('visual-complex-analysis')) return;
     if (String(file.value || '').includes('<VarKey')) return;
 
     const seen = new Set();
     walk(tree, (node) => {
       if (node.type !== 'math' && node.type !== 'inlineMath') return;
-      const colored = colorLessonMath(node.value || '');
+      const colored = colorLessonMath(node.value || '', book);
       writeMath(node, colored.tex);
       colored.ids.forEach((id) => seen.add(id));
     });
@@ -50,6 +54,7 @@ export function remarkVcaLetters() {
       attributes: [{type: 'mdxJsxAttribute', name: 'ids', value: ids}],
       children: [],
     };
+    if (book) keyNode.attributes.push({type: 'mdxJsxAttribute', name: 'book', value: book});
     let at = 0;
     const heading = tree.children.findIndex((node) => node.type === 'heading' && node.depth === 1);
     if (heading >= 0) at = heading + 1;
