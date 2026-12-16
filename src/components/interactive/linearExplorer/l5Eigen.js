@@ -84,7 +84,7 @@ export const L5 = {
   interpolation: {
     title: 'Four heights, one cubic',
     subtitle: 'Choose a height at each of four places',
-    formula: '$p\\in\\mathcal P_3(\\mathbf R),\\qquad p(-3),\\,p(-1),\\,p(1),\\,p(3)\\text{ given}$',
+    formula: '$p\\in\\mathcal P_3(\\mathbb R),\\qquad p(-3),\\,p(-1),\\,p(1),\\,p(3)\\text{ given}$',
     params: NODES.map((n, i) => S(`y${i}`, `height at ${num(n)}`, -3, 3, 0.1, [-1, 1.5, -0.5, 2][i], '', {color: tone(i)})),
     compute(v) {
       const ys = range(4).map((i) => v[`y${i}`]);

@@ -278,12 +278,49 @@ Symmetry as something you can calculate with. A study companion to Stephan Roseb
 - [10.4 Hyperbolic Groups](/fundamentals/math-and-science/group-theory/10-04-hyperbolic-groups) — thin triangles, and a greedy method for words.
 - [10.5 Combings](/fundamentals/math-and-science/group-theory/10-05-combings) — two walkers who stay close together.
 
-## Planned Topics
+## Linear Algebra
 
-### Linear Algebra
-- Vectors, dot products, and cross products — interactive visualizer
-- Matrices as transformations (rotation, scale, shear)
-- Eigenvalues and eigenvectors, geometrically
+Vectors, maps and the directions they keep. A study companion to Sheldon Axler's *Linear Algebra Done Right*, with every idea drawn as a slider-driven figure.
+
+- [Overview](/fundamentals/math-and-science/linear-algebra/intro) — how the figures work, with a map from sections to the book.
+- [1.1 Lists of Numbers](/fundamentals/math-and-science/linear-algebra/01-01-lists-of-numbers) — arrows that add, and lists too long to draw.
+- [1.2 Vector Spaces](/fundamentals/math-and-science/linear-algebra/01-02-vector-spaces) — functions as vectors, and a space where 1 is the zero vector.
+- [1.3 Subspaces](/fundamentals/math-and-science/linear-algebra/01-03-subspaces) — six sets put to the test.
+- [1.4 Sums and Direct Sums](/fundamentals/math-and-science/linear-algebra/01-04-sums-of-subspaces) — two lines that fill a plane, and the one way to split a vector.
+- [2.1 Span and Independence](/fundamentals/math-and-science/linear-algebra/02-01-span-and-independence) — what a list can reach, and when a vector is too many.
+- [2.2 Bases](/fundamentals/math-and-science/linear-algebra/02-02-bases) — one arrow with two addresses, and three bases for one curve.
+- [2.3 Dimension](/fundamentals/math-and-science/linear-algebra/02-03-dimension) — counting the directions of planes that meet.
+- [3.1 Linear Maps](/fundamentals/math-and-science/linear-algebra/03-01-linear-maps) — a grid that follows two arrows, and maps that are not linear.
+- [3.2 Null Space and Range](/fundamentals/math-and-science/linear-algebra/03-02-null-space-and-range) — lines that shrink to points.
+- [3.3 Matrices](/fundamentals/math-and-science/linear-algebra/03-03-matrices) — row times column, and why the order matters.
+- [3.4 Invertible Maps](/fundamentals/math-and-science/linear-algebra/03-04-invertibility-and-change-of-basis) — doing and undoing, and one map with two matrices.
+- [3.5 Products and Quotients](/fundamentals/math-and-science/linear-algebra/03-05-products-and-quotients) — parallel lines that are added like numbers.
+- [3.6 Duality](/fundamentals/math-and-science/linear-algebra/03-06-duality) — rulers for vectors, and the transpose working backwards.
+- [4.1 Polynomials](/fundamentals/math-and-science/linear-algebra/04-01-polynomials) — roots that meet and leave the real line.
+- [5.1 Eigenvalues](/fundamentals/math-and-science/linear-algebra/05-01-eigenvalues) — a hunt for directions that do not turn.
+- [5.2 The Minimal Polynomial](/fundamentals/math-and-science/linear-algebra/05-02-minimal-polynomial) — the list v, Tv, T²v and the polynomial behind it.
+- [5.3 Upper-Triangular Matrices](/fundamentals/math-and-science/linear-algebra/05-03-triangular-matrices) — eigenvalues on the diagonal.
+- [5.4 Diagonalizable Operators](/fundamentals/math-and-science/linear-algebra/05-04-diagonalizable-operators) — three easy steps, Fibonacci numbers and discs for eigenvalues.
+- [5.5 Commuting Operators](/fundamentals/math-and-science/linear-algebra/05-05-commuting-operators) — two operators that share their directions.
+- [6.1 Inner Products](/fundamentals/math-and-science/linear-algebra/06-01-inner-products) — shadows, and circles that look like ellipses.
+- [6.2 Orthonormal Bases](/fundamentals/math-and-science/linear-algebra/06-02-orthonormal-bases) — a crooked basis that is straightened step by step.
+- [6.3 Projections](/fundamentals/math-and-science/linear-algebra/06-03-projections-and-best-approximation) — the closest point, the best polynomial and the best line.
+- [7.1 Adjoints](/fundamentals/math-and-science/linear-algebra/07-01-adjoints-and-normal-operators) — an operator that changes sides.
+- [7.2 The Spectral Theorem](/fundamentals/math-and-science/linear-algebra/07-02-spectral-theorem) — symmetric matrices and perpendicular axes.
+- [7.3 Positive Operators](/fundamentals/math-and-science/linear-algebra/07-03-positive-operators) — bowls, valleys and saddles.
+- [7.4 Isometries and QR](/fundamentals/math-and-science/linear-algebra/07-04-isometries-and-qr) — a shear followed by a turn.
+- [7.5 Singular Values](/fundamentals/math-and-science/linear-algebra/07-05-singular-value-decomposition) — turn, stretch, turn: what every matrix does.
+- [7.6 Using Singular Values](/fundamentals/math-and-science/linear-algebra/07-06-using-singular-values) — a picture from a few pieces, and a ball that becomes an ellipsoid.
+- [8.1 Generalized Eigenvectors](/fundamentals/math-and-science/linear-algebra/08-01-generalized-eigenvectors) — vectors that die step by step.
+- [8.2 Generalized Eigenspaces](/fundamentals/math-and-science/linear-algebra/08-02-generalized-eigenspaces) — a space that splits into a plane and a line.
+- [8.3 Jordan Form](/fundamentals/math-and-science/linear-algebra/08-03-jordan-form) — five operators told apart by chains of dots.
+- [8.4 The Trace](/fundamentals/math-and-science/linear-algebra/08-04-trace) — a flow that makes areas grow.
+- [9.1 Bilinear Forms](/fundamentals/math-and-science/linear-algebra/09-01-bilinear-and-quadratic-forms) — a form split into two halves.
+- [9.2 Alternating Forms](/fundamentals/math-and-science/linear-algebra/09-02-alternating-forms) — area with a sign, and six ways to place three rooks.
+- [9.3 Determinants](/fundamentals/math-and-science/linear-algebra/09-03-determinants) — the volume of a slanted box.
+- [9.4 Tensor Products](/fundamentals/math-and-science/linear-algebra/09-04-tensor-products) — a table of products.
+
+## Planned Topics
 
 ### Calculus
 - Derivatives as rates of change, integrals as accumulation
