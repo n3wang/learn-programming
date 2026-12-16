@@ -253,10 +253,10 @@ const IS_MAC =
  * Avoid browser chords: ⌘R refresh, ⌘N new window, ⌘⇧N incognito, Ctrl+R reload…
  * Check: Alt+Enter (Option+Enter on Mac) — scores the streak.
  * Run: ⌘/Ctrl+Enter — shows output only, does not score or requeue.
- * Letters: Control on Mac, Alt on Windows/Linux.
+ * Letters: Control on Mac, Alt on Windows/Linux. Full screen: Alt+Shift+F everywhere.
  */
 const KEY = IS_MAC
-  ? {check: '⌥↵', run: '⌘↵', reset: '⌃R', solution: '⌃H', anew: '⌃N', docs: '⌃D', full: '⌃F', start: '↵'}
+  ? {check: '⌥↵', run: '⌘↵', reset: '⌃R', solution: '⌃H', anew: '⌃N', docs: '⌃D', full: '⌥⇧F', start: '↵'}
   : {
       check: 'Alt+↵',
       run: 'Ctrl+↵',
@@ -264,7 +264,7 @@ const KEY = IS_MAC
       solution: 'Alt+H',
       anew: 'Alt+N',
       docs: 'Alt+D',
-      full: 'Alt+F',
+      full: 'Alt+Shift+F',
       start: '↵',
     };
 
@@ -535,6 +535,13 @@ export default function JavaApiDrillSimulator({
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const editing = isEditableTarget(e.target);
       const enter = e.key === 'Enter';
+
+      if (key === 'f' && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        a.toggleFullscreen();
+        return;
+      }
 
       // Plain Enter starts / restarts only outside the editor.
       if (enter && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && !editing) {

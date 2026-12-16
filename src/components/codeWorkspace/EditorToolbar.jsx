@@ -34,9 +34,9 @@ export default function EditorToolbar({
                         onClick={onToggleFullScreen}
                         aria-pressed={fullScreen}
                         aria-keyshortcuts="Alt+Shift+F"
-                        title={`${fullScreen ? 'Exit full screen' : 'Full screen'} (Alt+Shift+F)`}
+                        title={`${fullScreen ? 'ExitFull' : 'Full'} (Alt+Shift+F)`}
                     >
-                        <span>{fullScreen ? 'Exit full screen' : 'Full screen'}</span>
+                        <span>{fullScreen ? 'ExitFull' : 'Full'}</span>
                         <kbd className={chrome.fullScreenShortcut}>Alt Shift F</kbd>
                     </button>
                 ) : null}
