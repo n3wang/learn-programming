@@ -108,6 +108,7 @@ export const lazySimulators = {
   ConcurrencyBugsSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/ConcurrencyBugsSimulator.js')),
   ConcurrencyIntroSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/ConcurrencyIntroSimulator.js')),
   ConcurrentStructuresSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/ConcurrentStructuresSimulator.js')),
+  ComplexExplorer: lazyMdxComponent(() => import('@site/src/components/interactive/ComplexExplorer.js')),
   ConditionVariablesSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/ConditionVariablesSimulator.js')),
   ContinuedFractionsSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/ContinuedFractionsSimulator.js')),
   ConvexHullTrickSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/ConvexHullTrickSimulator.js')),

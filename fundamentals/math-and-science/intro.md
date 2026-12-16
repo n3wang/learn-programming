@@ -163,6 +163,24 @@ Numerical experiments: what a computer can actually compute, and how truncation,
 - [12.11 QC sketches](/fundamentals/math-and-science/computational-physics/12-11-qc-code-sketches) — dipole $H$; QFTₙ; Grover; Shor (structure only).
 - [12.11b Sketch labs](/fundamentals/math-and-science/computational-physics/12-11b-qc-code-labs) — $H_{00}$; Grover $R$ with $\sqrt{16}$; `04b`.
 
+## Visual Complex Analysis
+
+Complex numbers as movements of the plane. A study companion to chapters 1 and 2 of Tristan Needham's *Visual Complex Analysis*, with every figure redrawn as a slider-driven animation.
+
+- [Overview](/fundamentals/math-and-science/visual-complex-analysis/intro) — how the interactive figures work, with a map from sections to book figures.
+- [1.1 Introduction: the complex plane](/fundamentals/math-and-science/visual-complex-analysis/01-01-complex-plane) — addition and multiplication as geometry; Bombelli’s cubic.
+- [1.2 Euler's formula](/fundamentals/math-and-science/visual-complex-analysis/01-02-eulers-formula) — an orbit with velocity $iZ$, and the power series as hinged rods.
+- [1.3 Some applications](/fundamentals/math-and-science/visual-complex-analysis/01-03-applications) — trig identities, squares on a quadrilateral, spirals, Cotes, $\bar a b$.
+- [1.4 Transformations and Euclidean geometry](/fundamentals/math-and-science/visual-complex-analysis/01-04-euclidean-geometry) — Klein, motions, reflections, similarities $z\mapsto az+b$.
+- [2.1 Complex functions as transformations](/fundamentals/math-and-science/visual-complex-analysis/02-01-functions-as-mappings) — mappings and modular surfaces.
+- [2.2 Polynomials](/fundamentals/math-and-science/visual-complex-analysis/02-02-polynomials) — $z^n$, nth roots, cubics, Cassinian curves.
+- [2.3 Power series](/fundamentals/math-and-science/visual-complex-analysis/02-03-power-series) — the disc of convergence and the singularities at $\pm i$.
+- [2.4 The exponential function](/fundamentals/math-and-science/visual-complex-analysis/02-04-exponential) — $e^{x+iy}=e^x\angle y$; grids to circles and rays.
+- [2.5 Cosine and sine](/fundamentals/math-and-science/visual-complex-analysis/02-05-cosine-sine) — $\cos(iy)=\cosh y$; confocal ellipses and hyperbolas.
+- [2.6 Multifunctions](/fundamentals/math-and-science/visual-complex-analysis/02-06-multifunctions) — branch points, cuts, single-valued branches.
+- [2.7 The logarithm function](/fundamentals/math-and-science/visual-complex-analysis/02-07-logarithm) — $\log z=\ln|z|+i\arg z$; general powers; $i^i$.
+- [2.8 Averaging over circles](/fundamentals/math-and-science/visual-complex-analysis/02-08-averaging) — centroids, polygons, Gauss’s Mean Value Theorem.
+
 ## Planned Topics
 
 ### Linear Algebra
