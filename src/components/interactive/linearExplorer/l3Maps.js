@@ -1,9 +1,9 @@
 /** Chapter 3: linear maps, null spaces, matrices, inverses, quotients, duality. */
-import {add, sub, scale, range, rad, deg, pol, sample, O} from '../complexExplorer/cx';
+import {add, sub, scale, range, rad, pol, sample, O} from '../complexExplorer/cx';
 import {L, A, D, T, F, P, PO, S, graph, DEG} from '../complexExplorer/draw';
 import {v3, clamp} from '../complexExplorer/geom';
 import {yes, tone, plain} from '../groupExplorer/shapes';
-import {num, vt, sumText, opts, arrow, net, cols, det2, inv2, mv, mm, rot, morph, tileOf, through, dashTo, matrixAt, blank, cam3, axes3, arrow3, plane3, line3, eye, rank} from './lin';
+import {num, vt, sumText, arrow, net, cols, det2, inv2, mv, mm, rot, morph, tileOf, through, dashTo, matrixAt, blank, cam3, axes3, arrow3, plane3, line3, eye, rank} from './lin';
 
 const M4 = (a, b, c, d, r = 2) => [S('a', 'a', -r, r, 0.1, a), S('b', 'b', -r, r, 0.1, b), S('c', 'c', -r, r, 0.1, c), S('d', 'd', -r, r, 0.1, d)];
 
@@ -293,4 +293,3 @@ export const L3 = {
     },
   },
 };
-export {M4, levels, deg};

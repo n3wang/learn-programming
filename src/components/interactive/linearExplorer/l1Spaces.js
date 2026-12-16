@@ -277,4 +277,3 @@ export const L1 = {
     },
   },
 };
-export {XY};

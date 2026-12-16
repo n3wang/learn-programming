@@ -1,8 +1,7 @@
 /** Preliminaries and chapters 1–6: integers, subgroups, quotients, Sylow, products, series. */
 import {range, pol, TAU} from '../complexExplorer/cx';
 import {L, D, T, F, S} from '../complexExplorer/draw';
-import {clamp} from '../complexExplorer/geom';
-import {memo, mod, gcd, divisors, cyclic, dihedral, symmetric, alternating, quaternions, product, twisted, subgroups, isNormal, cosets, classes, centre, orderOf, conj, isAbelian, spanned, derived, commutator, isPrime, low, sup} from '../groupExplorer/groups';
+import {memo, gcd, divisors, cyclic, dihedral, symmetric, alternating, quaternions, product, twisted, subgroups, isNormal, cosets, classes, centre, orderOf, conj, isAbelian, spanned, derived, commutator, low, sup} from '../groupExplorer/groups';
 import {tone, plain, yes, cell, tablePanel, link, circle} from '../groupExplorer/shapes';
 import {blank, opts} from '../linearExplorer/lin';
 
@@ -296,4 +295,3 @@ export const A1 = {
 function allOrders(xs) {
   return xs.length < 2 ? [xs] : xs.flatMap((x, i) => allOrders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r]));
 }
-export {partitions, clamp, mod, isPrime, divisors};

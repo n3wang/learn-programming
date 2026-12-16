@@ -1,10 +1,10 @@
 /** Chapters 8 and 9: generalized eigenvectors, Jordan form, trace, forms, determinants, tensors. */
 import {add, scale, range, rad, pol, O} from '../complexExplorer/cx';
 import {L, D, T, F, PO, S, CIR, DEG} from '../complexExplorer/draw';
-import {v3, clamp, field} from '../complexExplorer/geom';
+import {v3, field} from '../complexExplorer/geom';
 import {allPerms, parity} from '../groupExplorer/groups';
 import {yes, cell, tone, plain} from '../groupExplorer/shapes';
-import {num, vt, sumText, opts, arrow, net, cols, det2, mv, mm, mpow, eye, tileOf, through, dashTo, matrixAt, blank, cam3, axes3, arrow3, plane3, line3, box3, rank, ring, SQUARE} from './lin';
+import {num, opts, arrow, cols, det2, mv, mm, mpow, eye, through, dashTo, matrixAt, blank, cam3, axes3, arrow3, plane3, line3, box3, rank, ring} from './lin';
 
 const SHAPES = [[4], [3, 1], [2, 2], [2, 1, 1], [1, 1, 1, 1]];
 const block = (sizes, l) => {
@@ -212,4 +212,3 @@ export const L8 = {
     },
   },
 };
-export {net, tileOf, clamp, vt, sumText, SQUARE};

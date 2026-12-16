@@ -1,10 +1,10 @@
 /** Chapters 6 and 7: inner products, projections, special operators, singular values. */
-import {add, sub, scale, range, rad, deg, pol, lerp, O} from '../complexExplorer/cx';
+import {scale, range, rad, deg, pol, O} from '../complexExplorer/cx';
 import {L, D, T, F, P, PO, S, CIR, graph, right, surface, DEG} from '../complexExplorer/draw';
 import {v3, clamp, contour} from '../complexExplorer/geom';
 import {memo} from '../groupExplorer/groups';
 import {yes, cell, tone} from '../groupExplorer/shapes';
-import {num, vt, sumText, opts, arrow, net, cols, det2, mv, mm, tr, rot, morph, tileOf, through, dashTo, matrixAt, blank, eig2, jacobi, svd, gramSchmidt, diag, dotN, norm, ring, eye, cam3, axes3, arrow3, plane3, ma} from './lin';
+import {num, vt, arrow, net, cols, det2, mv, mm, tr, rot, morph, tileOf, through, dashTo, blank, eig2, jacobi, svd, gramSchmidt, diag, dotN, norm, ring, eye, cam3, axes3, arrow3, plane3, ma} from './lin';
 
 const VEC = (k, x, y, r = 3) => [S(`${k}x`, `${k}: first entry`, -r, r, 0.1, x, '', {color: k}), S(`${k}y`, `${k}: second entry`, -r, r, 0.1, y, '', {color: k})];
 const GS = [[1.3, 0.7, 0.4], [-0.2, 1.5, 0.3], [0.6, 0.5, 1.6]];
@@ -336,4 +336,3 @@ export const L6 = {
     },
   },
 };
-export {VEC, opts, sub, lerp, sumText, matrixAt, T};

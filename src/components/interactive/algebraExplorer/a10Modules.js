@@ -1,10 +1,10 @@
 /** Chapters 10–12: modules, tensor products, exact sequences, vector spaces over 𝔽ₚ, normal forms. */
-import {add, mul, scale, range, pol, rad, O} from '../complexExplorer/cx';
-import {L, A, D, T, F, P, PO, S, DEG} from '../complexExplorer/draw';
+import {add, scale, range, pol, rad, O} from '../complexExplorer/cx';
+import {A, D, T, F, PO, S, DEG} from '../complexExplorer/draw';
 import {v3} from '../complexExplorer/geom';
 import {gcd, mod, low, sup} from '../groupExplorer/groups';
 import {tone, plain, yes, cell, link} from '../groupExplorer/shapes';
-import {blank, opts, matrixAt, num, cols, mv, mm, rot, arrow, cam3, arrow3, det2, vt, sumText} from '../linearExplorer/lin';
+import {blank, opts, matrixAt, num, cols, mv, rot, arrow, cam3, arrow3, det2, vt, sumText} from '../linearExplorer/lin';
 
 /** Smith normal form of a 2×2 whole-number matrix: d₁ | d₂ (0 allowed). */
 const smith = (M) => {
@@ -193,4 +193,3 @@ export const A10 = {
     },
   },
 };
-export {mm, mul, L, P};

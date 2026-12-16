@@ -1,7 +1,7 @@
 /** Chapters 13 and 14: field extensions, roots of unity, Galois theory. */
 import * as C from '../complexExplorer/cx';
 import {L, A, D, T, F, P, PO, S, CIR, graph} from '../complexExplorer/draw';
-import {memo, mod, gcd, divisors, isPrime, low, sup} from '../groupExplorer/groups';
+import {memo, mod, gcd, divisors, isPrime, sup} from '../groupExplorer/groups';
 import {tone, plain, yes, cell, link, circle, TONES} from '../groupExplorer/shapes';
 import {blank, opts, num, sumText} from '../linearExplorer/lin';
 import {rootsOf, cpx} from '../linearExplorer/l5Eigen';
@@ -355,4 +355,3 @@ export const A13 = {
     },
   },
 };
-export {abs, mul, low};

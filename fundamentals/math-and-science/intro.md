@@ -320,6 +320,75 @@ Vectors, maps and the directions they keep. A study companion to Sheldon Axler's
 - [9.3 Determinants](/fundamentals/math-and-science/linear-algebra/09-03-determinants) — the volume of a slanted box.
 - [9.4 Tensor Products](/fundamentals/math-and-science/linear-algebra/09-04-tensor-products) — a table of products.
 
+## Abstract Algebra
+
+Groups, rings, modules, fields and representations. A study companion to Dummit and Foote's *Abstract Algebra*, with tables, lattices and number grids that you can change with sliders.
+
+- [Overview](/fundamentals/math-and-science/abstract-algebra/intro) — how the figures work, with a map from sections to the book.
+- [0.1 The Integers](/fundamentals/math-and-science/abstract-algebra/00-01-integers) — a rectangle cut into squares.
+- [0.2 Clock Arithmetic](/fundamentals/math-and-science/abstract-algebra/00-02-clock-arithmetic) — which steps on a clock can be undone.
+- [1.1 A Tour of Groups](/fundamentals/math-and-science/abstract-algebra/01-01-tour-of-groups) — six small groups and their coloured tables.
+- [2.1 Centralizers](/fundamentals/math-and-science/abstract-algebra/02-01-centralizers) — who commutes with whom.
+- [2.2 Subgroup Lattices](/fundamentals/math-and-science/abstract-algebra/02-02-subgroup-lattices) — all subgroups in one picture.
+- [3.1 Quotient Groups](/fundamentals/math-and-science/abstract-algebra/03-01-quotient-groups) — a table that falls into blocks.
+- [3.2 Composition Series](/fundamentals/math-and-science/abstract-algebra/03-02-composition-series) — a group taken apart, in any order.
+- [4.1 The Class Equation](/fundamentals/math-and-science/abstract-algebra/04-01-class-equation) — a group sorted by conjugacy classes.
+- [4.2 Sylow's Theorems](/fundamentals/math-and-science/abstract-algebra/04-02-sylow) — subgroups of prime power order, and how many there are.
+- [5.1 Abelian Groups](/fundamentals/math-and-science/abstract-algebra/05-01-abelian-groups) — every abelian group of a given order.
+- [5.2 Semidirect Products](/fundamentals/math-and-science/abstract-algebra/05-02-semidirect-products) — one group that moves another.
+- [6.1 Nilpotent and Solvable Groups](/fundamentals/math-and-science/abstract-algebra/06-01-nilpotent-and-solvable) — commutators of commutators.
+- [7.1 Rings](/fundamentals/math-and-science/abstract-algebra/07-01-rings) — units in green and zero divisors in orange.
+- [7.2 Polynomial and Matrix Rings](/fundamentals/math-and-science/abstract-algebra/07-02-polynomial-and-matrix-rings) — polynomials multiplied along diagonals.
+- [7.3 Quotient Rings](/fundamentals/math-and-science/abstract-algebra/07-03-quotient-rings) — Gaussian integers coloured by a tilted grid.
+- [7.4 Prime and Maximal Ideals](/fundamentals/math-and-science/abstract-algebra/07-04-ideals) — ideals of the integers, where larger means divisor.
+- [7.5 Fractions](/fundamentals/math-and-science/abstract-algebra/07-05-fractions) — a fraction as a ray through many pairs.
+- [7.6 The Chinese Remainder Theorem](/fundamentals/math-and-science/abstract-algebra/07-06-chinese-remainder) — a walk that visits every cell of a table.
+- [8.1 Euclidean Domains](/fundamentals/math-and-science/abstract-algebra/08-01-euclidean-domains) — division with remainder in the complex plane.
+- [8.2 Principal Ideal Domains](/fundamentals/math-and-science/abstract-algebra/08-02-principal-ideal-domains) — an ideal with the wrong shape.
+- [8.3 Unique Factorization](/fundamentals/math-and-science/abstract-algebra/08-03-unique-factorization) — the pattern of the Gaussian primes.
+- [9.1 Polynomials over a Field](/fundamentals/math-and-science/abstract-algebra/09-01-polynomials-over-fields) — long division modulo a prime.
+- [9.2 Irreducible Polynomials](/fundamentals/math-and-science/abstract-algebra/09-02-irreducibility) — two tests for polynomials that cannot be factored.
+- [9.3 Gröbner Bases](/fundamentals/math-and-science/abstract-algebra/09-03-groebner-bases) — two curves and a staircase of monomials.
+- [10.1 Modules](/fundamentals/math-and-science/abstract-algebra/10-01-modules) — polynomials that act on arrows.
+- [10.2 Free Modules](/fundamentals/math-and-science/abstract-algebra/10-02-free-modules) — a coloured lattice and the kernel inside it.
+- [10.3 Tensor Products](/fundamentals/math-and-science/abstract-algebra/10-03-tensor-products) — why a product of two modules can vanish.
+- [10.4 Exact Sequences](/fundamentals/math-and-science/abstract-algebra/10-04-exact-sequences) — the same two ends with different middles.
+- [11.1 Spaces over Any Field](/fundamentals/math-and-science/abstract-algebra/11-01-spaces-over-any-field) — a plane with 25 points and 6 lines.
+- [11.2 Exterior Algebra](/fundamentals/math-and-science/abstract-algebra/11-02-exterior-algebra) — a parallelogram and its three shadows.
+- [12.1 Modules over PIDs](/fundamentals/math-and-science/abstract-algebra/12-01-modules-over-pids) — a lattice of relations and the group that is left.
+- [12.2 Canonical Forms](/fundamentals/math-and-science/abstract-algebra/12-02-canonical-forms) — blocks that need no eigenvalues.
+- [13.1 Field Extensions](/fundamentals/math-and-science/abstract-algebra/13-01-field-extensions) — tables of fields with 4, 8 and 9 elements.
+- [13.2 Degrees](/fundamentals/math-and-science/abstract-algebra/13-02-algebraic-extensions) — a basis made from two bases.
+- [13.3 Compass and Straightedge](/fundamentals/math-and-science/abstract-algebra/13-03-compass-and-straightedge) — a square root drawn with a half circle.
+- [13.4 Splitting Fields](/fundamentals/math-and-science/abstract-algebra/13-04-splitting-fields) — all zeros of xⁿ − a on a circle.
+- [13.5 Separable Polynomials](/fundamentals/math-and-science/abstract-algebra/13-05-separable-extensions) — the triangle of Pascal modulo a prime.
+- [13.6 Cyclotomic Polynomials](/fundamentals/math-and-science/abstract-algebra/13-06-cyclotomic-extensions) — roots of 1, sorted by order.
+- [14.1 Automorphisms](/fundamentals/math-and-science/abstract-algebra/14-01-automorphisms) — four numbers that cannot be told apart.
+- [14.2 The Fundamental Theorem](/fundamentals/math-and-science/abstract-algebra/14-02-fundamental-theorem) — fields and groups in two matching lattices.
+- [14.3 Finite Fields](/fundamentals/math-and-science/abstract-algebra/14-03-finite-fields) — orbits of x ↦ xᵖ on a circle.
+- [14.4 The Primitive Element](/fundamentals/math-and-science/abstract-algebra/14-04-primitive-element) — one generator instead of two.
+- [14.5 The 17-gon](/fundamentals/math-and-science/abstract-algebra/14-05-regular-polygons) — sixteen roots, halved four times.
+- [14.6 Discriminants and Cubics](/fundamentals/math-and-science/abstract-algebra/14-06-galois-groups-of-polynomials) — the discriminant of a cubic and its zeros.
+- [14.7 The Quintic](/fundamentals/math-and-science/abstract-algebra/14-07-insolvability-of-the-quintic) — five zeros, a swap and a 5-cycle.
+- [14.8 Computing Galois Groups](/fundamentals/math-and-science/abstract-algebra/14-08-computing-galois-groups) — a group guessed from the first primes.
+- [14.9 Transcendental Extensions](/fundamentals/math-and-science/abstract-algebra/14-09-transcendental-extensions) — rational points on a circle.
+- [15.1 Affine Varieties](/fundamentals/math-and-science/abstract-algebra/15-01-affine-varieties) — six curves and their pieces.
+- [15.2 Radicals](/fundamentals/math-and-science/abstract-algebra/15-02-radicals) — two points that melt into one.
+- [15.3 The Nullstellensatz](/fundamentals/math-and-science/abstract-algebra/15-03-integral-extensions) — a curve that is smoothed, and a good projection.
+- [15.4 Localization](/fundamentals/math-and-science/abstract-algebra/15-04-localization) — which denominators are allowed.
+- [15.5 The Prime Spectrum](/fundamentals/math-and-science/abstract-algebra/15-05-prime-spectrum) — a number as a function on the primes.
+- [16.1 Discrete Valuations](/fundamentals/math-and-science/abstract-algebra/16-01-valuation-rings) — circles inside circles: distances for p = 2 and 3.
+- [16.2 Dedekind Domains](/fundamentals/math-and-science/abstract-algebra/16-02-dedekind-domains) — the number 6 and its four prime ideals.
+- [17.1 Homology](/fundamentals/math-and-science/abstract-algebra/17-01-homology) — holes counted with matrices.
+- [17.2 Ext and Tor](/fundamentals/math-and-science/abstract-algebra/17-02-ext-and-tor) — what multiplication by n loses.
+- [17.3 Group Cohomology](/fundamentals/math-and-science/abstract-algebra/17-03-group-cohomology) — the carry from school as a cocycle.
+- [18.1 Representations](/fundamentals/math-and-science/abstract-algebra/18-01-representations) — six arrows, a fixed line and a fixed plane.
+- [18.2 The Group Ring](/fundamentals/math-and-science/abstract-algebra/18-02-group-ring) — coloured blocks whose areas add up to the order.
+- [18.3 Characters](/fundamentals/math-and-science/abstract-algebra/18-03-characters) — two perpendicular rows of numbers.
+- [19.1 Character Tables](/fundamentals/math-and-science/abstract-algebra/19-01-character-tables) — tables of seven groups, and products of characters.
+- [19.2 Burnside's Theorem](/fundamentals/math-and-science/abstract-algebra/19-02-burnside-theorem) — the orders from 1 to 180.
+- [19.3 Induced Characters](/fundamentals/math-and-science/abstract-algebra/19-03-induced-characters) — from a cyclic subgroup to the whole group.
+
 ## Planned Topics
 
 ### Calculus

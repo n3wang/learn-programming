@@ -1,11 +1,11 @@
 /** Chapters 7–9: rings, ideals, fractions, remainders, Gaussian integers, polynomials. */
 import {add, sub, mul, scale, range, div, abs, O} from '../complexExplorer/cx';
 import {L, A, D, T, F, P, PO, S} from '../complexExplorer/draw';
-import {clamp, contour} from '../complexExplorer/geom';
-import {gcd, mod, divisors, isPrime, low, sup} from '../groupExplorer/groups';
+import {contour} from '../complexExplorer/geom';
+import {gcd, mod, divisors, isPrime, sup} from '../groupExplorer/groups';
 import {tone, plain, yes, cell, tablePanel} from '../groupExplorer/shapes';
 import {blank, opts, sumText, num} from '../linearExplorer/lin';
-import {factor, factorText, node} from './a1Groups';
+import {factor, node} from './a1Groups';
 
 export const gi = ([a, b]) => (b === 0 ? num(a) : a === 0 ? `${b === 1 ? '' : b === -1 ? '−' : num(b)}i` : `${num(a)} ${b < 0 ? '−' : '+'} ${Math.abs(b) === 1 ? '' : Math.abs(b)}i`);
 const PRIMES = range(60).filter(isPrime);
@@ -258,4 +258,3 @@ export const A7 = {
     },
   },
 };
-export {clamp, low, PRIMES, trim, factorText};

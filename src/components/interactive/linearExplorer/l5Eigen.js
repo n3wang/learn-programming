@@ -2,8 +2,8 @@
 import * as C from '../complexExplorer/cx';
 import {L, D, T, F, P, PO, S, arc, graph, DEG} from '../complexExplorer/draw';
 import {clamp} from '../complexExplorer/geom';
-import {yes, tone, plain} from '../groupExplorer/shapes';
-import {num, vt, sumText, opts, arrow, net, cols, det2, inv2, mv, mm, mpow, morph, rot, tileOf, through, dashTo, matrixAt, blank, eig2, eye, diag, norm} from './lin';
+import {yes, tone} from '../groupExplorer/shapes';
+import {num, vt, sumText, opts, arrow, net, cols, det2, inv2, mv, mm, mpow, morph, rot, tileOf, through, dashTo, matrixAt, blank, eig2, diag, norm} from './lin';
 
 const {add, scale, range, rad, pol, lerp, O} = C;
 
@@ -41,8 +41,7 @@ export function rootsOf(c) {
 }
 const NODES = [-3, -1, 1, 3];
 const lagrange = (ys) => (x) => ys.reduce((s, y, k) => s + y * NODES.reduce((p, n, j) => (j === k ? p : (p * (x - n)) / (NODES[k] - n)), 1), 0);
-const cpx = ([a, b]) => (Math.abs(b) < 0.005 ? num(a) : `${num(a)} ${b < 0 ? '−' : '+'} ${num(Math.abs(b)) === '1' ? '' : num(Math.abs(b))}i`);
-const spokes = (M, e, o = {}) => e.vectors.map((u, i) => through(u, {c: i ? 'delta' : 'lambda', w: 3, o: 0.45, ...o}));
+export const cpx = ([a, b]) => (Math.abs(b) < 0.005 ? num(a) : `${num(a)} ${b < 0 ? '−' : '+'} ${num(Math.abs(b)) === '1' ? '' : num(Math.abs(b))}i`);
 
 export const L5 = {
   rootFactor: {
@@ -228,4 +227,3 @@ export const L5 = {
     },
   },
 };
-export {spokes, eye, lerp, plain, T, cpx};
