@@ -54,6 +54,37 @@ public class Main {
     }
 }
 `}
+  solution={`import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.Serializable;
+
+public class Main {
+    public static class IntRange implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private int start;
+        private int end;
+
+        public IntRange(int start, int end) {
+            if (start > end) {
+                throw new IllegalArgumentException("start after end");
+            }
+            this.start = start;
+            this.end = end;
+        }
+
+        public int start() {
+            return start;
+        }
+
+        private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+            in.defaultReadObject();
+            if (start > end) {
+                throw new java.io.InvalidObjectException("start after end");
+            }
+        }
+    }
+}
+`}
   wrapSuffix={`
 class Runner {
     public static void main(String[] args) throws Exception {
@@ -132,6 +163,16 @@ If instances aren’t known at compile time, **`readResolve`** may be necessary 
 
         private AppConfig() {
         }
+
+        public String mode() {
+            return "prod";
+        }
+    }
+}
+`}
+  solution={`public class Main {
+    public enum AppConfig {
+        INSTANCE;
 
         public String mode() {
             return "prod";
@@ -226,6 +267,53 @@ public class Main {
     }
 }
 `}
+  solution={`import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.Serializable;
+
+public class Main {
+    public static final class Span implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final int start;
+        private final int end;
+
+        public Span(int start, int end) {
+            if (start > end) {
+                throw new IllegalArgumentException("start after end");
+            }
+            this.start = start;
+            this.end = end;
+        }
+
+        public int start() {
+            return start;
+        }
+
+        private Object writeReplace() {
+            return new SerializationProxy(this);
+        }
+
+        private void readObject(ObjectInputStream in) throws IOException {
+            throw new java.io.InvalidObjectException("Proxy required");
+        }
+
+        private static class SerializationProxy implements Serializable {
+            private static final long serialVersionUID = 1L;
+            private final int start;
+            private final int end;
+
+            SerializationProxy(Span span) {
+                start = span.start;
+                end = span.end;
+            }
+
+            private Object readResolve() {
+                return new Span(start, end);
+            }
+        }
+    }
+}
+`}
   wrapSuffix={`
 class Runner {
     public static void main(String[] args) throws Exception {
@@ -298,6 +386,30 @@ public class Main {
     }
 }
 `}
+    solution={`import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.Serializable;
+
+public class Main {
+    public static class IntBox implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private int[] data;
+
+        public IntBox(int[] data) {
+            this.data = data.clone();
+        }
+
+        public int first() {
+            return data[0];
+        }
+
+        private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+            in.defaultReadObject();
+            data = data.clone();
+        }
+    }
+}
+`}
     wrapSuffix={`
 class Runner {
     public static void main(String[] args) throws Exception {
@@ -342,6 +454,27 @@ public class Main {
 
         public int id() {
             return id;
+        }
+    }
+}
+`}
+    solution={`import java.io.Serializable;
+
+public class Main {
+    public static class Token implements Serializable {
+        private static final long serialVersionUID = 1L;
+        public static final Token INSTANCE = new Token();
+        private transient int id = 1;
+
+        private Token() {
+        }
+
+        public int id() {
+            return id;
+        }
+
+        private Object readResolve() {
+            return INSTANCE;
         }
     }
 }

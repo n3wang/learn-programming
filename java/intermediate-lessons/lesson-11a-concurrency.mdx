@@ -32,6 +32,15 @@ Best default: **don’t share mutable data**. Share **immutable** data, or **con
     }
 }
 `}
+  solution={`public class Main {
+    private static final java.util.concurrent.atomic.AtomicLong nextId =
+        new java.util.concurrent.atomic.AtomicLong();
+
+    public static long nextId() {
+        return nextId.getAndIncrement();
+    }
+}
+`}
   wrapSuffix={`
 class Runner {
     public static void main(String[] args) {
@@ -124,6 +133,28 @@ public class Main {
     }
 }
 `}
+  solution={`import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
+
+public class Main {
+    private static final List<IntConsumer> listeners = new ArrayList<>();
+
+    public static void addListener(IntConsumer listener) {
+        synchronized (listeners) {
+            listeners.add(listener);
+        }
+    }
+
+    public static void fire(int value) {
+        List<IntConsumer> snapshot;
+        synchronized (listeners) {
+            snapshot = new ArrayList<>(listeners);
+        }
+        for (IntConsumer listener : snapshot) listener.accept(value);
+    }
+}
+`}
   wrapSuffix={`
 class Runner {
     public static void main(String[] args) {
@@ -140,7 +171,7 @@ class Runner {
   sourceChecks={[
     { name: 'snapshot copy', pattern: 'new\\s+ArrayList\\s*\\(\\s*listeners\\s*\\)|new\\s+ArrayList\\s*<[^>]*>\\s*\\(\\s*listeners', must: true, hint: 'snapshot = new ArrayList<>(listeners) inside synchronized' },
     { name: 'loop outside sync', pattern: 'synchronized\\s*\\(\\s*listeners\\s*\\)\\s*\\{[^}]*\\}[^;]*for\\s*\\(', must: true, hint: 'for-loop over snapshot after the synchronized block closes' },
-    { name: 'no callback inside sync', pattern: 'synchronized\\s*\\(\\s*listeners\\s*\\)\\s*\\{[\\s\\S]*\\.accept\\s*\\(', must: false, hint: 'do not invoke listener.accept inside synchronized' },
+    { name: 'no callback inside sync', pattern: 'synchronized\\s*\\(\\s*listeners\\s*\\)\\s*\\{[^}]*\\.accept\\s*\\(', must: false, hint: 'do not invoke listener.accept inside synchronized' },
   ]}
   tests={[
     { name: 'sum 30', stdin: '', equals: '30' },
@@ -209,6 +240,22 @@ try {
     }
 }
 `}
+  solution={`public class Main {
+    public static int sumThrough(int n) throws Exception {
+        java.util.concurrent.ExecutorService exec =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            return exec.submit(() -> {
+                int sum = 0;
+                for (int i = 1; i <= n; i++) sum += i;
+                return sum;
+            }).get();
+        } finally {
+            exec.shutdown();
+        }
+    }
+}
+`}
   wrapSuffix={`
 class Runner {
     public static void main(String[] args) throws Exception {
@@ -253,6 +300,16 @@ return result;
   starter={`public class Main {
     public static String intern(String s) {
         return s; // TODO ConcurrentHashMap.putIfAbsent
+    }
+}
+`}
+  solution={`public class Main {
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> pool =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static String intern(String s) {
+        String existing = pool.putIfAbsent(s, s);
+        return existing == null ? s : existing;
     }
 }
 `}
@@ -338,6 +395,20 @@ Next: [Thread Safety and Lazy Init](./lesson-11b-thread-safety-lazy-init) (Items
     }
 }
 `}
+    solution={`public class Main {
+    public static class StopFlag {
+        private volatile boolean stopped = false;
+
+        public void stop() {
+            stopped = true;
+        }
+
+        public boolean isStopped() {
+            return stopped;
+        }
+    }
+}
+`}
     wrapSuffix={`
 class Runner {
     public static void main(String[] args) {
@@ -367,6 +438,21 @@ public class Main {
 
     public static String fastIntern(String s) {
         return pool.putIfAbsent(s, s); // TODO get first, then putIfAbsent only if needed
+    }
+}
+`}
+    solution={`import java.util.concurrent.ConcurrentHashMap;
+
+public class Main {
+    private static final ConcurrentHashMap<String, String> pool = new ConcurrentHashMap<>();
+
+    public static String fastIntern(String s) {
+        String result = pool.get(s);
+        if (result == null) {
+            result = pool.putIfAbsent(s, s);
+            if (result == null) result = s;
+        }
+        return result;
     }
 }
 `}
