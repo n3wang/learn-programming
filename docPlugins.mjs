@@ -89,9 +89,70 @@ export function isMinimalPresetBuild() {
   return process.env.DOC_BUILD_MINIMAL === '1';
 }
 
+/** Short chapter names for the Visual Complex Analysis sidebar. */
+const VCA_CHAPTERS = {
+  1: '1. Geometry and Arithmetic',
+  2: '2. Complex Functions',
+  3: '3. Möbius and Inversion',
+  4: '4. Differentiation',
+  5: '5. Further Geometry',
+  6: '6. Non-Euclidean Geometry',
+  7: '7. Winding Numbers',
+  8: '8. Complex Integration',
+  9: "9. Cauchy's Formula",
+  10: '10. Vector Fields',
+  11: '11. Fields and Integration',
+  12: '12. Flows and Harmonics',
+};
+
+function chapterNumber(item) {
+  const label = String(item.label || '');
+  const dotted = label.match(/^(\d+)\./);
+  if (dotted) return Number(dotted[1]);
+  const fromId = String(item.id || '').match(/(?:^|\/)(\d{2})-/);
+  return fromId ? Number(fromId[1]) : null;
+}
+
+/** Group the flat lesson list into chapters. Inactive chapters stay collapsed. */
+export function groupVisualComplexChapters(category) {
+  const loose = [];
+  const groups = new Map();
+  for (const item of category.items) {
+    const n = item.type === 'doc' ? chapterNumber(item) : null;
+    if (!n) {
+      loose.push(item);
+      continue;
+    }
+    if (!groups.has(n)) groups.set(n, []);
+    groups.get(n).push(item);
+  }
+  const chapters = [...groups.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([n, items]) => ({
+      type: 'category',
+      label: VCA_CHAPTERS[n] || `Chapter ${n}`,
+      collapsible: true,
+      collapsed: true,
+      items,
+    }));
+  return {...category, collapsible: true, collapsed: true, items: [...loose, ...chapters]};
+}
+
+function collapseMathBooks(items) {
+  return items.map((item) => {
+    if (item.type !== 'category') return item;
+    if (item.label === 'Visual Complex Analysis') return groupVisualComplexChapters(item);
+    if (item.label === 'Calculus' || item.label === 'Computational Physics') {
+      return {...item, collapsible: true, collapsed: true};
+    }
+    return item;
+  });
+}
+
 async function fundamentalsSidebarItemsGenerator({defaultSidebarItemsGenerator, ...args}) {
   const items = await defaultSidebarItemsGenerator(args);
   const byId = new Map(args.docs.map((d) => [d.id, d]));
+  const dirName = String(args.item?.dirName || '');
 
   const decorate = (list) =>
     list.map((item) => {
@@ -109,7 +170,9 @@ async function fundamentalsSidebarItemsGenerator({defaultSidebarItemsGenerator, 
       return item;
     });
 
-  return decorate(items);
+  const decorated = decorate(items);
+  if (dirName === 'math-and-science') return collapseMathBooks(decorated);
+  return decorated;
 }
 
 function docPlugin(id, options) {

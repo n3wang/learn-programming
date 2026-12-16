@@ -242,6 +242,8 @@ export default async function createConfig() {
       docs: {
         sidebar: {
           hideable: true,
+          // Opening a section closes the others at that level.
+          autoCollapseCategories: true,
         },
       },
       navbar: {
