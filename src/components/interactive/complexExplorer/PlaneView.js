@@ -95,6 +95,21 @@ export default function PlaneView({panel}) {
           </g>
         );
       }
+      case 'segs':
+        return (
+          <path
+            key={i}
+            d={it.segs
+              .map((s) => s.map(px))
+              .map(([p, q]) => `M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`)
+              .join('')}
+            fill="none"
+            stroke={col(it.c)}
+            strokeWidth={it.w}
+            strokeOpacity={it.o}
+            strokeLinecap="round"
+          />
+        );
       case 'patch':
         return (
           <polygon

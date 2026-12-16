@@ -11,6 +11,7 @@ import TranslatableParagraph from '@site/src/components/Translate/TranslatablePa
 import BlockArrowScroll from '@site/src/components/BlockArrowScroll';
 import LessonFigure from '@site/src/components/LessonFigure';
 import Hl from '@site/src/components/Hl';
+import {VarMath, VarText, VarKey} from '@site/src/components/lesson/VarMath';
 import PageTitle from '@site/src/components/ui/PageTitle';
 import {lazyMdxComponent} from '@site/src/components/lazyMdxComponent';
 import {lazySimulators} from '@site/src/components/interactive/lazySimulators';
@@ -117,5 +118,8 @@ export default {
     BlockArrowScroll,
     LessonFigure,
     Hl,
+    VarMath,
+    VarText,
+    VarKey,
     p: TranslatableParagraph,
 };

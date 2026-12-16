@@ -199,10 +199,10 @@ export const CH1_ARITHMETIC = {
     title: 'Euler’s formula as a journey',
     subtitle: 'If velocity is always i times position, you must go round the unit circle',
     fig: '1.7 and 1.8',
-    formula: '$Z(t)=e^{it},\\qquad V=\\dot Z=iZ$',
+    formula: '$\\v{Z}(\\v{t})=e^{\\v{i}\\v{t}},\\qquad \\v{V}=\\dot{\\v{Z}}=\\v{i}\\v{Z}$',
     params: [
-      S('t', 'time t', 0, 6.28, 0.02, 0.9, 'Radians travelled, because the speed is 1.', {loop: true}),
-      S('d', 'time step δ', 0.02, 1.5, 0.02, 0.5, 'Shrink δ: the average velocity M/δ turns into V.'),
+      S('t', 'time t', 0, 6.28, 0.02, 0.9, 'Radians travelled, because the speed is 1.', {loop: true, color: 't'}),
+      S('d', 'time step δ', 0.02, 1.5, 0.02, 0.5, 'Shrink δ: the average velocity M/δ turns into V.', {color: 'delta'}),
     ],
     compute({t, d}) {
       const z = pol(1, t);
@@ -214,25 +214,25 @@ export const CH1_ARITHMETIC = {
         panels: [
           PO('Position and velocity', 2.2, [
             CIR(O, 1, {dash: 1, w: 1}),
-            L(arc(O, 1, 0, t), {w: 2.6}),
+            L(arc(O, 1, 0, t), {c: 't', w: 2.6}),
             ghosts.map((s) => A(pol(1, s), add(pol(1, s), pol(1, s + Math.PI / 2)), {c: 'b', w: 0.8, o: 0.35})),
             A(O, z, {c: 'a', label: 'Z'}),
             A(z, add(z, v), {c: 'b'}),
             T(add(z, v), 'V = iZ', {c: 'b', push: t + Math.PI / 2}),
             right(z, scale(z, -1), v, 0.13),
-            D(z, ''),
+            D(z, '', {c: 'a'}),
           ]),
           PO('Average velocity over a step δ', 2.2, [
             CIR(O, 1, {w: 1.2}),
             A(O, z, {c: 'a'}),
             A(O, z2, {c: 'a', dash: 1}),
             A(z, add(z, v), {c: 'b'}),
-            A(z, add(z, avg), {c: 'd'}),
+            A(z, add(z, avg), {c: 'delta'}),
             T(add(z, v), 'V', {c: 'b', push: t + 0.8}),
-            T(add(z, avg), 'M/δ', {c: 'd', push: arg(avg) + 0.6}),
-            A(z, z2, {w: 2.6}),
-            D(z, 'Z(t)'),
-            D(z2, 'Z(t+δ)', {open: 1, at: [-z2[0], z2[1]]}),
+            T(add(z, avg), 'M/δ', {c: 'delta', push: arg(avg) + 0.6}),
+            A(z, z2, {c: 'delta', w: 2.6}),
+            D(z, 'Z(t)', {c: 'a'}),
+            D(z2, 'Z(t+δ)', {c: 'a', open: 1, at: [-z2[0], z2[1]]}),
           ]),
         ],
         stats: [['e^(it)', fz(z)], ['speed |V|', '1'], ['|V − M/δ|', f(abs(sub(v, avg)), 3)]],
@@ -245,10 +245,10 @@ export const CH1_ARITHMETIC = {
     title: 'Euler’s formula as hinged rods',
     subtitle: 'Straight rods give e^θ; bend every joint by 90° and you get e^(iθ)',
     fig: '1.9',
-    formula: '$e^{i\\theta}=1+i\\theta+\\frac{(i\\theta)^2}{2!}+\\frac{(i\\theta)^3}{3!}+\\cdots$',
+    formula: '$e^{\\v{i}\\v{theta}}=1+\\v{i}\\v{theta}+\\frac{(\\v{i}\\v{theta})^2}{2!}+\\frac{(\\v{i}\\v{theta})^3}{3!}+\\cdots$',
     params: [
-      S('h', 'bend at each joint', 0, 90, 1, 90, '0° gives the real series for e^θ; 90° gives e^(iθ).', {unit: '°'}),
-      S('t', 'θ', 0, 3.14, 0.02, 1.7, 'Rod k has length θᵏ/k!.'),
+      S('h', 'bend × i', 0, 90, 1, 90, '0° gives the real series for e^θ; 90° gives e^(iθ).', {unit: '°', color: 'i'}),
+      S('t', 'θ', 0, 3.14, 0.02, 1.7, 'Rod k has length θᵏ/k!.', {color: 'theta'}),
       S('n', 'rods', 1, 14, 1, 12, 'How many terms of the series to lay down.'),
     ],
     compute({h, t, n}) {
@@ -263,8 +263,8 @@ export const CH1_ARITHMETIC = {
         panels: [P('Rods laid end to end', ...fit([...pts, [-1, -1], [1, 1]], 1.2), [
           CIR(O, 1, {dash: 1, w: 1}),
           pts.slice(1).map((z, k) => A(pts[k], z, {c: 'abcd'[k % 4], w: 2.4})),
-          A(O, end, {c: 'muted', w: 1.2, dash: 1}),
-          D(end, '', {r: 5}),
+          A(O, end, {c: 'theta', w: 1.2, dash: 1}),
+          D(end, '', {c: 'theta', r: 5}),
         ])],
         stats: [
           ['end point', fz(end, 3)],
@@ -281,8 +281,8 @@ export const CH1_ARITHMETIC = {
     title: 'Cosine and sine from two rotating arrows',
     subtitle: 'Add e^(iθ) and e^(−iθ) for the cosine; subtract them for the sine',
     fig: '1.10',
-    formula: '$e^{i\\theta}+e^{-i\\theta}=2\\cos\\theta,\\qquad e^{i\\theta}-e^{-i\\theta}=2i\\sin\\theta$',
-    params: [S('t', 'θ', 0, 360, 1, 40, 'The two arrows are mirror images in the real axis.', DEG)],
+    formula: '$e^{\\v{i}\\v{theta}}+e^{-\\v{i}\\v{theta}}=2\\v{cos}\\v{theta},\\qquad e^{\\v{i}\\v{theta}}-e^{-\\v{i}\\v{theta}}=2\\v{i}\\v{sin}\\v{theta}$',
+    params: [S('t', 'θ', 0, 360, 1, 40, 'The two arrows are mirror images in the real axis.', {...DEG, color: 'theta'})],
     compute({t}) {
       const a = pol(1, rad(t));
       const b = conj(a);

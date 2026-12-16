@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import MathText from '@site/src/components/ProblemSet/MathText';
+import {colorTex} from '@site/src/components/lesson/varColors';
 import CEBlock from '@site/src/components/interactive/shell/CEBlock';
 import PlaneView, {panelRatio} from './complexExplorer/PlaneView';
 import {getComplexPreset} from './complexExplorer/presets';
@@ -50,8 +51,9 @@ function useSweep(params, values, setValues) {
 
 function Param({p, value, playing, onPlay, onChange}) {
   const decimals = p.step >= 1 ? 0 : p.step >= 0.1 ? 1 : 2;
+  const ink = p.color ? {'--slider-ink': `var(--cx-${p.color})`} : undefined;
   return (
-    <div>
+    <div style={ink}>
       <div className={styles.paramHead}>
         {p.options ? null : (
           <button
@@ -64,7 +66,9 @@ function Param({p, value, playing, onPlay, onChange}) {
             {playing ? '❚❚' : '▶\uFE0E'}
           </button>
         )}
-        <span className={styles.paramLabel}>{p.label}</span>
+        <span className={styles.paramLabel} style={ink ? {color: 'var(--slider-ink)'} : undefined}>
+          {p.label}
+        </span>
         {p.options ? null : (
           <span className={styles.paramValue}>
             {value.toFixed(decimals).replace('-', '−')}
@@ -143,7 +147,7 @@ function Explorer({preset}) {
       <div className={styles.root}>
         {preset.formula ? (
           <div className={styles.formula}>
-            <MathText text={preset.formula} />
+            <MathText text={colorTex(preset.formula)} />
           </div>
         ) : null}
         <div className={wide ? styles.wide : shared.layout}>
