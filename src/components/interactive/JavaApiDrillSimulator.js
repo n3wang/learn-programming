@@ -27,11 +27,21 @@ function collectOutput(data) {
   const stdout = String(runResult.stdout || '')
     .replace(/\r\n/g, '\n')
     .replace(/\n$/, '');
+  const stderr = String(runResult.stderr || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n$/, '');
   return {
     text: text.replace(/\r\n/g, '\n'),
     stdout,
+    stderr,
     compileFailed: compile.code != null && compile.code !== 0,
+    runFailed: runResult.code != null && runResult.code !== 0,
   };
+}
+
+/** Javac output sometimes arrives as run text with compile.code left unset. */
+function isCompilerText(text) {
+  return /error:\s*compilation failed|\.java:\d+:\s*error:/.test(text || '');
 }
 
 function sourceCheck(code, check) {
@@ -133,6 +143,102 @@ function buildProgram(challenge, code) {
   return `${challenge.wrapPrefix || ''}${code}${challenge.wrapSuffix || ''}`;
 }
 
+/** Run every test. Does not touch the streak or the queue. */
+async function executeProgram(endpoint, challenge, code, {stopOnFail = false} = {}) {
+  const program = buildProgram(challenge, code);
+  const tests = challenge.tests?.length ? challenge.tests : [{name: 'Output', stdin: ''}];
+  const rows = [];
+  for (const test of tests) {
+    const res = await fetchPistonExecute(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        language: 'java',
+        version: '*',
+        stdin: test.stdin ?? '',
+        files: [{name: 'Main.java', content: program}],
+        run_timeout: 15000,
+        run_cpu_time: 10000,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      return {runnerError: err.message || res.statusText, rows};
+    }
+    const data = await res.json();
+    const output = collectOutput(data);
+    if (output.compileFailed || isCompilerText(output.text)) {
+      return {compileError: (output.text || '').slice(0, 800) || 'Compile error', rows};
+    }
+    const stdout = String(output.stdout || '').trim();
+    const stderr = String(output.stderr || '').trim();
+    if (!stdout && (output.runFailed || /Exception in thread|^\w*Error:|^\w*Exception:/.test(stderr))) {
+      return {runtimeError: (stderr || output.text || 'Runtime error').slice(0, 800), rows};
+    }
+    const expected = test.equals != null ? String(test.equals) : null;
+    const graded = expected != null || (test.includes || []).length > 0;
+    const pass = graded ? passesTest(output, test) : null;
+    const received =
+      (pass === false && stderr ? `${stdout || '(no stdout)'}\n${stderr}` : stdout || '(empty)');
+    rows.push({
+      name: test.name || 'Output',
+      stdin: test.stdin || '',
+      expected,
+      received,
+      pass,
+      detail: pass === false ? `Want “${test.equals ?? '?'}”, got “${received.slice(0, 200)}”.` : null,
+    });
+    if (stopOnFail && pass === false) return {rows};
+  }
+  return {rows};
+}
+
+function RunOutput({result}) {
+  if (result.runnerError) {
+    return (
+      <div className={styles.sideBlock}>
+        <div className={styles.runHead} data-pass="false">
+          Runner · not scored
+        </div>
+        <pre className={styles.sideError}>{result.runnerError}</pre>
+      </div>
+    );
+  }
+  if (result.compileError || result.runtimeError) {
+    const compile = Boolean(result.compileError);
+    return (
+      <div className={styles.sideBlock}>
+        <div className={styles.runHead} data-pass="false">
+          {compile ? 'Compile error' : 'Runtime error'} · not scored
+        </div>
+        <pre className={styles.sideError}>{result.compileError || result.runtimeError}</pre>
+      </div>
+    );
+  }
+  const failed = (result.rows || []).some((row) => row.pass === false);
+  const matched = (result.rows || []).length > 0 && (result.rows || []).every((row) => row.pass !== false);
+  return (
+    <div className={styles.sideBlock}>
+      <div className={styles.runHead} data-pass={failed ? 'false' : matched ? 'true' : undefined}>
+        {failed ? 'Output differs' : 'Output'} · not scored
+      </div>
+      {(result.rows || []).map((row, i) => (
+        <div key={`${row.name}-${i}`} className={styles.runRow}>
+          <div className={styles.sideLabel}>
+            {row.name}
+            {row.pass === false ? ' — differs' : row.pass ? ' — matches' : ''}
+          </div>
+          {row.stdin ? <pre className={styles.sideSolution}>{`input\n${row.stdin}`}</pre> : null}
+          {row.expected != null ? (
+            <pre className={styles.sideSolution}>{`expected\n${row.expected}`}</pre>
+          ) : null}
+          <pre className={row.pass === false ? styles.sideError : styles.sideSolution}>{`received\n${row.received}`}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function isEditableTarget(el) {
   if (!el || !(el instanceof Element)) return false;
   if (el.closest('textarea, input, select, [contenteditable="true"], .cm-editor, .cm-content')) {
@@ -145,12 +251,15 @@ const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
 /**
  * Avoid browser chords: ⌘R refresh, ⌘N new window, ⌘⇧N incognito, Ctrl+R reload…
- * Check: ⌘/Ctrl+Enter. Letters: Control on Mac, Alt on Windows/Linux.
+ * Check: Alt+Enter (Option+Enter on Mac) — scores the streak.
+ * Run: ⌘/Ctrl+Enter — shows output only, does not score or requeue.
+ * Letters: Control on Mac, Alt on Windows/Linux.
  */
 const KEY = IS_MAC
-  ? {check: '⌘↵', reset: '⌃R', solution: '⌃H', anew: '⌃N', docs: '⌃D', full: '⌃F', start: '↵'}
+  ? {check: '⌥↵', run: '⌘↵', reset: '⌃R', solution: '⌃H', anew: '⌃N', docs: '⌃D', full: '⌃F', start: '↵'}
   : {
-      check: 'Ctrl+↵',
+      check: 'Alt+↵',
+      run: 'Ctrl+↵',
       reset: 'Alt+R',
       solution: 'Alt+H',
       anew: 'Alt+N',
@@ -182,12 +291,15 @@ export default function JavaApiDrillSimulator({
   const [streak, setStreak] = useState(0);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [won, setWon] = useState(false);
   const [showFrame, setShowFrame] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [sideError, setSideError] = useState(null);
+  /** Output from Run. Never used to score the streak or requeue the card. */
+  const [runResult, setRunResult] = useState(null);
   const [copiedSol, setCopiedSol] = useState(false);
   const [redPips, setRedPips] = useState([]);
   const actionRef = useRef({});
@@ -196,7 +308,7 @@ export default function JavaApiDrillSimulator({
 
   const challenge = queue && queue[0];
   const docs = challenge ? pack.apiDocs?.[challenge.api] : null;
-  const splitOn = Boolean(sideError);
+  const splitOn = Boolean(sideError || runResult);
 
   useEffect(() => {
     const onFs = () => {
@@ -221,6 +333,7 @@ export default function JavaApiDrillSimulator({
 
   const clearSide = useCallback(() => {
     setSideError(null);
+    setRunResult(null);
     setShowSolution(false);
   }, []);
 
@@ -238,6 +351,7 @@ export default function JavaApiDrillSimulator({
     setWon(false);
     setShowFrame(true);
     setSideError(null);
+    setRunResult(null);
     setShowSolution(false);
     redoLaterRef.current = false;
   }, [pack]);
@@ -247,6 +361,7 @@ export default function JavaApiDrillSimulator({
     setCode(challenge.starter || '');
     setFeedback({kind: 'info', text: 'Reset.'});
     setSideError(null);
+    setRunResult(null);
   }, [challenge]);
 
   const failCard = useCallback(
@@ -255,6 +370,7 @@ export default function JavaApiDrillSimulator({
       setStreak(0);
       setRedPips([]);
       setSideError(message);
+      setRunResult(null);
       setFeedback({kind: 'fail', text: 'Streak reset · redo in 2'});
     },
     [markRedoLater],
@@ -288,54 +404,50 @@ export default function JavaApiDrillSimulator({
     window.setTimeout(() => setCopiedSol(false), 1200);
   }, [challenge]);
 
+  const stopBusy = () => {
+    setBusy(false);
+    setBusyAction(null);
+  };
+
   const run = useCallback(async () => {
     if (!challenge || busy) return;
     setBusy(true);
+    setBusyAction('check');
+    setRunResult(null);
     setFeedback({kind: 'info', text: '…'});
 
     for (const rule of challenge.sourceChecks || []) {
       const row = sourceCheck(code, rule);
       if (!row.pass) {
         failCard(row.detail);
-        setBusy(false);
+        stopBusy();
         return;
       }
     }
 
     try {
       const endpoint = resolvePistonExecuteUrl(undefined, siteConfig);
-      const program = buildProgram(challenge, code);
-      const tests = challenge.tests || [];
-      for (const test of tests) {
-        const res = await fetchPistonExecute(endpoint, {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            language: 'java',
-            version: '*',
-            stdin: test.stdin ?? '',
-            files: [{name: 'Main.java', content: program}],
-            run_timeout: 15000,
-            run_cpu_time: 10000,
-          }),
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          failCard(`Runner: ${err.message || res.statusText}`);
-          setBusy(false);
+      if ((challenge.tests || []).length) {
+        const result = await executeProgram(endpoint, challenge, code, {stopOnFail: true});
+        if (result.runnerError) {
+          failCard(`Runner: ${result.runnerError}`);
+          stopBusy();
           return;
         }
-        const data = await res.json();
-        const output = collectOutput(data);
-        if (output.compileFailed) {
-          failCard(output.text.slice(0, 800) || 'Compile error');
-          setBusy(false);
+        if (result.compileError) {
+          failCard(result.compileError);
+          stopBusy();
           return;
         }
-        if (!passesTest(output, test)) {
-          const got = String(output.stdout || output.text || '').trim() || '(empty)';
-          failCard(`Want “${test.equals ?? '?'}”, got “${got.slice(0, 200)}”.`);
-          setBusy(false);
+        if (result.runtimeError) {
+          failCard(result.runtimeError);
+          stopBusy();
+          return;
+        }
+        const bad = (result.rows || []).find((row) => row.pass === false);
+        if (bad) {
+          failCard(bad.detail);
+          stopBusy();
           return;
         }
       }
@@ -355,7 +467,7 @@ export default function JavaApiDrillSimulator({
         setWon(true);
         setFeedback({kind: 'ok', text: `${streakGoal}/${streakGoal}`});
         clearSide();
-        setBusy(false);
+        stopBusy();
         return;
       }
       setStreak(nextStreak);
@@ -376,8 +488,27 @@ export default function JavaApiDrillSimulator({
     } catch (e) {
       failCard(`Runner: ${e.message}`);
     }
-    setBusy(false);
+    stopBusy();
   }, [busy, challenge, clearSide, code, failCard, pack, queue, siteConfig, streak, streakGoal]);
+
+  /** Show program output. Does not change the streak or whether this card is requeued. */
+  const previewRun = useCallback(async () => {
+    if (!challenge || busy) return;
+    setBusy(true);
+    setBusyAction('run');
+    setSideError(null);
+    setFeedback({kind: 'info', text: '…'});
+    try {
+      const endpoint = resolvePistonExecuteUrl(undefined, siteConfig);
+      const result = await executeProgram(endpoint, challenge, code);
+      setRunResult(result);
+      setFeedback({kind: 'info', text: 'Ran · not scored'});
+    } catch (e) {
+      setRunResult({runnerError: e.message, rows: []});
+      setFeedback({kind: 'info', text: 'Ran · not scored'});
+    }
+    stopBusy();
+  }, [busy, challenge, code, siteConfig]);
 
   const pips = useMemo(
     () => Array.from({length: streakGoal}, (_, i) => i < streak || won),
@@ -390,6 +521,7 @@ export default function JavaApiDrillSimulator({
     busy,
     start,
     run,
+    previewRun,
     resetCard,
     toggleFullscreen,
     toggleDocs,
@@ -408,10 +540,10 @@ export default function JavaApiDrillSimulator({
 
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const editing = isEditableTarget(e.target);
-      const runMod = e.metaKey || e.ctrlKey;
+      const enter = e.key === 'Enter';
 
       // Plain Enter starts / restarts only outside the editor.
-      if (key === 'enter' && !runMod && !e.shiftKey && !e.altKey && !editing) {
+      if (enter && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && !editing) {
         if (!a.queue || a.won) {
           e.preventDefault();
           e.stopPropagation();
@@ -420,12 +552,22 @@ export default function JavaApiDrillSimulator({
         return;
       }
 
-      // Check: ⌘/Ctrl+Enter (not a browser navigation chord).
-      if (key === 'enter' && runMod && !e.shiftKey && !e.altKey) {
+      // Check: Alt+Enter (Option+Enter on Mac). Scores the streak.
+      if (enter && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         if (a.queue && !a.won && !a.busy) {
           e.preventDefault();
           e.stopPropagation();
           a.run();
+        }
+        return;
+      }
+
+      // Run: ⌘/Ctrl+Enter. Shows output and does not score or requeue.
+      if (enter && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        if (a.queue && !a.won && !a.busy) {
+          e.preventDefault();
+          e.stopPropagation();
+          a.previewRun();
         }
         return;
       }
@@ -562,7 +704,9 @@ export default function JavaApiDrillSimulator({
                 </div>
                 {splitOn ? (
                   <div className={styles.sidePane}>
-                    {sideError ? (
+                    {runResult ? (
+                      <RunOutput result={runResult} />
+                    ) : sideError ? (
                       <div className={styles.sideBlock}>
                         <div className={styles.sideLabel}>Error</div>
                         <pre className={styles.sideError}>{sideError}</pre>
@@ -574,11 +718,20 @@ export default function JavaApiDrillSimulator({
             </div>
             <div className={styles.actions}>
               <button type="button" className="button button--primary button--sm" disabled={busy} onClick={run}>
-                {busy ? (
+                {busy && busyAction === 'check' ? (
                   '…'
                 ) : (
                   <>
                     Check <Kbd keys={KEY.check} />
+                  </>
+                )}
+              </button>
+              <button type="button" className="button button--secondary button--sm" disabled={busy} onClick={previewRun}>
+                {busy && busyAction === 'run' ? (
+                  '…'
+                ) : (
+                  <>
+                    Run <Kbd keys={KEY.run} />
                   </>
                 )}
               </button>
