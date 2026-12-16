@@ -14,6 +14,8 @@ export default function EditorToolbar({
     runLabel = '▶ Run',
     runningLabel = 'Running…',
     hideRun = false,
+    fullScreen = false,
+    onToggleFullScreen,
     children,
 }) {
     const isPractice = practice || exam;
@@ -25,6 +27,19 @@ export default function EditorToolbar({
             {meta ? <span className={chrome.meta}>{meta}</span> : null}
             <div className={chrome.actions}>
                 {children}
+                {onToggleFullScreen ? (
+                    <button
+                        type="button"
+                        className={`${chrome.resetBtn} ${chrome.fullScreenBtn}`}
+                        onClick={onToggleFullScreen}
+                        aria-pressed={fullScreen}
+                        aria-keyshortcuts="Alt+Shift+F"
+                        title={`${fullScreen ? 'Exit full screen' : 'Full screen'} (Alt+Shift+F)`}
+                    >
+                        <span>{fullScreen ? 'Exit full screen' : 'Full screen'}</span>
+                        <kbd className={chrome.fullScreenShortcut}>Alt Shift F</kbd>
+                    </button>
+                ) : null}
                 <button type="button" className={chrome.resetBtn} onClick={onReset} disabled={running}>
                     Reset
                 </button>

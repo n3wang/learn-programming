@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation} from '@docusaurus/router';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import CodeEditor from '@site/src/components/CodeEditor';
@@ -191,8 +191,44 @@ export default function CodeExercise({
     const [results, setResults] = useState(null);
     const [split, setSplit] = useState(false);
     const [help, setHelp] = useState(null);
+    const [fullScreen, setFullScreen] = useState(false);
+    const shellRef = useRef(null);
 
     const closeHelp = useCallback(() => setHelp(null), []);
+    const toggleFullScreen = useCallback(() => setFullScreen((on) => !on), []);
+
+    useEffect(() => {
+        if (!fullScreen) return undefined;
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = previousOverflow;
+        };
+    }, [fullScreen]);
+
+    useEffect(() => {
+        const onKeyDown = (event) => {
+            const isShortcut =
+                event.altKey &&
+                event.shiftKey &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                (event.code === 'KeyF' || String(event.key).toLowerCase() === 'f');
+            if (!isShortcut) return;
+
+            const shell = shellRef.current;
+            const inExercise =
+                shell &&
+                (shell.contains(event.target) || shell.contains(document.activeElement));
+            if (!inExercise) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) toggleFullScreen();
+        };
+        window.addEventListener('keydown', onKeyDown, true);
+        return () => window.removeEventListener('keydown', onKeyDown, true);
+    }, [toggleFullScreen]);
 
     const check = useCallback(async () => {
         setSplit(true);
@@ -311,7 +347,11 @@ export default function CodeExercise({
     };
 
     return (
-        <div className={chrome.shell}>
+        <div
+            ref={shellRef}
+            className={`${chrome.shell} ${fullScreen ? chrome.shellFullScreen : ''}`}
+            data-fullscreen={fullScreen ? 'true' : undefined}
+        >
             <div className={chrome.intro}>
                 <div className={chrome.titleRow}>
                     <span className={`${chrome.badge} ${chrome.badgePractice}`}>Practice</span>
@@ -355,6 +395,8 @@ export default function CodeExercise({
                 running={checking}
                 onRun={check}
                 onReset={handleReset}
+                fullScreen={fullScreen}
+                onToggleFullScreen={toggleFullScreen}
             />
 
             <SplitPanes split={split}>
@@ -363,7 +405,7 @@ export default function CodeExercise({
                         value={code}
                         onChange={setCode}
                         lang={lang}
-                        height={height}
+                        height={fullScreen ? '100%' : height}
                         disablePaste={disablePaste}
                     />
                 </div>
