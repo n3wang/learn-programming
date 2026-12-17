@@ -146,7 +146,7 @@ function completionsFor(lang) {
   };
 }
 
-function EditorInner({value, onChange, lang, readOnly, disablePaste, onEnter, copyAlign}) {
+function EditorInner({value, onChange, lang, readOnly, disablePaste, onEnter, copyAlign, autoFocus}) {
   const colorMode = useHtmlColorMode();
   const [languageExtension, setLanguageExtension] = useState([]);
 
@@ -206,6 +206,7 @@ function EditorInner({value, onChange, lang, readOnly, disablePaste, onEnter, co
       theme={colorMode === 'dark' ? oneDark : githubLight}
       extensions={extensions}
       editable={!readOnly}
+      autoFocus={autoFocus}
       basicSetup={{
         lineNumbers: !copyAlign,
         highlightActiveLine: true,
@@ -231,6 +232,7 @@ export default function CodeEditor({
   disablePaste = false,
   onEnter,
   copyAlign = false,
+  autoFocus = false,
 }) {
   return (
     <div
@@ -260,6 +262,7 @@ export default function CodeEditor({
             disablePaste={disablePaste}
             onEnter={onEnter}
             copyAlign={copyAlign}
+            autoFocus={autoFocus}
           />
         )}
       </BrowserOnly>

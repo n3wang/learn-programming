@@ -6,6 +6,11 @@ import {
   fetchPistonExecute,
   resolvePistonExecuteUrl,
 } from '@site/src/api/pistonClient';
+import {
+  SHORTCUT_ATTR,
+  isIdleOwner,
+  pickShortcutTarget,
+} from '@site/src/components/codeWorkspace/shortcutTarget';
 import {getDrillPack, shufflePackChallenges} from './javaApiDrill/packs';
 import styles from './javaApiDrill/javaApiDrill.module.css';
 
@@ -296,6 +301,7 @@ export default function JavaApiDrillSimulator({
   const [won, setWon] = useState(false);
   const [showFrame, setShowFrame] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [editorLoad, setEditorLoad] = useState({id: 0, focus: false});
   const [showSolution, setShowSolution] = useState(false);
   const [sideError, setSideError] = useState(null);
   /** Output from Run. Never used to score the streak or requeue the card. */
@@ -324,6 +330,18 @@ export default function JavaApiDrillSimulator({
     setIsFullscreen((on) => !on);
   }, []);
 
+  /**
+   * Put new code in the editor. CodeMirror holds back outside changes for a
+   * second or more after typing, so Reset/New mount a fresh editor instead.
+   */
+  const loadCode = useCallback((next) => {
+    setCode(next);
+    setEditorLoad((prev) => ({
+      id: prev.id + 1,
+      focus: Boolean(document.activeElement?.closest('.cm-editor') && rootRef.current?.contains(document.activeElement)),
+    }));
+  }, []);
+
   const toggleDocs = useCallback(() => setShowFrame((v) => !v), []);
 
   const clearSide = useCallback(() => {
@@ -341,7 +359,7 @@ export default function JavaApiDrillSimulator({
     setQueue(next);
     setStreak(0);
     setRedPips([]);
-    setCode(next[0].starter || '');
+    loadCode(next[0].starter || '');
     setFeedback(null);
     setWon(false);
     setShowFrame(true);
@@ -353,7 +371,7 @@ export default function JavaApiDrillSimulator({
 
   const resetCard = useCallback(() => {
     if (!challenge) return;
-    setCode(challenge.starter || '');
+    loadCode(challenge.starter || '');
     setFeedback({kind: 'info', text: 'Reset.'});
     setSideError(null);
     setRunResult(null);
@@ -474,7 +492,7 @@ export default function JavaApiDrillSimulator({
         nextQ = [...nextQ.slice(0, at), challenge, ...nextQ.slice(at)];
       }
       setQueue(nextQ);
-      setCode(nextQ[0].starter || '');
+      loadCode(nextQ[0].starter || '');
       clearSide();
       setFeedback({
         kind: 'ok',
@@ -529,8 +547,7 @@ export default function JavaApiDrillSimulator({
       const root = rootRef.current;
       if (!root) return;
       // Capture phase: beat CodeMirror so chords work while typing.
-      const inDrill = root.contains(e.target) || root.contains(document.activeElement);
-      if (!inDrill) return;
+      if (pickShortcutTarget(e) !== root) return;
 
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const editing = isEditableTarget(e.target);
@@ -538,10 +555,14 @@ export default function JavaApiDrillSimulator({
 
       if (key === 'f' && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        e.stopPropagation();
-        a.toggleFullscreen();
+        // Other blocks listen on window too; only one may react per press.
+        e.stopImmediatePropagation();
+        if (!e.repeat) a.toggleFullscreen();
         return;
       }
+
+      // Leave Enter alone on links and buttons elsewhere on the page.
+      if (enter && !root.contains(e.target) && !isIdleOwner(e, root)) return;
 
       // Plain Enter starts / restarts only outside the editor.
       if (enter && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && !editing) {
@@ -701,7 +722,7 @@ export default function JavaApiDrillSimulator({
             <div className={`${styles.editor} ${splitOn ? styles.editorSplit : ''}`}>
               <div className={styles.vSplit}>
                 <div className={styles.editorPane}>
-                  <CodeEditor value={code} onChange={setCode} lang="java" height={isFullscreen ? '100%' : editorHeight(challenge)} />
+                  <CodeEditor key={editorLoad.id} autoFocus={editorLoad.focus} value={code} onChange={setCode} lang="java" height={isFullscreen ? '100%' : editorHeight(challenge)} />
                 </div>
                 {splitOn ? (
                   <div className={styles.sidePane}>
@@ -817,7 +838,8 @@ export default function JavaApiDrillSimulator({
     <div
       ref={rootRef}
       className={`${styles.root} ${isFullscreen ? styles.isFs : ''}`}
-      data-fullscreen={isFullscreen ? 'true' : undefined}>
+      data-fullscreen={isFullscreen ? 'true' : undefined}
+      {...{[SHORTCUT_ATTR]: ''}}>
       {body}
     </div>
   );

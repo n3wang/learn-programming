@@ -216,7 +216,7 @@ export const A13 = {
       const X = GALOIS[k];
       const j = (i - 1) % X.n.length;
       const top = Math.max(...X.n.map((z) => z[1]));
-      const draw = (t, c) => [X.e.map(([a, b]) => L([X.n[a].slice(0, 2), X.n[b].slice(0, 2)], {c: a === j || b === j ? 'd' : 'muted', w: a === j || b === j ? 2.2 : 1.1})), X.n.map((z, m) => [D(z.slice(0, 2), undefined, {c: m === j ? 'd' : z[4] ? c : 'b', r: m === j ? 8 : 5}), T([z[0], z[1] + (z[1] === 0 ? -0.22 : 0.2)], plain(z[t]), {size: 14, c: m === j ? 'd' : 'ink'})])];
+      const draw = (t, c) => [X.e.map(([a, b]) => L([X.n[a].slice(0, 2), X.n[b].slice(0, 2)], {c: a === j || b === j ? 'd' : 'muted', w: a === j || b === j ? 2.2 : 1.1})), X.n.map((z, m) => [D(z.slice(0, 2), undefined, {c: m === j ? 'd' : z[4] ? c : 'b', r: m === j ? 8 : 5}), z[0] === 0 && z[1] > 0 && z[1] < top ? T([0.14, z[1]], plain(z[t]), {size: 14, c: m === j ? 'd' : 'ink', anchor: 'start'}) : T([z[0], z[1] + (z[1] === 0 ? -0.22 : 0.2)], plain(z[t]), {size: 14, c: m === j ? 'd' : 'ink'})])];
       const view = [[-2.9, 2.9], [-0.5, top + 0.45]];
       const z = X.n[j];
       return {

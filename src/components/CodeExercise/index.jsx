@@ -10,6 +10,7 @@ import {
     slugifyAnchor,
 } from '@site/src/components/codeWorkspace/drafts';
 import defaultSourceFilename from '@site/src/components/codeWorkspace/defaultSourceFilename';
+import {SHORTCUT_ATTR, pickShortcutTarget} from '@site/src/components/codeWorkspace/shortcutTarget';
 import SplitPanes from '@site/src/components/codeWorkspace/SplitPanes';
 import HelpModal from '@site/src/components/codeWorkspace/HelpModal';
 import {noTranslateClass} from '@site/src/components/codeWorkspace/noTranslate';
@@ -217,13 +218,11 @@ export default function CodeExercise({
             if (!isShortcut) return;
 
             const shell = shellRef.current;
-            const inExercise =
-                shell &&
-                (shell.contains(event.target) || shell.contains(document.activeElement));
-            if (!inExercise) return;
+            if (!shell || pickShortcutTarget(event) !== shell) return;
 
             event.preventDefault();
-            event.stopPropagation();
+            // Other blocks listen on window too; only one may react per press.
+            event.stopImmediatePropagation();
             if (!event.repeat) toggleFullScreen();
         };
         window.addEventListener('keydown', onKeyDown, true);
@@ -351,6 +350,7 @@ export default function CodeExercise({
             ref={shellRef}
             className={`${chrome.shell} ${fullScreen ? chrome.shellFullScreen : ''}`}
             data-fullscreen={fullScreen ? 'true' : undefined}
+            {...{[SHORTCUT_ATTR]: ''}}
         >
             <div className={chrome.intro}>
                 <div className={chrome.titleRow}>
