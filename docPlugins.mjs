@@ -50,6 +50,8 @@ const DOC_INSTANCES = [
   ['math-4', {path: 'classes/math-4', routeBasePath: 'classes/math-4', remarkPlugins: mathRemark, rehypePlugins: mathRehype}],
   ['math-5', {path: 'classes/math-5', routeBasePath: 'classes/math-5', remarkPlugins: mathRemark, rehypePlugins: mathRehype}],
   ['math-6', {path: 'classes/math-6', routeBasePath: 'classes/math-6', remarkPlugins: mathRemark, rehypePlugins: mathRehype}],
+  ['hsk-5a', {path: 'classes/hsk-5a', routeBasePath: 'classes/hsk-5a'}],
+  ['hsk-5b', {path: 'classes/hsk-5b', routeBasePath: 'classes/hsk-5b'}],
   ['biancheng', {path: 'classes/programming', routeBasePath: 'classes/programming'}],
 ];
 

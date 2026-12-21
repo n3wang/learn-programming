@@ -17,6 +17,8 @@ import englishChuer from './decks/english-chuer.json';
 import commodities from './decks/commodities.json';
 import partyGames from './decks/party-games.json';
 import chineseSongs from './decks/chinese-songs.json';
+import hsk5a from './decks/hsk-5a.json';
+import hsk5b from './decks/hsk-5b.json';
 
 export const CARD_SCHEMA = 'l0l-cards/1';
 
@@ -32,6 +34,8 @@ const DECK_FILES = [
   commodities,
   partyGames,
   chineseSongs,
+  hsk5a,
+  hsk5b,
 ];
 
 const REQUIRED = ['id', 'term', 'definition', 'category'];

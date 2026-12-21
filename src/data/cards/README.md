@@ -63,6 +63,7 @@ Answers are plain strings. Nothing is auto-graded: a player reveals the answer a
 | `link` | no | Site-relative URL of the lesson that teaches it |
 | `aliases` | no | Other names the term goes by in prose (e.g. “Letter of credit” for *Documentary credit*). Used by Shift-hover term cards; a plain trailing “s” plural is matched automatically |
 | `tags` | no | Free-form strings for extra filters |
+| `pinyin` | no | Reading of a Chinese term, dictionary tones. Used by `HskVocab`; set it by hand where automatic pinyin would be wrong (种 zhòng, 系 jì) |
 | `image` | no | Small icon/picture URL shown with the card. Filled by `scripts/fill_card_icons.py`; clients hide it if it fails to load |
 | `imageQuery` | no | Search words for the icon script when the term alone is ambiguous (e.g. `"cargo ship loading"` for FOB) |
 | `translations` | no | `{ "<locale>": { "term", "definition", "example"?, "prompt"?, "answer"? } }` — any omitted field falls back to English |

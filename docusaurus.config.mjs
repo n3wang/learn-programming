@@ -146,6 +146,7 @@ export default async function createConfig() {
 
   const minimalPreset = isMinimalPresetBuild();
   const subsetBuild = isSubsetDocBuild();
+  const siteDocPlugins = docPlugins();
 
   function othersNavItems() {
     if (minimalPreset) {
@@ -227,8 +228,28 @@ export default async function createConfig() {
       }),
     ],
   ],
+  themes: [
+    [
+      require.resolve('@easyops-cn/docusaurus-search-local'),
+      /** @type {import('@easyops-cn/docusaurus-search-local').PluginOptions} */
+      ({
+        hashed: true,
+        language: ['en', 'zh'],
+        docsRouteBasePath: [
+          'docs',
+          ...siteDocPlugins.map(([, options]) => options.routeBasePath),
+        ],
+        docsDir: [
+          'docs',
+          ...siteDocPlugins.map(([, options]) => options.path),
+        ],
+        highlightSearchTermsOnTargetPage: true,
+        explicitSearchResultPath: true,
+      }),
+    ],
+  ],
   plugins: [
-    ...docPlugins(),
+    ...siteDocPlugins,
     webpackMemoryPlugin,
     'docusaurus-plugin-image-zoom',
   ],
@@ -282,6 +303,14 @@ export default async function createConfig() {
               {
                 to: '/classes/math-6/intro',
                 label: '数学 九年级下册',
+              },
+              {
+                to: '/classes/hsk-5a/intro',
+                label: '中文 HSK 5 上',
+              },
+              {
+                to: '/classes/hsk-5b/intro',
+                label: '中文 HSK 5 下',
               },
               {
                 to: '/classes/programming/intro',
