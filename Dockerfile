@@ -1,11 +1,11 @@
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 
 # Install dependencies first for better layer caching
 COPY package.json yarn.lock ./
 RUN yarn install --frozen-lockfile
 
-# Build static site. The full SSG exceeds Node 20's default ~4GB heap.
+# Build static site. The full SSG exceeds Node's default ~4GB heap.
 ENV NODE_OPTIONS="--max-old-space-size=8192"
 COPY . .
 RUN yarn build
