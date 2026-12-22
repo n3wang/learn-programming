@@ -1,0 +1,182 @@
+---
+sidebar_position: 7
+title: "Deploying an Application"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapters 6–7, Meijer, Hochstein & Moser
+
+# Deploying an Application
+
+Installing one package is easy. A real application has code, settings, a database, a web server and secrets, and the order of the steps matters.
+
+## What a production web application needs
+
+On your laptop, one command starts the app. In production the work is divided:
+
+| Part | Job | Example |
+|---|---|---|
+| **Web server** | Accepts connections, handles TLS, serves static files | nginx |
+| **Application server** | Runs the code | Gunicorn |
+| **Database** | Stores the data | PostgreSQL |
+| **Process manager** | Starts the app at boot and after a crash | systemd |
+
+## The order of a deployment
+
+<MultipleChoice
+  id="ansible-deploy-an-application-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order the steps of a typical deployment (top = first).",
+      items: [
+        "Migrate the database to the new version",
+        "Install the libraries the code needs",
+        "Restart the application",
+        "Check out the new code",
+        "Write the settings file",
+      ],
+      order: [3, 1, 4, 0, 2],
+      why: "The libraries depend on the code, the migration depends on libraries and settings, and the restart comes last.",
+    },
+  ]}
+/>
+
+The same steps appear in most languages. Only the module names change.
+
+## Get the code
+
+```yaml
+- name: Check out the release
+  ansible.builtin.git:
+    repo: "{{ repo_url }}"
+    dest: "{{ app_path }}"
+    version: "{{ release }}"
+  notify: Restart the app
+```
+
+Deploy a **tag or a commit**, not a branch. With a branch, two servers updated an hour apart can run different code.
+
+## Install the libraries
+
+```yaml
+- name: Install the Python libraries
+  ansible.builtin.pip:
+    requirements: "{{ app_path }}/requirements.txt"
+    virtualenv: "{{ app_path }}/venv"
+```
+
+Each app gets its own virtual environment, so that two apps cannot disturb each other. The requirements file should name exact versions.
+
+## Become the right user
+
+Not everything runs as root. PostgreSQL lets its own `postgres` account manage databases:
+
+```yaml
+- name: Create the database
+  community.postgresql.postgresql_db:
+    name: "{{ db_name }}"
+  become: true
+  become_user: postgres
+```
+
+Set `become` on the tasks that need it. The application itself should run as a user without special rights.
+
+## Teach a command to report the truth
+
+Database migrations have no general module, so you run a command. By itself, `command` always reports `changed`. Look at the output to decide:
+
+```yaml
+- name: Migrate the database
+  ansible.builtin.command: "{{ app_path }}/venv/bin/python manage.py migrate"
+  register: migration
+  changed_when: "'No migrations to apply' not in migration.stdout"
+```
+
+If you have several servers, the migration must run on one of them only. The keyword for that, `run_once`, comes in the lesson on rolling deployments.
+
+## Keep settings apart from code
+
+Generate the settings file from a template. Real passwords come from an encrypted file, which you will meet in the lesson on Vault. The settings file is readable only by the app.
+
+## Practice
+
+<AnsibleLab id="deploy-app" />
+
+## Limits
+
+- If the playbook stops halfway, the server is in between two releases. Ansible does not roll back. Run it again after the fix, or deploy the previous tag.
+- A `git` checkout on the server needs access to the repository. Many teams build a package or a container image once and deploy that.
+
+## Takeaways
+
+- Code, libraries, settings, migration, restart: keep this order.
+- Deploy fixed versions.
+- Use `become_user` for work that belongs to a certain account.
+- Use `changed_when` so that a command reports what it really did.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-deploy-an-application-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Why deploy a tag such as v1.4 rather than the branch main?",
+      choices: [
+        "The git module cannot check out a branch by its name",
+        "Every server gets the same code, whenever you run it",
+        "A tag downloads faster, because it has no history",
+        "A branch would make the git task fail on its second run",
+      ],
+      answer: 1,
+      why: "A branch moves. A tag or commit always names the same code.",
+    },
+    {
+      prompt: "When should the database migration run?",
+      choices: [
+        "Before the code is updated, while the old version still runs",
+        "After the restart, when the new version is already serving",
+        "As a handler, so that it runs at the very end of the play",
+        "After code and settings are in place, before the restart",
+      ],
+      answer: 3,
+      why: "The migration comes with the new code and needs the database settings. The app should start only when the tables fit.",
+    },
+    {
+      prompt: "A task needs to run as the account postgres. Which keywords do you use?",
+      choices: [
+        "become: true and become_user: postgres",
+        "remote_user: root and owner: postgres",
+        "become: postgres and user: true",
+        "delegate_to: postgres and become: true",
+      ],
+      answer: 0,
+      why: "become switches the user on, and become_user says which one.",
+    },
+    {
+      prompt: "Migration output is \"Applied 2 migrations\" or \"Nothing to do\". Which line reports the truth?",
+      choices: [
+        "failed_when: \"'Nothing' in result.stdout\"",
+        "when: \"'Applied' in result.stdout\"",
+        "changed_when: \"'Applied' in result.stdout\"",
+        "ignore_errors: \"'Nothing' in result.stdout\"",
+      ],
+      answer: 2,
+      why: "changed_when decides whether a finished task counts as changed. A when is checked before the task runs, when there is no result yet.",
+    },
+    {
+      prompt: "Deployment stops in the middle of the tasks on one server. What does Ansible do about the finished steps?",
+      choices: [
+        "It leaves them in place, and you run the playbook again after a fix",
+        "It undoes them one by one, starting with the last",
+        "It undoes them only if the tasks were inside of a role",
+        "It marks them, and removes them at the start of the next run",
+      ],
+      answer: 0,
+      why: "Ansible has no automatic rollback. Because the tasks are idempotent, running again continues the work.",
+    },
+  ]}
+/>
+
+**Next:** [Debugging Playbooks](./debugging.mdx)

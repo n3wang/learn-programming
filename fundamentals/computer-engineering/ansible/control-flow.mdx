@@ -1,0 +1,208 @@
+---
+sidebar_position: 10
+title: "Conditions, Loops and Error Handling"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 10, Meijer, Hochstein & Moser
+
+# Conditions, Loops and Error Handling
+
+Real servers are not all alike, and real commands sometimes fail. This lesson covers the tools for both.
+
+## Conditions
+
+`when` decides for each host whether a task runs:
+
+```yaml
+- name: Install the firewall tool on Debian systems
+  ansible.builtin.apt:
+    name: ufw
+  when: ansible_facts['os_family'] == 'Debian'
+```
+
+The value of `when` is already an expression, so it needs **no braces**. A list of conditions means that all of them must be true.
+
+## Loops
+
+```yaml
+- name: Create the accounts
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ item.groups | default(omit) }}"
+  loop: "{{ team }}"
+  loop_control:
+    label: "{{ item.name }}"
+```
+
+- `item` is the current element. If a loop includes a file that has its own loop, rename it with `loop_control: {loop_var: person}`.
+- `label` shortens the output, and keeps private fields out of it.
+- `default(omit)` leaves the argument out when the value is missing.
+- `when` is checked for each item, not once for the whole loop.
+
+You will still meet the older form `with_items`. For new work, use `loop`.
+
+## Filters
+
+A **filter** changes a value: `value | filter`. They can be chained.
+
+| Expression | Result |
+|---|---|
+| `name \| default('guest')` | A fallback for an undefined variable |
+| `path \| basename` | The file name at the end of a path |
+| `text \| trim` | Without spaces around it |
+| `users \| map(attribute='name') \| list` | One field of every item |
+| `users \| selectattr('active') \| list` | Only the items where `active` is true |
+| `names \| sort \| join(', ')` | One text |
+
+A **lookup** reads something on the control node: `lookup('env', 'HOME')`, or `lookup('file', 'key.pub')`.
+
+## Say what counts as changed or failed
+
+`command` and `shell` know only the exit code. You know more:
+
+```yaml
+- name: Add the plugin
+  ansible.builtin.command: shopctl plugin add search
+  register: plugin
+  changed_when: "'added' in plugin.stdout"
+  failed_when:
+    - plugin.rc != 0
+    - "'already installed' not in plugin.stderr"
+```
+
+Both conditions must hold for a failure, so "already installed" is accepted.
+
+To repeat a task until it succeeds:
+
+```yaml
+- name: Wait for the service
+  ansible.builtin.uri:
+    url: http://localhost/health
+  register: health
+  until: health.status == 200
+  retries: 10
+  delay: 3
+```
+
+## Blocks: try, catch, finally
+
+A **block** groups tasks. Keywords such as `when` and `become` on the block apply to all tasks inside. A block can also handle errors:
+
+```yaml
+- name: Upgrade, or go back
+  block:
+    - name: Run the upgrade
+      ansible.builtin.command: /opt/upgrade.sh
+  rescue:
+    - name: Restore the backup
+      ansible.builtin.command: /opt/restore.sh
+  always:
+    - name: Start the service again
+      ansible.builtin.service:
+        name: shop
+        state: started
+```
+
+- `rescue` runs only on hosts where the block failed. If it succeeds, the host counts as *rescued* and goes on.
+- `always` runs in both cases.
+- An unreachable host is not a failed task, so `rescue` does not catch it.
+
+<MultipleChoice
+  id="ansible-control-flow-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "A block has tasks A and B, a rescue with R, and an always with Z. Task A fails. Order everything that happens (top = first).",
+      items: [
+        "Z runs",
+        "A fails",
+        "The host goes on with the task after the block",
+        "R runs",
+      ],
+      order: [1, 3, 0, 2],
+      why: "B is never reached. R repairs the damage, Z always runs, and the rescued host continues.",
+    },
+  ]}
+/>
+
+Avoid `ignore_errors: true`. It hides every error, including the ones you did not expect. Use `failed_when` for an error you know, and `rescue` for one you can repair.
+
+## Practice
+
+<ExerciseSet>
+  <AnsibleLab id="loop-users" title="Loop over people" heading="Loop over people" />
+  <AnsibleLab id="block-rescue" title="Upgrade with a way back" heading="Upgrade with a way back" />
+</ExerciseSet>
+
+## Takeaways
+
+- No braces in `when`, `changed_when`, `failed_when` or `until`.
+- Loop over data, and keep the names of things out of the tasks.
+- Be exact about errors: `failed_when` and `rescue`, not `ignore_errors`.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-control-flow-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Which condition is written correctly?",
+      choices: [
+        "when: \"{{ env }} == 'prod'\"",
+        "when: \"{{ env == 'prod' }}\"",
+        "when: \"{{ env }}\" == prod",
+        "when: env == 'prod'",
+      ],
+      answer: 3,
+      why: "The value of when is already an expression. Braces cause a warning or a wrong result.",
+    },
+    {
+      prompt: "A loop has five items and a when that is true for two of them. What happens?",
+      choices: [
+        "The module runs for those two items, and the others are skipped",
+        "The module runs for all five, because one true item is enough",
+        "The module is skipped, because not all of the items are true",
+        "The module runs for the first item only and then stops",
+      ],
+      answer: 0,
+      why: "With a loop, the condition is checked separately for every item.",
+    },
+    {
+      prompt: "A command exits with 1 and prints \"already exists\" when there is nothing to do. What is the best way to accept this?",
+      choices: [
+        "ignore_errors: true, so that the play goes on in any case",
+        "changed_when: \"'already exists' in result.stderr\", so that it is changed",
+        "failed_when that needs rc != 0 and no 'already exists' in stderr",
+        "retries: 3, so that the command gets more chances to succeed",
+      ],
+      answer: 2,
+      why: "It accepts exactly this one case. ignore_errors would hide every other error too.",
+    },
+    {
+      prompt: "The second task of a block fails on web1. The block has rescue and always. What runs on web1?",
+      choices: [
+        "The other tasks of the block, then rescue, then always",
+        "The tasks of rescue, and then the tasks of always",
+        "Only the tasks of always, since the host has failed",
+        "Only the tasks of rescue, since the error is now solved",
+      ],
+      answer: 1,
+      why: "The rest of the block is skipped. rescue handles the error, and always runs in any case.",
+    },
+    {
+      prompt: "What is the result of users | selectattr('active') | map(attribute='name') | list?",
+      choices: [
+        "The names of the active users",
+        "The active users with all of their fields",
+        "The number of users that are active",
+        "The names of all users, active ones first",
+      ],
+      answer: 0,
+      why: "selectattr keeps the items where active is true, and map takes the name from each.",
+    },
+  ]}
+/>
+
+**Next:** [Secrets and Security](./vault-and-security.mdx)

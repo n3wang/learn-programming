@@ -1,0 +1,178 @@
+---
+sidebar_position: 14
+title: "Testing, CI and Good Habits"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapters 14, 22, 23 and 24, Meijer, Hochstein & Moser
+
+# Testing, CI and Good Habits
+
+A playbook is code that runs as root on many machines. It deserves the same care as any other code: review, automatic checks and tests.
+
+## Four levels of checks
+
+| Level | Tool | Finds |
+|---|---|---|
+| Format | `yamllint` | Bad indentation, duplicate keys |
+| Style and risks | `ansible-lint` | Tasks without names, `latest`, shell where a module exists |
+| Behaviour | `molecule` | Roles that do not work or are not idempotent |
+| Real environment | A run on staging | Everything else |
+
+The upper ones take seconds, so run them on every commit.
+
+## Molecule
+
+**Molecule** tests a role on throwaway servers, usually containers. `molecule test` runs the whole sequence:
+
+<MultipleChoice
+  id="ansible-testing-and-ci-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order the main steps of molecule test (top = first).",
+      items: [
+        "Converge: apply the role",
+        "Destroy: remove the test servers",
+        "Idempotence: apply the role again and expect no change",
+        "Create: start the test servers",
+        "Verify: check the result",
+      ],
+      order: [3, 0, 2, 4, 1],
+      why: "Create, converge, idempotence, verify, destroy. Molecule also removes leftovers of an earlier test before it creates new servers.",
+    },
+  ]}
+/>
+
+A scenario lives in `molecule/default/`:
+
+- `molecule.yml` says which images to start. List several, and the role is tested on several Linux versions.
+- `converge.yml` is a small playbook that applies your role.
+- `verify.yml` is a playbook that checks the result.
+
+While you write a role, use `molecule converge` again and again. It keeps the containers, so each round is quick. `molecule login` opens a shell inside.
+
+The **idempotence** step is worth a lot. It applies the role a second time and fails if any task reports `changed`. This finds wrong `command` tasks that nobody noticed.
+
+### What to verify
+
+Do not repeat what the modules already guarantee. After a `package` task it is pointless to test that the package is installed. Test what a *user* would notice: does the page answer, can the app reach its database?
+
+## Continuous integration
+
+A CI job runs the same commands for every change:
+
+```yaml
+# .gitlab-ci.yml
+stages: [lint, test, deploy]
+
+lint:
+  stage: lint
+  script:
+    - yamllint .
+    - ansible-lint
+
+molecule:
+  stage: test
+  script:
+    - molecule test
+
+production:
+  stage: deploy
+  script:
+    - ansible-playbook -i inventories/production site.yml
+  environment: production
+  when: manual
+```
+
+The deploy job runs only when both others have passed and a person starts it. The CI system stores the SSH key and the Vault password as protected variables.
+
+When several teams need this, **Ansible Automation Platform**, or its open source base AWX, adds a web interface. It has access rights for each playbook, stored credentials that users can use but not read, schedules, and a log of every run.
+
+## Good habits
+
+- **Name everything.** The names are your log.
+- **Use full module names** and fixed versions.
+- **Prefer a module to a command.** If you need a command, give it `changed_when` or `creates`.
+- **Keep one source of truth.** If someone changes a server by hand, the next run may undo it, or worse, may not.
+- **Keep it simple.** Three clear tasks are better than one clever expression.
+- **Run regularly.** A playbook that ran yesterday works today. One that last ran a year ago is a surprise.
+
+## Practice
+
+<ExerciseSet>
+  <AnsibleLab id="lint-clean" title="Make it pass review" heading="Make it pass review" />
+  <AnsibleLab id="verify-play" title="Write the verify step" heading="Write the verify step" />
+</ExerciseSet>
+
+## Takeaways
+
+- Lint on every commit, test roles with Molecule, and try staging before production.
+- Test the behaviour, and test that a second run changes nothing.
+- Let CI deploy what CI has tested.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-testing-and-ci-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Molecule applies a role twice, and the second time one task reports changed. What does Molecule do?",
+      choices: [
+        "It ignores this, since the role has worked both times",
+        "It applies the role a third time to see if this stops",
+        "It marks the test as failed at the idempotence step",
+        "It skips the verify step and reports a success",
+      ],
+      answer: 2,
+      why: "A role that keeps changing things is not idempotent, and this step exists to find that.",
+    },
+    {
+      prompt: "What is the most useful check in verify.yml for a web server role?",
+      choices: [
+        "A request to the page returns status 200 and the right text",
+        "The package nginx is installed in the version from the task",
+        "The task that installs nginx has a name and a full module name",
+        "The configuration file has the same content as the template",
+      ],
+      answer: 0,
+      why: "It proves what users care about. The modules already guarantee the package and the file, and names are a job for the linter.",
+    },
+    {
+      prompt: "Which problem can ansible-lint find without any server?",
+      choices: [
+        "A firewall that blocks the port of the application",
+        "A service that does not start with its new settings",
+        "A package that has another name on Red Hat systems",
+        "A shell task that does what the file module can do",
+      ],
+      answer: 3,
+      why: "The linter reads the code only. The other three show up when the playbook runs on a system.",
+    },
+    {
+      prompt: "Why run molecule converge and not molecule test while you write a role?",
+      choices: [
+        "It runs the role with root rights, which test cannot do",
+        "It keeps the containers between runs, so each try is fast",
+        "It checks more steps, including idempotence and verify",
+        "It is the only command that shows errors of the tasks",
+      ],
+      answer: 1,
+      why: "molecule test destroys and creates the containers each time. Use it at the end and in CI.",
+    },
+    {
+      prompt: "A colleague fixed a production server by hand and did not change the playbook. What is the danger?",
+      choices: [
+        "Ansible cannot connect to a server that was changed by hand",
+        "The server is removed from the inventory at the next run",
+        "The next run may undo the fix, or new servers will lack it",
+        "Ansible copies the manual fix to all of the other servers",
+      ],
+      answer: 2,
+      why: "The playbook no longer describes the server. Put the fix in the playbook and run it.",
+    },
+  ]}
+/>
+
+**Next:** [Writing Modules and Plugins](./custom-modules.mdx)

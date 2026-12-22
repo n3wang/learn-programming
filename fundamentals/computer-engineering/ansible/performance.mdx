@@ -1,0 +1,189 @@
+---
+sidebar_position: 16
+title: "Making Ansible Faster"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 20, Meijer, Hochstein & Moser
+
+# Making Ansible Faster
+
+Ansible is rarely slow because of the servers. It waits for connections, copies files and starts Python, again and again. Find out where the time goes first, and then remove work.
+
+## Measure
+
+Enable the `profile_tasks` callback in `ansible.cfg` to list the slowest tasks after each run:
+
+```ini
+[defaults]
+callbacks_enabled = ansible.posix.profile_tasks
+```
+
+## What a task costs
+
+For each task on each host, Ansible opens or reuses a connection, copies the module, starts Python and removes the file. The real work, such as "is this package installed?", often takes less time than all of that.
+
+| Setting | What it saves |
+|---|---|
+| SSH **ControlPersist** | Keeps the connection open between tasks. On by default |
+| **Pipelining** | Sends the module through the open connection, with no file copy |
+| **Forks** | Works on more hosts at the same time. The default is only 5 |
+| **Fact caching** | Reuses facts from an earlier run |
+| `gather_facts: false` | Skips facts in plays that do not use them |
+
+```ini
+[defaults]
+forks = 20
+gathering = smart
+fact_caching = jsonfile
+fact_caching_connection = .facts
+fact_caching_timeout = 86400
+
+[connection]
+pipelining = True
+```
+
+Pipelining has one condition: `requiretty` must not be set in the sudo configuration of the servers. Cached facts can be out of date, so choose a time limit that suits you.
+
+Try the settings on six servers. `web3` is slower than the others.
+
+<AnsibleTiming />
+
+**Try:** set forks to 2 and compare `linear` with `free`. Then set forks to 6 and compare again. With six forks, both end at the same time, because `web3` alone decides the total. With `free`, however, the other servers are finished much earlier.
+
+## Do less
+
+The largest gains come from the playbook.
+
+**Pass lists to package modules.** This runs once per server, not once per package:
+
+```yaml
+- name: Install the tools
+  ansible.builtin.package:
+    name: [git, htop, jq]
+    state: present
+```
+
+**Copy many files in one go.** Use `ansible.posix.synchronize`, which uses rsync, or unpack an archive. `copy` with a folder of a thousand files checks them one at a time.
+
+**Do not wait for long jobs.** With `async` and `poll: 0`, the job goes on in the background while the play continues:
+
+```yaml
+- name: Start the long import
+  ansible.builtin.command: /opt/import.sh
+  async: 3600        # stop it after an hour
+  poll: 0            # do not wait
+  register: import_job
+
+# … other tasks …
+
+- name: Wait for the import
+  ansible.builtin.async_status:
+    jid: "{{ import_job.ansible_job_id }}"
+  register: job
+  until: job.finished
+  retries: 60
+  delay: 30
+```
+
+<MultipleChoice
+  id="ansible-performance-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "A long job runs with async and poll: 0. Order the events (top = first).",
+      items: [
+        "async_status asks until the job is finished",
+        "Ansible starts the job and gets a job id",
+        "The play goes on with work that needs the result",
+        "Other tasks run while the job is working",
+      ],
+      order: [1, 3, 0, 2],
+      why: "The job id connects the start with the later check. Only work that needs the result has to wait.",
+    },
+  ]}
+/>
+
+Two tasks that need the package manager cannot run at the same time, because it allows one at a time. Do not put those in the background.
+
+## Limits
+
+- More forks need more memory and CPU on the control node. Raise the number in steps and measure.
+- `free` makes the output harder to read, and hosts no longer wait for each other. Do not use it when the order between hosts matters.
+- `serial` is about safety and makes a run slower. That is a good trade for production.
+
+## Practice
+
+<AnsibleLab id="faster-play" />
+
+## Takeaways
+
+- Measure with `profile_tasks` before you change anything.
+- Raise `forks` and turn on `pipelining`: two lines with a large effect.
+- Replace loops with lists, skip facts you do not use, and put long jobs in the background.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-performance-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "A play runs on 50 servers with the default settings. How many does Ansible work on at the same time?",
+      choices: [
+        "One",
+        "Five",
+        "Twenty",
+        "All 50",
+      ],
+      answer: 1,
+      why: "The default for forks is 5. For larger fleets this is usually the first setting to raise.",
+    },
+    {
+      prompt: "What does pipelining avoid?",
+      choices: [
+        "Gathering the facts of each host again in every play",
+        "Opening a new SSH connection for each of the hosts",
+        "Waiting for the slowest host at the end of each task",
+        "Copying the module to a file on the server for each task",
+      ],
+      answer: 3,
+      why: "The module goes through the existing SSH connection straight to Python. Connection reuse is the job of ControlPersist.",
+    },
+    {
+      prompt: "A loop installs 20 packages with one item each. What is the best improvement?",
+      choices: [
+        "Give the module the whole list as name, without a loop",
+        "Set forks to 20, so that the items run in parallel",
+        "Add async with poll: 0, so that all of them run at once",
+        "Use strategy: free, so that no item waits for another",
+      ],
+      answer: 0,
+      why: "One call installs all of them. Forks and strategies work across hosts, not items, and parallel package installs block each other.",
+    },
+    {
+      prompt: "What does poll: 0 do in a task with async: 600?",
+      choices: [
+        "It checks the job as often as possible until it ends",
+        "It ends the job at once if it does not answer in time",
+        "It starts the job and goes straight on to the next task",
+        "It waits up to 600 seconds and then starts the next task",
+      ],
+      answer: 2,
+      why: "With poll: 0, Ansible does not wait. Use async_status later if you need the result.",
+    },
+    {
+      prompt: "Facts are cached for a day. What can go wrong?",
+      choices: [
+        "The cache fills the disk of the servers after some runs",
+        "A play can use an old value, such as a changed address",
+        "Modules that change something no longer run on the hosts",
+        "Two plays cannot use the same fact while it is cached",
+      ],
+      answer: 1,
+      why: "The cache stores the state of the last gathering. After changes to the hardware or network, refresh it.",
+    },
+  ]}
+/>
+
+**Next:** [Final Project](./final-project.mdx)

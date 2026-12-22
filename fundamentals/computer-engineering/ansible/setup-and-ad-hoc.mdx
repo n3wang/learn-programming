@@ -1,0 +1,153 @@
+---
+sidebar_position: 2
+title: "Setup and Ad Hoc Commands"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 2, Meijer, Hochstein & Moser
+
+# Setup and Ad Hoc Commands
+
+You can use Ansible before you write a playbook. The `ansible` command runs one module on many servers at once. Such a one-off is called an **ad hoc command**.
+
+## Install it on the control node
+
+```bash
+python3 -m pip install --user ansible
+```
+
+The control node must be Linux, macOS or another Unix. On Windows, use WSL. Managed hosts need nothing beyond SSH and Python.
+
+## Tell Ansible about your servers
+
+A first inventory is a text file, `inventory.ini`:
+
+```ini
+[web]
+web1 ansible_host=192.0.2.11
+web2 ansible_host=192.0.2.12
+
+[db]
+db1 ansible_host=192.0.2.21 ansible_port=2222
+```
+
+Names in brackets are groups. The `ansible_…` variables say how to connect. Without `ansible_host`, Ansible uses the name itself as the address.
+
+## Save yourself some typing
+
+Settings that never change belong in `ansible.cfg`, next to your playbooks:
+
+```ini
+[defaults]
+inventory = inventory.ini
+remote_user = deploy
+```
+
+Ansible uses the first of these that it finds: the file named in `ANSIBLE_CONFIG`, `./ansible.cfg`, `~/.ansible.cfg`, `/etc/ansible/ansible.cfg`. It does not merge them. To see which values are in effect, run `ansible-config dump --only-changed`.
+
+:::caution
+Do not turn off `host_key_checking` for real servers. The check protects you from a machine that pretends to be your server. It is reasonable only for throwaway test machines.
+:::
+
+## The shape of an ad hoc command
+
+```bash
+ansible web -b -m ansible.builtin.package -a "name=git state=present"
+```
+
+| Piece | Meaning |
+|---|---|
+| `web` | Which hosts: a group, a host name, or `all` |
+| `-m …` | The module. Without it, Ansible uses `command` |
+| `-a "…"` | The module's arguments |
+| `-b` | *Become* another user, root by default |
+
+`ansible all -m ping` is the usual first test. This is not a network ping: it logs in and runs a small Python program, so `pong` proves that the login and Python both work.
+
+## Look something up
+
+`ansible-doc` shows the manual of any module, with examples, even offline:
+
+```bash
+ansible-doc ansible.builtin.copy
+```
+
+## Try the command line
+
+<AnsibleLab id="adhoc-tour" />
+
+## When to stop using ad hoc commands
+
+They suit questions ("which servers need a reboot?") and one-time jobs. They leave no trace of what you did. If you would type a command twice, put it in a playbook, where it can be reviewed and repeated.
+
+## Takeaways
+
+- Install Ansible on the control node only.
+- An ad hoc command is a pattern, a module and its arguments.
+- `ping` tests the login and Python, not just the network.
+- Use playbooks for anything you want to repeat.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-setup-and-ad-hoc-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "ansible web1 -m ping answers pong. What have you proved?",
+      choices: [
+        "The server answers ICMP packets, whatever its SSH settings are",
+        "You can log in to the server, and Python works there",
+        "The server allows you to become root without a password",
+        "Every package on the server is installed and up to date",
+      ],
+      answer: 1,
+      why: "The ping module logs in over SSH and runs a small Python program. It says nothing about ICMP or root rights.",
+    },
+    {
+      prompt: "You run ansible web -m package -a \"name=git state=present\" and get a permission error. What is missing?",
+      choices: [
+        "The -m option, because package is not the default module",
+        "The -i option, because the inventory was never found",
+        "The -a option, because the state has to be quoted",
+        "The -b option, because installing software needs root",
+      ],
+      answer: 3,
+      why: "-b makes Ansible become root on the server. The module and the hosts were found, or the error would be different.",
+    },
+    {
+      prompt: "There is an ansible.cfg in the current folder and another in your home folder. Which settings apply?",
+      choices: [
+        "Only those of the file in the current folder",
+        "Only those of the file in your home folder",
+        "Both files merged, and the home folder wins",
+        "Both files merged, and the current folder wins",
+      ],
+      answer: 0,
+      why: "Ansible takes the first file it finds and ignores the rest. The current folder comes before the home folder.",
+    },
+    {
+      prompt: "Which command runs the program uptime on every server?",
+      choices: [
+        "ansible all -m uptime",
+        "ansible -m command all uptime",
+        "ansible all -a uptime",
+        "ansible-doc all -a uptime",
+      ],
+      answer: 2,
+      why: "command is the default module, so passing its argument with -a is enough. There is no module called uptime.",
+    },
+    {
+      prompt: "Which job suits an ad hoc command best?",
+      choices: [
+        "Setting up a new database server the way the others are",
+        "Checking how much disk space is free on all servers",
+        "Deploying the application each time a release is ready",
+        "Keeping the SSH settings of all the servers the same",
+      ],
+      answer: 1,
+      why: "A one-time question fits. The other jobs repeat, so they belong in a playbook that you can review.",
+    },
+  ]}
+/>
+
+**Next:** [Playbooks and YAML](./playbooks.mdx)

@@ -1,0 +1,163 @@
+---
+sidebar_position: 11
+title: "Secrets and Security"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapters 8, 10 and 21, Meijer, Hochstein & Moser
+
+# Secrets and Security
+
+Playbooks contain the keys to your servers. This lesson covers how to store secrets, how to keep them out of the output, and how to use Ansible to make servers harder to attack.
+
+## Ansible Vault
+
+**Vault** encrypts files, so that you can store them in Git next to the rest. Ansible decrypts them in memory during a run.
+
+```bash
+ansible-vault create group_vars/db/vault.yml
+```
+
+| Command | Use |
+|---|---|
+| `ansible-vault edit FILE` | Change an encrypted file |
+| `ansible-vault view FILE` | Read it |
+| `ansible-vault encrypt FILE` | Encrypt an existing file |
+| `ansible-vault rekey FILE` | Change the password |
+| `ansible-vault encrypt_string` | Encrypt a single value |
+
+At run time, give the password with `--ask-vault-pass`, or point `--vault-password-file` at a file or a script that gets it from a password manager. That file must never be in the repository.
+
+### Make secrets easy to find
+
+After encryption you cannot search the file for a variable name. A common solution uses two files:
+
+```yaml
+# group_vars/db/vars.yml, readable
+db_user: notes
+db_password: "{{ vault_db_password }}"
+```
+
+```yaml
+# group_vars/db/vault.yml, encrypted
+vault_db_password: correct-horse-battery
+```
+
+Everyone can see that `db_password` exists and where it comes from. Only people with the password can see its value.
+
+:::warning
+Encrypting a file does not clean the history. If a password was ever committed in plain text, change the password.
+:::
+
+## Keep secrets out of the output
+
+Vault protects the file, not the screen. A task that uses a secret can print it in an error message or with `--diff`. Add `no_log: true` to such tasks. The disadvantage is that you see no details when they fail, so put it only where it is needed.
+
+A secret on a **command line** is visible to other users in the process list. Pass it in a file, or through standard input or an environment variable.
+
+## Harden a server
+
+Ansible is good at applying the same security rules everywhere. For a single line in an existing file, use `lineinfile`:
+
+```yaml
+- name: Forbid password logins
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PasswordAuthentication'
+    line: PasswordAuthentication no
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart ssh
+```
+
+- `regexp` finds the old line, even if it is commented out. Without it, the task adds a second line. In `sshd_config` the **first** value counts, so the new line would have no effect.
+- `validate` runs a test on the new file, in place of `%s`, before it replaces the old one. A failed test leaves the server as it was.
+
+Before you turn off password logins, make sure that a key login works. Keep one session open while you restart SSH.
+
+### A short list for every server
+
+- Key-only SSH, and no direct root login.
+- Security updates installed.
+- A firewall that allows only the ports in use.
+- One account per person, so that access can be removed.
+- `become` only where a task needs it.
+
+The control node deserves the same care. Whoever controls it controls every server.
+
+## Practice
+
+<ExerciseSet>
+  <AnsibleLab id="vault-secrets" title="Keep the secret secret" heading="Keep the secret secret" />
+  <AnsibleLab id="harden-ssh" title="Harden SSH without locking yourself out" heading="Harden SSH without locking yourself out" />
+</ExerciseSet>
+
+## Takeaways
+
+- Vault protects secrets in the repository. `no_log` protects them in the output.
+- Point a readable variable at a vaulted one, so that people can find it.
+- Validate files that could lock you out.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-vault-and-security-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "A password is encrypted with Vault. Can it still appear in the terminal?",
+      choices: [
+        "No, because Vault removes secrets from all output",
+        "Yes, if a task prints its arguments, unless it has no_log",
+        "No, because the server receives only the encrypted form",
+        "Yes, but only if you run the playbook without a password",
+      ],
+      answer: 1,
+      why: "During the run the value is decrypted and is an ordinary variable. no_log: true hides the task result.",
+    },
+    {
+      prompt: "Why have db_password in a readable file point to vault_db_password in an encrypted one?",
+      choices: [
+        "Ansible can only decrypt variables that start with vault_",
+        "The password is then encrypted twice, which is safer",
+        "You can search for db_password and see where it is defined",
+        "The run is faster, because fewer files must be decrypted",
+      ],
+      answer: 2,
+      why: "The names stay visible, and only the values are hidden. The prefix is a convention, not a rule.",
+    },
+    {
+      prompt: "lineinfile gets the line PermitRootLogin no, but no regexp. The file has PermitRootLogin yes. What is the result?",
+      choices: [
+        "The old line is replaced, because both begin with the same word",
+        "The task fails, because the setting is already in the file",
+        "The old line is commented out, and the new one is added",
+        "Both lines are in the file, and sshd uses the first one",
+      ],
+      answer: 3,
+      why: "Without regexp, only an identical line counts as present. The new line goes to the end, and sshd keeps the first value.",
+    },
+    {
+      prompt: "What does validate do for a configuration file?",
+      choices: [
+        "It tests the new version and installs it only if the test passes",
+        "It compares the file with a checksum stored by the last run",
+        "It tests the file after the service has been restarted",
+        "It asks you to confirm each line that is going to change",
+      ],
+      answer: 0,
+      why: "The test runs on a temporary copy. If it fails, the file in use is not touched.",
+    },
+    {
+      prompt: "A plain password was committed last month. Today you encrypt the file. Is the password safe now?",
+      choices: [
+        "Yes, because Vault also encrypts the older versions of the file",
+        "Yes, once every copy of the repository has been updated",
+        "No, it is still in the history, so the password must change",
+        "No, but it is once you add no_log to the tasks that use it",
+      ],
+      answer: 2,
+      why: "Anyone with the repository can read old commits. A leaked secret has to be replaced.",
+    },
+  ]}
+/>
+
+**Next:** [Rolling Deployments](./rolling-deployments.mdx)

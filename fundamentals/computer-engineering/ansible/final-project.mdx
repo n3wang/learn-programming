@@ -1,0 +1,127 @@
+---
+sidebar_position: 17
+title: "Final Project"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — All chapters, Meijer, Hochstein & Moser
+
+# Final Project
+
+Time to put it together. You get four bare servers and build a small site: a load balancer, two web servers and a database.
+
+## Plan first
+
+```text
+             visitors
+                |
+            lb1 (HAProxy, port 80)
+             /        \
+   web1 (Ubuntu)    web2 (Rocky)     nginx, port 8080
+             \        /
+            db1 (PostgreSQL)
+```
+
+Think about these questions before you write a task:
+
+- Which tasks are the same on all servers? They go in the first play.
+- What differs between the two web servers? Look at the package, the service and what happens after installation.
+- Which values does the load balancer need from *other* hosts, and which play makes them available?
+- Which file changes should restart which service?
+
+<MultipleChoice
+  id="ansible-final-project-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order the plays of the project so that each finds what it needs (top = first).",
+      items: [
+        "Configure the load balancer with the web addresses",
+        "Install the base packages and gather facts on all servers",
+        "Configure nginx on the web servers",
+        "Set up the database",
+      ],
+      order: [1, 3, 2, 0],
+      why: "Facts come first. Then build from the back to the front, so that the load balancer sends visitors only to servers that are ready.",
+    },
+  ]}
+/>
+
+## Build it
+
+Work in small steps. Write one play, press Run, look at the servers, and go on.
+
+<AnsibleLab id="final-project" />
+
+**Think ahead:** suppose a third web server joins the inventory. Which of your files would need a change? If the answer is none of them, your playbook is well written.
+
+## Look back
+
+You can now read and write most playbooks you will meet. On a real project, continue like this:
+
+1. Turn each play into a role with defaults.
+2. Move passwords into Vault.
+3. Add a Molecule scenario for each role, and lint in CI.
+4. Update the web servers with `serial` and the load balancer.
+5. Measure the run, then set `forks` and `pipelining`.
+
+## A checklist for every playbook
+
+- Does a second run report `changed=0`?
+- Does it work on a new server and on one that is already set up?
+- Does every service restart when its configuration changes, and only then?
+- Are all secrets in Vault, and hidden from the output?
+- Can a colleague tell from the task names what happens?
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-final-project-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "The load balancer template needs the addresses of the web servers. The play for lb gathers facts from lb only. What makes the addresses available?",
+      choices: [
+        "The template asks each web server when it is rendered",
+        "The inventory always contains the addresses of all hosts",
+        "An earlier play in the same run gathered facts from all hosts",
+        "The haproxy module collects the addresses when it restarts",
+      ],
+      answer: 2,
+      why: "Facts stay available for the rest of the run. hostvars then reaches them from any host.",
+    },
+    {
+      prompt: "nginx runs on Ubuntu after installation, but not on Rocky Linux. What should your playbook do?",
+      choices: [
+        "State started and enabled: true for the service on all of them",
+        "Add a when, so that only Rocky servers start the service",
+        "Restart the service on all servers at the end of every run",
+        "Use the shell module on Rocky to start the service there",
+      ],
+      answer: 0,
+      why: "The task describes the result. It does nothing on Ubuntu and starts nginx on Rocky, so no condition is needed.",
+    },
+    {
+      prompt: "You add web3 to the inventory. Which part should you have to edit in a well-written project?",
+      choices: [
+        "The HAProxy template, to add a line for the new server",
+        "The play for the web group, to add a condition for web3",
+        "The handlers, so that they restart the third server too",
+        "Nothing else, because templates and plays use the group",
+      ],
+      answer: 3,
+      why: "The template loops over the group and the play targets it, so both pick up the new host.",
+    },
+    {
+      prompt: "On the second run, a template task reports changed every time. What do you look for?",
+      choices: [
+        "A handler that is notified by more than one of the tasks",
+        "A value in the template that differs on each run, such as the time",
+        "A group that contains the same server more than one time",
+        "A file mode that is written with quotes and not as a number",
+      ],
+      answer: 1,
+      why: "If the rendered text differs, the file is written again. Dates and random values are common causes.",
+    },
+  ]}
+/>

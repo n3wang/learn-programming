@@ -93,6 +93,12 @@ python3 scripts/fill_card_icons.py --deck src/data/cards/decks/export-import.jso
 
 The script reuses the word-icon search (`fill_word_icon_urls.py`). The query is `imageQuery` if set, otherwise the term plus a topic hint (`incoterms` → “shipping”, `letters-of-credit` → “bank”, …). If an icon is wrong, set `imageQuery` (or edit `image`) and re-run for that card. Images are hotlinked URLs, so treat them as decoration, never as content.
 
+The Chinese decks (`hsk-5a`, `hsk-5b`, `chinese-songs`) do not use the search. Each card has a hand-picked icon served by jsDelivr, or a Wikipedia photo where an emoji would show the wrong thing (萝卜 is not a carrot). To change one, edit `image`:
+
+- `https://cdn.jsdelivr.net/npm/@lobehub/fluent-emoji-flat@1.1.0/assets/<codepoint>.svg` (Microsoft Fluent Emoji, MIT)
+- `https://cdn.jsdelivr.net/npm/openmoji@15.1.0/color/svg/<CODEPOINT>.svg` (OpenMoji, CC BY-SA 4.0), for icons Fluent lacks
+- `thumb.wikimedia.org` / `upload.wikimedia.org` thumbnails; each photo has its own licence on Wikimedia Commons
+
 ## Rules
 
 - Keep ids stable. Edit the text freely, because the id carries the history.

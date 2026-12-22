@@ -1,0 +1,190 @@
+---
+sidebar_position: 9
+title: "Roles and Collections"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapters 9 and 15, Meijer, Hochstein & Moser
+
+# Roles and Collections
+
+A long playbook is hard to read and impossible to reuse. A **role** is a folder with a fixed layout that holds everything about one job: tasks, handlers, templates and default values.
+
+## The layout
+
+```text
+roles/
+  webserver/
+    defaults/main.yml     default values, easy to override
+    vars/main.yml         values that users should not change
+    tasks/main.yml        the tasks
+    handlers/main.yml     the handlers
+    templates/            templates, found by their short name
+    files/                files for the copy module
+    meta/main.yml         dependencies and information about the role
+```
+
+Every folder is optional. `ansible-galaxy role init webserver` creates them for you.
+
+The playbook becomes short:
+
+```yaml
+- name: Web servers
+  hosts: web
+  become: true
+  roles:
+    - role: webserver
+      vars:
+        http_port: 8080
+```
+
+Two details surprise many people:
+
+- `tasks/main.yml` is directly a **list of tasks**. It has no `hosts:` and no `tasks:` key.
+- Inside a role, `src: site.conf.j2` is enough. Ansible looks in the role's own `templates` folder.
+
+## Defaults or vars?
+
+Values in `defaults` are the weakest of all, so anyone can override them. Values in `vars` beat the inventory. Use `defaults` for settings and `vars` for internals, such as the name of a package on one Linux family.
+
+All variables of all roles share one space. Start each name with the name of the role, such as `webserver_port`, so that two roles do not collide.
+
+## In which order does a play run?
+
+<MultipleChoice
+  id="ansible-roles-and-collections-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "A play has roles, tasks, pre_tasks and post_tasks, written in no special order. Order how they run (top = first).",
+      items: [
+        "post_tasks",
+        "roles",
+        "pre_tasks",
+        "tasks",
+      ],
+      order: [2, 1, 3, 0],
+      why: "The order in the file does not matter. pre_tasks come first, then roles, then tasks, then post_tasks.",
+    },
+  ]}
+/>
+
+Handlers run at the end of each of the three stages: after `pre_tasks`, after roles and tasks, and after `post_tasks`.
+
+## Including roles in the middle
+
+| | `import_role`, `import_tasks` | `include_role`, `include_tasks` |
+|---|---|---|
+| When it is read | Before the play starts | When the run gets there |
+| Works with `loop` | No | Yes |
+| `when` applies to | Every task inside | The include itself, once |
+| Listed by `--list-tasks` | Yes | Only the include |
+
+Use `import` by default, because it is easier to follow. Use `include` when a file name depends on a variable, or in a loop.
+
+## Dependencies
+
+A role can require others in `meta/main.yml`. They run first:
+
+```yaml
+dependencies:
+  - role: common
+```
+
+## Collections and Galaxy
+
+A **collection** packs modules, plugins and roles under one name, such as `community.postgresql`. It is the format in which most Ansible content is shared, and **Ansible Galaxy** is the public site for it.
+
+List what your project needs in `requirements.yml`, with versions:
+
+```yaml
+collections:
+  - name: community.postgresql
+    version: 3.2.0
+roles:
+  - name: geerlingguy.ntp
+    version: 2.3.0
+```
+
+```bash
+ansible-galaxy install -r requirements.yml
+```
+
+A downloaded role runs on your servers, usually as root. Read it before you use it, and fix its version so that it cannot change under you.
+
+## Practice
+
+<AnsibleLab id="make-role" />
+
+## Takeaways
+
+- A role is a folder with known names, so Ansible and other people find things without being told.
+- Settings go in `defaults`, with the role's name as a prefix.
+- Import by default, and include when the run has to decide.
+- Fix the versions of everything you download.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-roles-and-collections-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "What does roles/web/tasks/main.yml begin with?",
+      choices: [
+        "A play with hosts: and tasks:, as in a normal playbook",
+        "A roles: key that has the name of the role below it",
+        "The list of tasks itself, with no key around it",
+        "A dictionary with a key for each task of the role",
+      ],
+      answer: 2,
+      why: "The folder already says that these are tasks. The play that uses the role decides about the hosts.",
+    },
+    {
+      prompt: "A role sets port in vars/main.yml. You set port in group_vars/web.yml, and nothing changes. Why?",
+      choices: [
+        "Role vars are stronger than any variable of the inventory",
+        "group_vars files are not read when a play uses roles",
+        "The role was loaded before the inventory had been read",
+        "Role variables can be changed only with set_fact",
+      ],
+      answer: 0,
+      why: "Role vars beat the inventory. The author should have used defaults for a setting.",
+    },
+    {
+      prompt: "You want to run the same task file once for each item of a list. What do you use?",
+      choices: [
+        "import_tasks with loop",
+        "include_tasks with loop",
+        "import_playbook with loop",
+        "roles with loop in the play",
+      ],
+      answer: 1,
+      why: "An import is read before the run starts and cannot loop. An include is processed during the run.",
+    },
+    {
+      prompt: "Two roles both use a variable called port, with different defaults. What can go wrong?",
+      choices: [
+        "Ansible refuses to start, since a name may be used only once",
+        "Nothing, because the variables of a role are private to it",
+        "The second role is skipped, because port is already set",
+        "One value can reach both roles, because they share one space",
+      ],
+      answer: 3,
+      why: "Role variables are not private. A prefix, such as web_port and db_port, avoids the clash.",
+    },
+    {
+      prompt: "Why name a version for every role in requirements.yml?",
+      choices: [
+        "Galaxy does not offer a download without a version number",
+        "A later release cannot change your servers by surprise",
+        "Roles that have a fixed version run faster on the servers",
+        "Ansible can then undo the role if one of its tasks fails",
+      ],
+      answer: 1,
+      why: "Without a version you get whatever is newest on that day. A fixed version makes the run repeatable.",
+    },
+  ]}
+/>
+
+**Next:** [Conditions, Loops and Error Handling](./control-flow.mdx)

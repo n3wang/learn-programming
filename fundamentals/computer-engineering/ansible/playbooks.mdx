@@ -1,0 +1,188 @@
+---
+sidebar_position: 3
+title: "Playbooks and YAML"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 3, Meijer, Hochstein & Moser
+
+# Playbooks and YAML
+
+A **playbook** is a YAML file with one or more plays. A **play** connects a set of hosts to a list of tasks.
+
+```yaml
+---
+- name: Set up the web servers      # a play
+  hosts: web
+  become: true
+  tasks:
+    - name: Install nginx           # a task
+      ansible.builtin.package:      # its module
+        name: nginx                 # the module's arguments
+        state: present
+```
+
+Run it with `ansible-playbook site.yml`.
+
+## Just enough YAML
+
+YAML has two building blocks.
+
+A **list** has a dash before each item:
+
+```yaml
+packages:
+  - git
+  - nginx
+```
+
+A **dictionary** has keys and values: `name: nginx`. A playbook is a list of plays, each play is a dictionary, and its `tasks` value is again a list.
+
+**Indentation carries the meaning.** Use two spaces per level and never tabs. Look at `state` in these two versions:
+
+```yaml
+# Right: state is an argument of the package module
+- name: Install nginx
+  ansible.builtin.package:
+    name: nginx
+    state: present
+
+# Wrong: state is now a keyword of the task, and no such keyword exists
+- name: Install nginx
+  ansible.builtin.package:
+    name: nginx
+  state: present
+```
+
+### Four YAML traps
+
+| You write | What goes wrong | Write instead |
+|---|---|---|
+| `msg: {{ name }}` | `{` starts a dictionary | `msg: "{{ name }}"` |
+| `msg: Warning: disk full` | A second `: ` is not allowed here | `msg: "Warning: disk full"` |
+| `version: 1.10` | It is a number and becomes 1.1 | `version: "1.10"` |
+| `answer: no` | It is read as false | `answer: "no"` |
+
+For long text, `|` keeps the line breaks and `>` joins the lines with spaces.
+
+## Modules you will use most
+
+| Module | Job |
+|---|---|
+| `package`, `apt`, `dnf` | Install or remove software |
+| `copy` | Copy a file, or text given as `content`, to the server |
+| `template` | Like `copy`, but fills in variables first |
+| `file` | Create folders and links, set owner and mode |
+| `service` | Start, stop and enable services |
+| `user`, `group` | Manage accounts |
+| `command`, `shell` | Run a program when no module fits |
+
+The long names, such as `ansible.builtin.copy`, are **fully qualified collection names**. They say exactly which module you mean, even when another collection has one with the same short name.
+
+## How a play runs
+
+Ansible first collects **facts** about each host. Then it takes the first task and runs it on all hosts of the play, and only then moves on to the next task. When a task fails on a host, that host takes no further part, while the others go on.
+
+<MultipleChoice
+  id="ansible-playbooks-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order what happens in a play with two tasks on two hosts (top = first).",
+      items: [
+        "The recap counts the results for each host",
+        "Task 2 runs on web1 and web2",
+        "Facts are gathered from web1 and web2",
+        "Task 1 runs on web1 and web2",
+      ],
+      order: [2, 3, 1, 0],
+      why: "Facts first, then one task at a time on all hosts, and the recap at the end.",
+    },
+  ]}
+/>
+
+## Practice
+
+Repair one, then write one.
+
+<ExerciseSet>
+  <AnsibleLab id="fix-playbook" title="Repair a broken playbook" heading="Repair a broken playbook" />
+  <AnsibleLab id="first-play" title="Write your first play" heading="Write your first play" />
+</ExerciseSet>
+
+## Check before you run
+
+`ansible-playbook --syntax-check site.yml` finds mistakes in the structure without touching a server. It cannot find a wrong package name or a missing permission.
+
+## Takeaways
+
+- Playbook, then plays, then tasks, then one module per task.
+- Module arguments are indented below the module. Task keywords such as `when` line up with `name`.
+- Quote every value that starts with `{{`.
+- Give each play and each task a name, because the names are what you read in the output.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-playbooks-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Ansible says that state is not a valid attribute for a Task. What is the likely cause?",
+      choices: [
+        "The state you asked for does not exist in this module",
+        "state is indented too little and lines up with the module",
+        "The play is missing a line that says become: true",
+        "The task has no name, so Ansible cannot place the state",
+      ],
+      answer: 1,
+      why: "At the level of the module name, Ansible reads state as a task keyword. Indent it one level more to make it an argument.",
+    },
+    {
+      prompt: "Why does msg: {{ user }} fail, while msg: Hello {{ user }} works?",
+      choices: [
+        "Variables can only be used when there is text around them",
+        "The first line needs the var argument in place of msg",
+        "user is a reserved word when it stands alone on a line",
+        "YAML reads a brace at the start of a value as a dictionary",
+      ],
+      answer: 3,
+      why: "The value begins with {, so YAML expects a dictionary. Quotes around the whole value solve it.",
+    },
+    {
+      prompt: "A play has three tasks and runs on web1 and web2. In which order does the work happen by default?",
+      choices: [
+        "Task 1 on both hosts, then task 2 on both, then task 3",
+        "All three tasks on web1, and then all three on web2",
+        "All tasks on both hosts at once, in no special order",
+        "Task 1 on web1, task 2 on web2, and so on in turn",
+      ],
+      answer: 0,
+      why: "The default strategy finishes each task on all hosts before it starts the next one.",
+    },
+    {
+      prompt: "The second task fails on web2 only. What happens next?",
+      choices: [
+        "The whole play stops on both of the hosts at once",
+        "web2 goes on with the third task, as web1 does",
+        "web2 drops out, and web1 goes on with the third task",
+        "Ansible undoes the first task on web2 and tries again",
+      ],
+      answer: 2,
+      why: "A failed host is removed from the rest of the run. Ansible does not undo anything.",
+    },
+    {
+      prompt: "What can --syntax-check find?",
+      choices: [
+        "A package name that does not exist on the server",
+        "A task keyword that Ansible does not know",
+        "A service that will not start with its new settings",
+        "A folder that is missing on one of the servers",
+      ],
+      answer: 1,
+      why: "It reads the playbook without contacting a server, so it sees only mistakes in the file itself.",
+    },
+  ]}
+/>
+
+**Next:** [Templates and Handlers](./templates-and-handlers.mdx)

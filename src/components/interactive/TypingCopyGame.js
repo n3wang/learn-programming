@@ -15,6 +15,7 @@ import {drawMathFormulas} from './typingCopy/katexFormulas';
 import CodeLineTyping from './typingCopy/CodeLineTyping';
 import LineDiffPreview from './typingCopy/LineDiffPreview';
 import KatexLineTyping from './typingCopy/KatexLineTyping';
+import VocabLineTyping from './typingCopy/VocabLineTyping';
 
 function memoryLevel(id, batchSize, goal) {
   return {
@@ -150,6 +151,9 @@ const LEVELS = [
   mathLevel(54, 5, 'render'),
   mathLevel(55, 8, 'render'),
   mathLevel(56, 12, 'render'),
+  vocabLevel(57, 10),
+  vocabLevel(58, 20),
+  vocabLevel(59, 30),
 ];
 
 function isAllowedChar(ch) {
@@ -191,8 +195,18 @@ function mathLevel(id, count, view, difficulty) {
   };
 }
 
+function vocabLevel(id, goal) {
+  return {
+    id,
+    title: `第 ${id} 关`,
+    blurb: `从中文词库选 ${goal} 个例句。每句先自动播放音频并打整句，再无音频重打；禁止粘贴。`,
+    mode: 'vocab',
+    goal,
+  };
+}
+
 function isGoalMode(mode) {
-  return mode === 'memory' || mode === 'count' || mode === 'zh' || mode === 'code' || mode === 'math';
+  return mode === 'memory' || mode === 'count' || mode === 'zh' || mode === 'code' || mode === 'math' || mode === 'vocab';
 }
 
 function showsEnglishCopy(mode) {
@@ -688,7 +702,7 @@ function ChinesePrompt({sentences, wordIndex, activeEnWordIndex}) {
 
 const LEVEL_GROUPS = [
   {id: 'en', label: '英文打字', modes: ['timed', 'count', 'memory']},
-  {id: 'zh', label: '中文打字', modes: ['zh']},
+  {id: 'zh', label: '中文打字', modes: ['zh', 'vocab']},
   {id: 'lang', label: '编程语言', modes: ['code']},
   {id: 'katex', label: '数学公式 (KaTeX)', modes: ['math']},
 ];
@@ -846,6 +860,8 @@ export default function TypingCopyGame({groups} = {}) {
   const [correctCount, setCorrectCount] = useState(0);
   const [skippedCount, setSkippedCount] = useState(0);
   const [codeLines, setCodeLines] = useState([]);
+  const [vocabRun, setVocabRun] = useState(0);
+  const [vocabTotal, setVocabTotal] = useState(0);
 
   const [words, setWords] = useState([]);
   /** English tokens aligned with `words`. Used for the cue line and images. */
@@ -917,7 +933,13 @@ export default function TypingCopyGame({groups} = {}) {
     startedAt.current = Date.now();
     memoryCursor.current = null;
 
-    if (cfg.mode === 'code' || cfg.mode === 'math') {
+    if (cfg.mode === 'vocab') {
+      setSecondsLeft(0);
+      setMemoryPreview(false);
+      codeGoalRef.current = cfg.goal;
+      setVocabTotal(cfg.goal);
+      setVocabRun((value) => value + 1);
+    } else if (cfg.mode === 'code' || cfg.mode === 'math') {
       setSecondsLeft(0);
       setMemoryPreview(false);
       const lines =
@@ -945,7 +967,7 @@ export default function TypingCopyGame({groups} = {}) {
   };
 
   useEffect(() => {
-    if (!running || finished || !level || level.mode === 'code' || level.mode === 'math') return undefined;
+    if (!running || finished || !level || level.mode === 'code' || level.mode === 'math' || level.mode === 'vocab') return undefined;
     const frame = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [running, finished, levelId, level?.mode]);
@@ -954,7 +976,7 @@ export default function TypingCopyGame({groups} = {}) {
     const cfg = levelRef.current;
     const {correct, skipped} = statsRef.current;
     const passed = didPassLevel(
-      cfg?.mode === 'code' || cfg?.mode === 'math' ? {...cfg, goal: codeGoalRef.current || cfg.goal} : cfg,
+      cfg?.mode === 'code' || cfg?.mode === 'math' || cfg?.mode === 'vocab' ? {...cfg, goal: codeGoalRef.current || cfg.goal} : cfg,
       correct,
       skipped,
     );
@@ -1194,6 +1216,8 @@ export default function TypingCopyGame({groups} = {}) {
           ? `行数 ${correctCount} / ${codeLines.length || goal} · 错过 ${skippedCount}`
           : level.mode === 'math'
           ? `公式 ${correctCount} / ${codeLines.length || goal} · 错过 ${skippedCount}`
+          : level.mode === 'vocab'
+          ? `句子 ${correctCount} / ${vocabTotal} · 错过 ${skippedCount}`
           : level.wholeSentence
           ? `正确 ${correctCount} / ${goal} · 跳过 ${skippedCount} · 按句`
           : `正确 ${correctCount} / ${goal} · 跳过 ${skippedCount} · 每批 ${level.batchSize}`;
@@ -1206,7 +1230,7 @@ export default function TypingCopyGame({groups} = {}) {
         display: 'flex',
         gap: 2,
         alignItems: 'flex-start',
-        maxWidth: finished || level.mode === 'code' || level.mode === 'math' ? 980 : 640,
+        maxWidth: finished || level.mode === 'code' || level.mode === 'math' || level.mode === 'vocab' ? 980 : 640,
         width: '100%',
       }}
     >
@@ -1258,6 +1282,26 @@ export default function TypingCopyGame({groups} = {}) {
           key={`${level.id}:${codeLines.join('\n')}`}
           formulas={codeLines}
           view={level.mathView || 'script'}
+          onAdvance={(ok, skip) => {
+            const next = {
+              correct: statsRef.current.correct + ok,
+              skipped: statsRef.current.skipped + skip,
+            };
+            statsRef.current = next;
+            if (ok) setCorrectCount(next.correct);
+            if (skip) setSkippedCount(next.skipped);
+          }}
+          onComplete={() => endRun()}
+        />
+      ) : null}
+
+      {level.mode === 'vocab' ? (
+        <VocabLineTyping
+          key={`${level.id}:${vocabRun}`}
+          goal={level.goal}
+          onTotal={(total) => {
+            codeGoalRef.current = total;
+          }}
           onAdvance={(ok, skip) => {
             const next = {
               correct: statsRef.current.correct + ok,
@@ -1440,7 +1484,7 @@ export default function TypingCopyGame({groups} = {}) {
         </Box>
       ) : null}
 
-      {level.mode === 'code' || level.mode === 'math' ? null : <Box>
+      {level.mode === 'code' || level.mode === 'math' || level.mode === 'vocab' ? null : <Box>
         <Typography variant="caption" color="text.secondary">
           Current word
         </Typography>
@@ -1516,8 +1560,8 @@ export default function TypingCopyGame({groups} = {}) {
               {lastResult?.passed ? '本关通过。' : '未通过。'}
             </Typography>
             <Typography variant="body2" sx={{m: 0, mt: 0.5}}>
-              {level.mode === 'code' ? '正确行数' : level.mode === 'math' ? '正确公式' : '正确词数'}: {correctCount}
-              {isGoalMode(level.mode) ? ` / ${level.mode === 'code' || level.mode === 'math' ? codeLines.length || goal : goal}` : ''} · 跳过: {skippedCount} · 用时:{' '}
+              {level.mode === 'code' ? '正确行数' : level.mode === 'math' ? '正确公式' : level.mode === 'vocab' ? '正确句子' : '正确词数'}: {correctCount}
+              {isGoalMode(level.mode) ? ` / ${level.mode === 'code' || level.mode === 'math' ? codeLines.length || goal : level.mode === 'vocab' ? codeGoalRef.current || goal : goal}` : ''} · 跳过: {skippedCount} · 用时:{' '}
               {formatTime(
                 level.mode === 'timed' ? (level.seconds || 0) - secondsLeft : elapsedSec,
               )}

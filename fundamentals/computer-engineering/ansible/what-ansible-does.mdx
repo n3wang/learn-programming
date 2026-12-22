@@ -1,0 +1,164 @@
+---
+sidebar_position: 1
+title: "What Ansible Does"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 1, Meijer, Hochstein & Moser
+
+# What Ansible Does
+
+You have ten servers. Each needs the same package, the same file and the same running service. Typing the commands ten times is slow. A shell script is faster, but it breaks when half of the work is already done.
+
+**Ansible** takes a description of the result you want and makes each server match it.
+
+## The parts
+
+| Part | What it is |
+|---|---|
+| **Control node** | The machine where you run Ansible, such as your laptop or a CI job |
+| **Managed host** | A server that Ansible configures |
+| **Inventory** | The list of managed hosts, sorted into groups |
+| **Module** | A small program that does one kind of job, such as installing a package |
+| **Task** | One call of one module, with its arguments |
+| **Playbook** | A YAML file that says which tasks run on which hosts |
+
+## Nothing to install on the servers
+
+Many tools need an **agent**: a program that runs on every server and asks a central machine for instructions. Ansible has none. It connects over SSH, copies a small Python program, runs it, reads the answer and cleans up. A server needs an SSH login and Python, which most Linux systems already have.
+
+Ansible is also **push-based**. Changes happen when you run the command, not when an agent next wakes up.
+
+<MultipleChoice
+  id="ansible-what-ansible-does-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order what happens when Ansible runs one task on a server (top = first).",
+      items: [
+        "The program checks the current state and changes only what differs",
+        "Ansible opens an SSH connection to the server",
+        "Ansible copies a small program with the arguments to the server",
+        "The program returns its result as JSON, and Ansible prints ok or changed",
+      ],
+      order: [1, 2, 0, 3],
+      why: "Connect, copy, run, report. The comparison happens on the server, inside the module.",
+    },
+  ]}
+/>
+
+## Describe the state, not the steps
+
+Compare these two ways to install nginx:
+
+```bash
+apt-get install -y nginx
+```
+
+```yaml
+- name: Install nginx
+  ansible.builtin.package:
+    name: nginx
+    state: present
+```
+
+The first is an action. The second is a **state**: nginx is present. The module looks at the server first and acts only when something is missing.
+
+Something you can repeat safely like this is called **idempotent**. The first run may change things. Every later run does nothing until the server or the description changes. You can therefore run a playbook to set up a new server, to repair a changed one, or just to check that all is well.
+
+## See it happen
+
+The servers in this lab are simulated in your browser. They behave like small Linux machines, and the output follows the format of the real tool.
+
+<AnsibleLab id="first-run" />
+
+## Read the result
+
+At the end of each run, the **recap** counts what happened on every host:
+
+- `ok`: the task succeeded. This count includes the changed ones.
+- `changed`: the module had to change something.
+- `unreachable`: Ansible could not connect.
+- `failed`: a task went wrong, and that host stopped there.
+
+After a second run, `changed=0` is the number to look for.
+
+## Where it fits, and where it does not
+
+Ansible is good at configuring servers, deploying applications and running jobs across several machines in a set order.
+
+- It keeps no record of what it created. If you delete a task, the thing it made stays on the server. To remove it, write a task with `state: absent`.
+- Idempotence comes from the modules. A task that runs a raw shell command runs it every time.
+- Ansible hides few differences between systems. A package may have another name on another Linux family, and you handle that yourself.
+
+## Takeaways
+
+- Ansible connects over SSH and needs no agent.
+- A playbook describes the wanted state, and modules do only the missing work.
+- Run a playbook twice. If the second run still reports changes, find out why.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-what-ansible-does-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "What must be running on a Linux server before Ansible can manage it?",
+      choices: [
+        "An Ansible agent that asks the control node for new work every few minutes",
+        "A copy of the playbook, stored in a folder that Ansible scans at boot",
+        "An SSH server you can log in to, plus Python for most of the modules",
+        "A small database in which Ansible records every change that it has made",
+      ],
+      answer: 2,
+      why: "Ansible connects over SSH and runs short Python programs. It leaves no agent, playbook or database behind.",
+    },
+    {
+      prompt: "A task installs nginx with state: present, and nginx is already installed. What happens?",
+      choices: [
+        "The task reports ok and leaves the package alone",
+        "The task reinstalls the package and reports changed",
+        "The task fails, because the package is already there",
+        "The task is skipped, and the recap counts it so",
+      ],
+      answer: 0,
+      why: "The module compares the state with the server, finds nothing to do and reports ok.",
+    },
+    {
+      prompt: "The recap says ok=5 changed=2 for a host. How many tasks succeeded on it?",
+      choices: [
+        "Two, because only the changed tasks count as a success",
+        "Seven, because the ok and changed numbers are added up",
+        "Three, because the changed tasks are subtracted from ok",
+        "Five, because the ok number already includes the changed ones",
+      ],
+      answer: 3,
+      why: "A changed task is also an ok task, so changed is a part of ok.",
+    },
+    {
+      prompt: "You delete the task that created /etc/motd and run the playbook again. What happens to the file?",
+      choices: [
+        "Ansible deletes it, because it is no longer described",
+        "It stays, because Ansible does not track what it made earlier",
+        "Ansible empties it but leaves the file itself in place",
+        "The run fails until you remove the file from the server by hand",
+      ],
+      answer: 1,
+      why: "Ansible keeps no state of earlier runs. Use a task with state: absent to remove something.",
+    },
+    {
+      prompt: "Which task is most likely to report changed on every single run?",
+      choices: [
+        "A copy task whose content never changes between the runs",
+        "A service task that asks for the state started on a running service",
+        "A shell task that appends a line to a log file with >>",
+        "A user task that asks for an account which already exists",
+      ],
+      answer: 2,
+      why: "Ansible cannot know what a shell command did, so it reports changed each time. Here the file really does grow each time.",
+    },
+  ]}
+/>
+
+**Next:** [Setup and Ad Hoc Commands](./setup-and-ad-hoc.mdx)

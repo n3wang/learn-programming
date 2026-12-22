@@ -342,4 +342,9 @@ export const lazySimulators = {
   VsfsSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/VsfsSimulator.js')),
   WorkerQuotaCompareSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/WorkerQuotaCompareSimulator.js')),
   ZeroOneBfsSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/ZeroOneBfsSimulator.js')),
+  AnsibleLab: lazyMdxComponent(() => import('@site/src/components/AnsibleLab')),
+  AnsibleHostPatterns: lazyMdxComponent(() => import('@site/src/components/AnsibleLab/HostPatterns')),
+  AnsiblePrecedence: lazyMdxComponent(() => import('@site/src/components/AnsibleLab/Precedence')),
+  AnsibleRollout: lazyMdxComponent(() => import('@site/src/components/AnsibleLab/Rollout')),
+  AnsibleTiming: lazyMdxComponent(() => import('@site/src/components/AnsibleLab/Timing')),
 };

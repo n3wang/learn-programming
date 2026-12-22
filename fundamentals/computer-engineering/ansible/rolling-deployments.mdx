@@ -1,0 +1,182 @@
+---
+sidebar_position: 12
+title: "Rolling Deployments"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 11, Meijer, Hochstein & Moser
+
+# Rolling Deployments
+
+By default, Ansible runs a task on all hosts before it goes on. For an update that restarts a service, this means that *every* web server restarts at the same time. This lesson keeps the site up.
+
+## Batches with serial
+
+```yaml
+- name: Update the web servers
+  hosts: web
+  serial: 2
+```
+
+`serial: 2` runs the **whole play** on two hosts, then on the next two, and so on. It accepts a number, a percentage such as `"25%"`, or a list:
+
+```yaml
+  serial: [1, 5, "100%"]
+```
+
+This starts with a single server, the **canary**. If the release is bad, only one server has it.
+
+## When to stop
+
+If all hosts of a batch fail, Ansible stops, and the remaining batches keep the old version. If only some fail, it goes on. With `max_fail_percentage` you set a lower limit:
+
+```yaml
+  serial: 4
+  max_fail_percentage: 25
+```
+
+- The percentage is counted **within the current batch**.
+- It must be **exceeded**. One failure in a batch of four is exactly 25%, so the play goes on. Two failures stop it.
+- To stop at the first failure, use `max_fail_percentage: 0`, or `any_errors_fatal: true`.
+
+:::note
+Because the limit applies to each batch, it does nothing extra with `serial: 1`. One failure is then 100% of the batch, and the play stops anyway.
+:::
+
+Plan an update and see what your users would notice:
+
+<AnsibleRollout />
+
+**Try:** find a setting where the site keeps at least 6 of 8 servers and a broken release reaches only one of them.
+
+## Work on another machine
+
+To update a web server, you first take it out of the load balancer. That action runs on the *load balancer*, but it is about the *web server*. `delegate_to` does exactly this:
+
+```yaml
+  pre_tasks:
+    - name: Take the server out of the pool
+      community.general.haproxy:
+        host: "{{ inventory_hostname }}"
+        state: disabled
+      delegate_to: lb1
+```
+
+The task runs on `lb1`, but the variables are still those of the current web server. Use `delegate_to: localhost` for work on the control node, such as calling an API.
+
+<MultipleChoice
+  id="ansible-rolling-deployments-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order the steps for updating one server behind a load balancer (top = first).",
+      items: [
+        "Check that the application answers",
+        "Take the server out of the pool",
+        "Put the server back in the pool",
+        "Install the new version and restart",
+      ],
+      order: [1, 3, 0, 2],
+      why: "The server gets no visitors while it changes, and returns only when it has proved that it works.",
+    },
+  ]}
+/>
+
+Do not put the server back before it is ready. A health check with `uri` and `until` belongs between the restart and the last step.
+
+## Once is enough
+
+```yaml
+- name: Migrate the database
+  ansible.builtin.command: /opt/app/manage.py migrate
+  run_once: true
+```
+
+The task runs on the first host of the batch, and all hosts receive its result. With `serial`, that is **once per batch**. To run it once in total, put it in a play of its own or add `when: inventory_hostname == ansible_play_hosts_all[0]`.
+
+During a rolling update, old and new code use the same database. A migration must therefore work with both. Add a column first, and remove the old one in a later release.
+
+## Strategies
+
+| Strategy | Behaviour |
+|---|---|
+| `linear` (default) | All hosts finish a task before the next one starts |
+| `free` | Each host goes on at its own speed |
+| `host_pinned` | Like `free`, but a host finishes the play before a new one takes its place |
+
+## Practice
+
+<AnsibleLab id="rolling-update" />
+
+## Takeaways
+
+- `serial` makes batches. Start with one server.
+- The failure limit is per batch and must be exceeded.
+- `delegate_to` changes where a task runs, not whom it is about.
+- `run_once` means once per batch.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-rolling-deployments-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "serial is 4 and max_fail_percentage is 50. Two hosts of the first batch fail. What happens?",
+      choices: [
+        "The play stops, because the limit of 50% has been reached",
+        "The play goes on, because 50% is not more than the limit",
+        "The play stops, because any failure ends a serial play",
+        "The play goes on, but it skips all of the batches that remain",
+      ],
+      answer: 1,
+      why: "The limit must be exceeded. Use 49 if two failures out of four should stop the play.",
+    },
+    {
+      prompt: "A task has delegate_to: lb1 and uses inventory_hostname, while the play works on web3. Where does it run, and what is the name?",
+      choices: [
+        "It runs on lb1, and the name is web3",
+        "It runs on lb1, and the name is lb1",
+        "It runs on web3, and the name is lb1",
+        "It runs on both, and the name is web3",
+      ],
+      answer: 0,
+      why: "Delegation changes the machine only. The variables stay those of the current host.",
+    },
+    {
+      prompt: "A play has 12 hosts, serial: 4 and a task with run_once. How often does the task run?",
+      choices: [
+        "Once, on the first host of the inventory",
+        "Twelve times, because serial cancels run_once",
+        "Four times, once for each host of a batch",
+        "Three times, once for each of the batches",
+      ],
+      answer: 3,
+      why: "Each batch is treated as a run of the play, so run_once applies to each batch.",
+    },
+    {
+      prompt: "Why begin with serial: [1, 5, \"100%\"] and not with \"100%\"?",
+      choices: [
+        "Ansible needs one host to gather the facts for all of the others",
+        "The first batch creates a backup that the later ones can use",
+        "A bad release reaches one server before it can reach the rest",
+        "The later batches run faster, because the first fills a cache",
+      ],
+      answer: 2,
+      why: "The first server is a canary. If its update fails, the play stops and the others keep the old version.",
+    },
+    {
+      prompt: "During a rolling update, a migration renames a database column. What is the risk?",
+      choices: [
+        "The servers that still run the old code look for the old column",
+        "The migration runs again on each server and renames it twice",
+        "Ansible cannot run a migration while serial is being used",
+        "The load balancer sends all users to the database server",
+      ],
+      answer: 0,
+      why: "Old and new code run side by side for a while. The database has to suit both.",
+    },
+  ]}
+/>
+
+**Next:** [Containers, Images, Cloud and Beyond](./containers-and-cloud.mdx)

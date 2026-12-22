@@ -1,0 +1,158 @@
+---
+sidebar_position: 8
+title: "Debugging Playbooks"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 8, Meijer, Hochstein & Moser
+
+# Debugging Playbooks
+
+Playbooks fail. The skill is to find out why quickly, and to notice problems before they reach a server.
+
+## Read the error
+
+A failed task prints its result as JSON. Look for `msg` first, then `stderr`.
+
+| Message | Likely cause |
+|---|---|
+| `Permission denied` while reading a lock file | `become: true` is missing |
+| `'x' is undefined` | A typing error in the name, or the variable is set for another group |
+| `Destination directory … does not exist` | An earlier task should create the folder |
+| `couldn't resolve module/action` | A misspelled module, or its collection is not installed |
+| `UNREACHABLE` | SSH: address, port, key or user name |
+
+Add `-v` for more detail. `-vvv` includes the SSH commands, which helps with connection problems.
+
+## Look inside
+
+```yaml
+- name: Show everything about the result
+  ansible.builtin.debug:
+    var: result
+```
+
+`var` takes a name **without** braces. `msg` takes text **with** braces.
+
+To stop at a problem and try things out, add `debugger: on_failed` to a task or play. Ansible then opens a prompt where you can print variables (`p task_vars['port']`), change arguments, and `redo` the task.
+
+## Stop bad input early
+
+`assert` checks something that must be true. A failed check in the first second is better than a broken server in the tenth minute:
+
+```yaml
+- name: Check the settings
+  ansible.builtin.assert:
+    that:
+      - release is defined
+      - http_port | int > 1023
+    fail_msg: "Set release, and use a port above 1023"
+```
+
+`stat` looks at a file without changing it, which goes well with `assert`.
+
+## Look before you change
+
+| Option | Effect |
+|---|---|
+| `--syntax-check` | Reads the files, contacts no server |
+| `--list-tasks`, `--list-hosts` | Shows what would run, and where |
+| `--check` | Dry run: modules report what they *would* change |
+| `--diff` | Shows the lines that change in files |
+
+Check mode has a limit. Later tasks may depend on something that an earlier task only *pretended* to do. A dry run on a new server can fail on "start nginx", because nginx was never really installed. The modules `command` and `shell` are skipped altogether, unless the task sets `check_mode: false`.
+
+## Run a part
+
+| Option | Effect |
+|---|---|
+| `--limit web1` | Only this host |
+| `--tags config` | Only tasks with this tag |
+| `--skip-tags slow` | Everything except these |
+| `--start-at-task "Migrate the database"` | Begin here |
+| `--step` | Ask before each task |
+
+Tags go on tasks, blocks, roles or plays. A task tagged `always` runs unless you skip it, and one tagged `never` runs only when you name one of its tags.
+
+:::note
+Running a part skips the rest, including tasks that register variables or load facts. If a tagged task needs them, tag those too.
+:::
+
+## Practice
+
+<ExerciseSet>
+  <AnsibleLab id="safe-runs" title="Look before you leap" heading="Look before you leap" />
+  <AnsibleLab id="fail-early" title="Fail early, with a clear message" heading="Fail early, with a clear message" />
+</ExerciseSet>
+
+## Takeaways
+
+- Read `msg` before anything else.
+- `--check --diff` with `--limit` is a safe way to try a change.
+- Assert what you depend on, at the beginning.
+- A dry run is a forecast, not a proof.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-debugging-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "How do you print a registered variable called result with everything in it?",
+      choices: [
+        "debug with var: \"{{ result }}\"",
+        "debug with msg: result",
+        "debug with var: result",
+        "register with var: result",
+      ],
+      answer: 2,
+      why: "var takes the bare name. msg: result would print the word result.",
+    },
+    {
+      prompt: "On a new server, a --check run fails at Start nginx, although the playbook is right. Why?",
+      choices: [
+        "Check mode only pretended to install nginx, so there is no service yet",
+        "Check mode never works for tasks that need root on the server",
+        "The service module does not support check mode and always fails",
+        "Check mode runs the tasks in reverse order to protect the server",
+      ],
+      answer: 0,
+      why: "Nothing was really installed, so later tasks that depend on it can fail in a dry run.",
+    },
+    {
+      prompt: "You want to try a change on one server and see which lines of a file differ, without changing it. Which options fit?",
+      choices: [
+        "--limit web1 --syntax-check",
+        "--limit web1 --check --diff",
+        "--tags web1 --check --step",
+        "--start-at-task web1 --diff",
+      ],
+      answer: 1,
+      why: "--limit chooses the host, --check prevents changes, and --diff shows the lines.",
+    },
+    {
+      prompt: "A task is tagged never and debug. When does it run?",
+      choices: [
+        "Each time, unless you skip it with --skip-tags debug",
+        "Only after another task of the play has failed first",
+        "It never runs, because the tag never beats the others",
+        "Only when you ask for it, for example with --tags debug",
+      ],
+      answer: 3,
+      why: "never keeps the task out of normal runs. Naming one of its tags brings it in.",
+    },
+    {
+      prompt: "A host is reported as UNREACHABLE. Where do you look first?",
+      choices: [
+        "At the arguments of the module in the first task",
+        "At the indentation of the playbook you have just edited",
+        "At the address, user and key that SSH uses for this host",
+        "At the rights of the user that become switches to",
+      ],
+      answer: 2,
+      why: "Unreachable means that the connection itself failed, before any module could run.",
+    },
+  ]}
+/>
+
+**Next:** [Roles and Collections](./roles-and-collections.mdx)

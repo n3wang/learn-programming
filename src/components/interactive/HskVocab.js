@@ -49,6 +49,7 @@ function toWord(card) {
     say: all[0],
     used,
     pinyin: card.pinyin,
+    image: card.image,
     pos,
     en: card.term,
     note,
@@ -64,7 +65,7 @@ function zhVoice() {
   return voices.find((v) => /^zh[-_](CN|Hans)/i.test(v.lang)) || voices.find((v) => /^zh/i.test(v.lang));
 }
 
-function speak(text) {
+export function speak(text) {
   if (!window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'zh-CN';
@@ -246,6 +247,15 @@ function Rounds({words, Round}) {
   return <Round key={run} items={items} words={words} name={name} onDone={setResult} />;
 }
 
+/** Decorative deck image, shown only after the flip so it does not give the answer away. */
+function CardPicture({src}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <img className={styles.picture} src={src} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+  );
+}
+
 function CardRound({items, name, onDone}) {
   const [queue, setQueue] = useState(items);
   const [flipped, setFlipped] = useState(false);
@@ -282,6 +292,7 @@ function CardRound({items, name, onDone}) {
         <span className={styles.big} lang="zh-CN">{w.term}</span>
         {flipped ? (
           <>
+            {w.image ? <CardPicture key={w.id} src={w.image} /> : null}
             <span className={styles.pinyin}>{w.pinyin}</span>
             <span><i>{w.pos}</i> {w.en}</span>
             <span className={styles.muted} lang="zh-CN">{w.zh}</span>

@@ -1,0 +1,184 @@
+---
+sidebar_position: 4
+title: "Templates and Handlers"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 3, Meijer, Hochstein & Moser
+
+# Templates and Handlers
+
+Two needs come up in almost every playbook. Configuration files differ a little from server to server, and a service must restart when its configuration changes, but only then.
+
+## Templates
+
+A **template** is a text file with placeholders. Ansible fills them in for each host using the **Jinja2** language. Templates usually end in `.j2` and live in a `templates` folder.
+
+```jinja
+server {
+    listen {{ http_port }};
+    server_name {{ inventory_hostname }};
+{% if tls_enabled %}
+    ssl_certificate     {{ cert_file }};
+    ssl_certificate_key {{ key_file }};
+{% endif %}
+}
+```
+
+| Syntax | Use |
+|---|---|
+| `{{ … }}` | Print a value |
+| `{% … %}` | Logic: `if`, `for`, `set` |
+| `{# … #}` | A comment that does not reach the server |
+
+The task looks like `copy`:
+
+```yaml
+- name: Install the site configuration
+  ansible.builtin.template:
+    src: site.conf.j2
+    dest: /etc/nginx/conf.d/site.conf
+    mode: "0644"
+```
+
+The template is rendered on the control node and compared with the file on the server. The task reports `changed` only when they differ.
+
+## Handlers
+
+A running service does not notice a new configuration file. You could restart it in a task, but then it would restart on every run and drop connections for nothing.
+
+A **handler** is a task that waits to be called:
+
+```yaml
+  tasks:
+    - name: Install the site configuration
+      ansible.builtin.template:
+        src: site.conf.j2
+        dest: /etc/nginx/conf.d/site.conf
+        mode: "0644"
+      notify: Restart nginx
+
+  handlers:
+    - name: Restart nginx
+      ansible.builtin.service:
+        name: nginx
+        state: restarted
+```
+
+The rules:
+
+- A task notifies a handler only when it reports `changed`.
+- Handlers run **after all tasks** of the play, not right after the task that notified them.
+- A handler runs **once**, however many tasks notified it.
+- Several handlers run in the order in which they are **defined**, not the order in which they were notified.
+
+<MultipleChoice
+  id="ansible-templates-and-handlers-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "A play has a template task that notifies Restart nginx, followed by a copy task. Order the events of the first run (top = first).",
+      items: [
+        "The copy task runs",
+        "The handler restarts nginx",
+        "The template task reports changed",
+        "The handler is marked as notified",
+      ],
+      order: [2, 3, 0, 1],
+      why: "Notifying only marks the handler. It runs after the last task.",
+    },
+  ]}
+/>
+
+## A trap: the lost restart
+
+Suppose the template changes and notifies the handler, and then a later task fails. The host stops, and the handler never runs. You fix the problem and run again. Now the template reports `ok`, because the file is already right, so nobody notifies the handler. nginx keeps running with its old configuration.
+
+There are three ways out:
+
+- Run the playbook with `--force-handlers`, so that notified handlers run even after a failure.
+- Run the waiting handlers early with a `meta: flush_handlers` task.
+- Restart the service by hand after such a failure.
+
+## TLS files
+
+A certificate can be copied like any other file. The **private key** needs more care: set `mode: "0600"` and `owner: root`, keep it out of your repository, and never print it. A web server that offers TLS also listens on another port, 443, so the template needs a second `listen` line and the firewall must allow it.
+
+## Practice
+
+<AnsibleLab id="template-handler" />
+
+**Try:** when all checks pass, change the port and press Run again. The template task turns yellow and the handler runs. Press Run once more, and both stay quiet.
+
+## Takeaways
+
+- Use `template` for files that differ between hosts, and `copy` for files that do not.
+- Restart services from handlers, not from tasks.
+- A handler runs once, at the end, and only if something changed.
+- After a failed run, ask whether a restart was lost.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-templates-and-handlers-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Three tasks notify the handler Restart nginx, and two of them report changed. How often does nginx restart?",
+      choices: [
+        "Three times, once for each task that notifies",
+        "Twice, once for each task that has changed something",
+        "Once, after all the tasks of the play have finished",
+        "Never, because all three tasks have to report changed",
+      ],
+      answer: 2,
+      why: "Notifications are collected. One is enough to run the handler, and more do not repeat it.",
+    },
+    {
+      prompt: "A template task notifies a handler, but the rendered file equals the one on the server. What happens?",
+      choices: [
+        "The task reports ok, and the handler does not run",
+        "The file is written again, and the handler runs",
+        "The task reports changed, but the handler is skipped",
+        "The handler runs, because the task did notify it",
+      ],
+      answer: 0,
+      why: "Only a changed task notifies. Equal content means ok.",
+    },
+    {
+      prompt: "Handlers are defined in the order A, B. A task notifies B first, and a later task notifies A. In which order do they run?",
+      choices: [
+        "B and then A, the order in which they were notified",
+        "In no fixed order, because handlers run in parallel",
+        "Only A, because the last notification replaces the first",
+        "A and then B, the order in which they are defined",
+      ],
+      answer: 3,
+      why: "The order of the handlers section decides, not the order of the notifications.",
+    },
+    {
+      prompt: "A configuration task changed a file, and then a later task failed. You fix the cause and run again. What is the danger?",
+      choices: [
+        "The configuration file is written twice and contains errors",
+        "The service was never restarted, and now nothing notifies it",
+        "The handler runs twice, once for each of the two runs",
+        "Ansible refuses to run until the handler has been reset",
+      ],
+      answer: 1,
+      why: "The first run stopped before the handler, and in the second run the file is already correct. The service still runs the old settings.",
+    },
+    {
+      prompt: "Where does Ansible turn a template into the final text?",
+      choices: [
+        "On the managed host, using the Jinja2 of that server",
+        "Inside the service, when it reads its configuration",
+        "On the control node, before the file is sent",
+        "On both sides, and the two results are compared",
+      ],
+      answer: 2,
+      why: "Rendering happens on the control node with the variables of that host. The server needs no Jinja2.",
+    },
+  ]}
+/>
+
+**Next:** [Inventory: Describing Your Servers](./inventory.mdx)

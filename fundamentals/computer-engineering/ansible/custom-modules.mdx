@@ -1,0 +1,370 @@
+---
+sidebar_position: 15
+title: "Writing Modules and Plugins"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapters 18 and 19, Meijer, Hochstein & Moser
+
+# Writing Modules and Plugins
+
+Thousands of modules exist. Sometimes yours does not: an internal tool, or an API that nobody else uses. A module is a small program, so you can write one.
+
+## Do you need one?
+
+Try these first, in this order:
+
+1. An existing module. Search Galaxy.
+2. `command` with `creates`, `changed_when` and `failed_when`.
+3. The `script` module, which copies a local script to the server and runs it.
+
+Write a module when the logic needs to compare states, or when several playbooks would repeat the same trick.
+
+## How a module works
+
+<MultipleChoice
+  id="ansible-custom-modules-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order what happens when a task uses a Python module (top = first).",
+      items: [
+        "The module prints a JSON object",
+        "Ansible packs the module and its arguments into one file",
+        "Ansible removes the temporary file and shows the result",
+        "The file is copied to the server and run by Python",
+      ],
+      order: [1, 3, 0, 2],
+      why: "Pack, copy and run, answer in JSON, clean up.",
+    },
+  ]}
+/>
+
+The contract is simple: arguments in, one JSON object out. The keys that Ansible knows are `changed`, `failed`, `msg` and `skipped`. You may add others, and playbooks can read them with `register`.
+
+## A complete module
+
+Save this as `library/can_reach.py`, next to your playbook. It checks whether a server can open a network connection to another one.
+
+```python
+#!/usr/bin/python
+import socket
+
+from ansible.module_utils.basic import AnsibleModule
+
+
+def can_reach(host, port, timeout):
+    try:
+        with socket.create_connection((host, port), timeout):
+            return True
+    except OSError:
+        return False
+
+
+def main():
+    module = AnsibleModule(
+        argument_spec=dict(
+            host=dict(type="str", required=True),
+            port=dict(type="int", required=True),
+            timeout=dict(type="int", default=3),
+        ),
+        supports_check_mode=True,
+    )
+    p = module.params
+    if can_reach(p["host"], p["port"], p["timeout"]):
+        module.exit_json(changed=False)
+    module.fail_json(msg=f"Cannot reach {p['host']}:{p['port']}")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+The class `AnsibleModule` does the routine work. It reads the arguments, checks types and required values, and turns `"5432"` into the number 5432.
+
+| Part | Purpose |
+|---|---|
+| `argument_spec` | Names, types, defaults, `choices`, and `no_log=True` for secrets |
+| `module.params` | The checked arguments |
+| `module.run_command([...])` | Runs a program and returns the exit code, stdout and stderr |
+| `exit_json(...)` | Ends with success |
+| `fail_json(msg=...)` | Ends with a failure; `msg` is required |
+
+This module only looks, so `changed` is always false. Now use it like any other:
+
+```yaml
+- name: The database must be reachable
+  can_reach:
+    host: db1.example.com
+    port: 5432
+```
+
+## The two promises
+
+A good module keeps two promises.
+
+**It is idempotent.** Compare the wanted state with the current one, and act only on a difference.
+
+**It is honest in check mode.** With `--check`, it reports what it would do and changes nothing. If you do not set `supports_check_mode=True`, Ansible skips the module in a dry run.
+
+<ExerciseSet>
+  <CodeExercise
+    title="A module that tells the truth"
+    heading="A module that tells the truth"
+    lang="python"
+    filename="main.py"
+    prompt={`Write the core of a module that manages one line in a text file.
+
+ensure_line(text, line, state) returns a tuple (changed, new_text).
+
+- state "present": the line must be in the text. Add it at the end if it is missing.
+- state "absent": remove every line that equals it.
+- Report changed only if the text really changed.
+- A text that is not empty always ends with a newline. The empty text stays "".`}
+    starter={`def ensure_line(text, line, state):
+    # Compare first, change only what differs
+    return True, text + line + "\\n"
+`}
+    wrapSuffix={`
+import json, sys
+data = json.load(sys.stdin)
+changed, text = ensure_line(data["text"], data["line"], data["state"])
+again, same = ensure_line(text, data["line"], data["state"])
+print(json.dumps([changed, text, again, same == text]))
+`}
+    hint={`Split the text into a list of lines, build the list you want, and compare the two lists.`}
+    solution={`def ensure_line(text, line, state):
+    lines = text.splitlines()
+    if state == "present":
+        wanted = lines if line in lines else lines + [line]
+    else:
+        wanted = [current for current in lines if current != line]
+    if wanted == lines:
+        return False, text
+    return True, "".join(item + "\\n" for item in wanted)
+`}
+    tests={[
+      {name: "adds a missing line", stdin: "{\"text\":\"a\\nb\\n\",\"line\":\"c\",\"state\":\"present\"}", equals: "[true, \"a\\nb\\nc\\n\", false, true]"},
+      {name: "leaves an existing line alone", stdin: "{\"text\":\"a\\nb\\n\",\"line\":\"a\",\"state\":\"present\"}", equals: "[false, \"a\\nb\\n\", false, true]"},
+      {name: "removes every copy", stdin: "{\"text\":\"x\\na\\nx\\n\",\"line\":\"x\",\"state\":\"absent\"}", equals: "[true, \"a\\n\", false, true]"},
+      {name: "nothing to remove", stdin: "{\"text\":\"a\\n\",\"line\":\"x\",\"state\":\"absent\"}", equals: "[false, \"a\\n\", false, true]"},
+      {name: "does not match part of a line", stdin: "{\"text\":\"abc\\n\",\"line\":\"ab\",\"state\":\"present\"}", equals: "[true, \"abc\\nab\\n\", false, true]"},
+      {name: "empties the file", stdin: "{\"text\":\"x\\n\",\"line\":\"x\",\"state\":\"absent\"}", equals: "[true, \"\", false, true]"},
+    ]}
+  />
+  <CodeExercise
+    title="Support check mode"
+    heading="Support check mode"
+    lang="python"
+    filename="main.py"
+    prompt={`Write run(params, server, check_mode), the main part of a module that manages keys and values on a server.
+
+server is a dictionary, such as {"color": "red"}. params has "key", "state" ("present" or "absent") and, for present, "value".
+
+Return a dictionary:
+- {"failed": True, "msg": "value is required when state is present"} if value is missing for present.
+- Otherwise {"changed": ..., "before": old value or None, "after": new value or None}.
+
+In check mode, return the same answer but leave server untouched.`}
+    starter={`def run(params, server, check_mode):
+    key = params["key"]
+    server[key] = params.get("value")
+    return {"changed": True, "before": None, "after": server[key]}
+`}
+    wrapSuffix={`
+import json, sys
+params, server, check_mode = json.load(sys.stdin)
+result = run(params, server, check_mode)
+print(json.dumps([result, server], sort_keys=True))
+`}
+    hint={`Work out before and after first. changed is just before != after. Touch server only at the very end.`}
+    solution={`def run(params, server, check_mode):
+    key = params["key"]
+    present = params["state"] == "present"
+    if present and params.get("value") is None:
+        return {"failed": True, "msg": "value is required when state is present"}
+    before = server.get(key)
+    after = params["value"] if present else None
+    changed = before != after
+    if changed and not check_mode:
+        if present:
+            server[key] = after
+        else:
+            del server[key]
+    return {"changed": changed, "before": before, "after": after}
+`}
+    tests={[
+      {name: "changes a value", stdin: "[{\"key\":\"color\",\"value\":\"blue\",\"state\":\"present\"},{\"color\":\"red\"},false]", equals: "[{\"after\": \"blue\", \"before\": \"red\", \"changed\": true}, {\"color\": \"blue\"}]"},
+      {name: "equal value is not a change", stdin: "[{\"key\":\"color\",\"value\":\"red\",\"state\":\"present\"},{\"color\":\"red\"},false]", equals: "[{\"after\": \"red\", \"before\": \"red\", \"changed\": false}, {\"color\": \"red\"}]"},
+      {name: "check mode reports but does not act", stdin: "[{\"key\":\"color\",\"value\":\"blue\",\"state\":\"present\"},{\"color\":\"red\"},true]", equals: "[{\"after\": \"blue\", \"before\": \"red\", \"changed\": true}, {\"color\": \"red\"}]"},
+      {name: "removes a key", stdin: "[{\"key\":\"color\",\"state\":\"absent\"},{\"color\":\"red\",\"size\":\"L\"},false]", equals: "[{\"after\": null, \"before\": \"red\", \"changed\": true}, {\"size\": \"L\"}]"},
+      {name: "absent key stays absent", stdin: "[{\"key\":\"color\",\"state\":\"absent\"},{\"size\":\"L\"},false]", equals: "[{\"after\": null, \"before\": null, \"changed\": false}, {\"size\": \"L\"}]"},
+      {name: "missing value fails", stdin: "[{\"key\":\"color\",\"state\":\"present\"},{},false]", equals: "[{\"failed\": true, \"msg\": \"value is required when state is present\"}, {}]"},
+    ]}
+  />
+</ExerciseSet>
+
+## Test it without a server
+
+```bash
+ansible localhost -M library -m can_reach -a "host=example.com port=443"
+```
+
+Keep the logic in plain functions, as in the exercises. You can then test it with `pytest`, without Ansible.
+
+## Plugins
+
+A module runs on the **server**. A **plugin** runs on the **control node** and extends Ansible itself:
+
+| Plugin type | Example |
+|---|---|
+| Filter | Your own `value \| my_filter` |
+| Lookup | Read secrets from a password store |
+| Inventory | List servers from your own database |
+| Callback | React to events: change the output, send a message, measure the time |
+
+The output you see in the terminal is itself a callback plugin. For other formats or extra reports, change a line in `ansible.cfg`:
+
+```ini
+[defaults]
+callbacks_enabled = ansible.posix.profile_tasks, ansible.posix.timer
+```
+
+`profile_tasks` prints how long each task took. Here you write a small version of it. The method names are shortened; in real plugins they are called `v2_playbook_on_task_start` and `v2_playbook_on_stats`.
+
+<CodeExercise
+  title="A callback that finds slow tasks"
+  heading="A callback that finds slow tasks"
+  lang="python"
+  filename="main.py"
+  prompt={`Complete the callback class. Ansible calls task_start(name, now) when a task begins and stats(now) when the run is over. now is a time in seconds.
+
+A task ends when the next one starts, or when stats is called.
+
+stats returns the slowest tasks as a list of lines such as "install: 12.0s":
+- longest first
+- at most \`limit\` lines
+- a name that ran several times is listed once, with its times added`}
+  starter={`class CallbackModule:
+  def __init__(self, limit):
+      self.limit = limit
+
+  def task_start(self, name, now):
+      pass
+
+  def stats(self, now):
+      return []
+`}
+  wrapSuffix={`
+import json, sys
+data = json.load(sys.stdin)
+callback = CallbackModule(data["limit"])
+for name, now in data["tasks"]:
+  callback.task_start(name, now)
+for line in callback.stats(data["end"]):
+  print(line)
+print("done")
+`}
+  hint={`Keep the current name and its start time. When something new starts, close the old one first.`}
+  solution={`class CallbackModule:
+  def __init__(self, limit):
+      self.limit = limit
+      self.current = None
+      self.started = 0
+      self.total = {}
+
+  def finish(self, now):
+      if self.current is not None:
+          spent = now - self.started
+          self.total[self.current] = self.total.get(self.current, 0) + spent
+
+  def task_start(self, name, now):
+      self.finish(now)
+      self.current = name
+      self.started = now
+
+  def stats(self, now):
+      self.finish(now)
+      self.current = None
+      slowest = sorted(self.total.items(), key=lambda item: item[1], reverse=True)
+      return [f"{name}: {seconds:.1f}s" for name, seconds in slowest[:self.limit]]
+`}
+  tests={[
+    {name: "slowest first", stdin: "{\"limit\":5,\"tasks\":[[\"facts\",0],[\"install\",2],[\"copy\",14]],\"end\":15}", equals: "install: 12.0s\nfacts: 2.0s\ncopy: 1.0s\ndone"},
+    {name: "limit", stdin: "{\"limit\":1,\"tasks\":[[\"a\",0],[\"b\",1],[\"c\",4]],\"end\":5}", equals: "b: 3.0s\ndone"},
+    {name: "same name is added up", stdin: "{\"limit\":3,\"tasks\":[[\"restart\",0],[\"copy\",2],[\"restart\",5]],\"end\":8}", equals: "restart: 5.0s\ncopy: 3.0s\ndone"},
+    {name: "no tasks", stdin: "{\"limit\":3,\"tasks\":[],\"end\":4}", equals: "done"},
+  ]}
+/>
+
+## Takeaways
+
+- A module reads arguments and prints one JSON object.
+- Compare, then change, then report. In check mode, leave out the middle step.
+- Modules run on the server, plugins on the control node.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-custom-modules-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "How does a module tell Ansible about its result?",
+      choices: [
+        "It writes a line to the log file of the server",
+        "It prints one JSON object to its standard output",
+        "It returns a number from 0 to 4 as its exit code",
+        "It calls the control node over a second connection",
+      ],
+      answer: 1,
+      why: "exit_json and fail_json print that object and end the program.",
+    },
+    {
+      prompt: "Your module does not declare check mode support. What happens with --check?",
+      choices: [
+        "Ansible skips the module on each host",
+        "Ansible runs the module and really changes the server",
+        "Ansible stops, since each module must support it",
+        "Ansible runs the module and then undoes its changes",
+      ],
+      answer: 0,
+      why: "Without supports_check_mode=True, Ansible cannot know whether the module is safe to run, so it skips it.",
+    },
+    {
+      prompt: "Where should a password argument be protected in a module?",
+      choices: [
+        "In exit_json, by leaving out the key called changed",
+        "In the file name, by storing the module in library",
+        "In main, by deleting params before the module ends",
+        "In argument_spec, by setting no_log=True for it",
+      ],
+      answer: 3,
+      why: "no_log=True in the specification keeps the value out of logs and output.",
+    },
+    {
+      prompt: "You want a message in the team chat after each failed run. What do you write or enable?",
+      choices: [
+        "A module that runs on every server as the last task",
+        "A filter plugin that searches the output for failures",
+        "A callback plugin that reacts when the run is over",
+        "A lookup plugin that reads the results of the run",
+      ],
+      answer: 2,
+      why: "Callback plugins receive events, such as the end of a run, on the control node.",
+    },
+    {
+      prompt: "A module sets a value on each run and always returns changed=True. What is wrong?",
+      choices: [
+        "It does not compare first, so handlers run without a reason",
+        "Nothing, because a module may not decide this by itself",
+        "It has to return failed=False as well to be accepted",
+        "It should return changed=False, because it did not fail",
+      ],
+      answer: 0,
+      why: "A module should find out whether there is a difference. Always reporting a change triggers handlers and hides real changes.",
+    },
+  ]}
+/>
+
+**Next:** [Making Ansible Faster](./performance.mdx)

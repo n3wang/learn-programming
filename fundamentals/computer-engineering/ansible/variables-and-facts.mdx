@@ -1,0 +1,177 @@
+---
+sidebar_position: 6
+title: "Variables and Facts"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 5, Meijer, Hochstein & Moser
+
+# Variables and Facts
+
+Variables let one playbook serve many situations. Facts are variables that Ansible fills in by looking at the server.
+
+## Define and use a variable
+
+```yaml
+- name: Greet
+  hosts: web
+  vars:
+    team: Platform
+    ports:
+      http: 80
+      https: 443
+  vars_files:
+    - vars/common.yml
+  tasks:
+    - name: Show some values
+      ansible.builtin.debug:
+        msg: "{{ team }} uses port {{ ports.https }}"
+```
+
+`ports.https` and `ports['https']` mean the same. The second form also works when the key contains a dash or a dot, or is itself in a variable.
+
+## Keep the result of a task
+
+`register` stores what a module returned:
+
+```yaml
+- name: Ask for the kernel version
+  ansible.builtin.command: uname -r
+  register: kernel
+  changed_when: false
+
+- name: Show it
+  ansible.builtin.debug:
+    msg: "Kernel {{ kernel.stdout }}"
+```
+
+For `command`, the useful parts are `stdout`, `stdout_lines`, `stderr` and `rc` (the exit code). Other modules return other keys, which `ansible-doc` lists. To see everything, use `debug` with `var: kernel`.
+
+## Facts
+
+At the start of a play, Ansible asks each host about itself. The answers are in `ansible_facts`:
+
+| Expression | Example |
+|---|---|
+| `ansible_facts['os_family']` | `Debian`, `RedHat` |
+| `ansible_facts['distribution']` | `Ubuntu`, `Rocky` |
+| `ansible_facts['default_ipv4']['address']` | `192.0.2.11` |
+| `ansible_facts['memtotal_mb']` | `3936` |
+
+You will also see the older form `ansible_os_family`. To explore a host, run `ansible web1 -m setup`.
+
+You can add your own. A file `/etc/ansible/facts.d/app.fact` on the server, in INI or JSON format, appears as `ansible_facts['ansible_local']['app']`. During a run, `set_fact` creates a variable for the current host.
+
+## Variables that are always there
+
+| Name | Content |
+|---|---|
+| `inventory_hostname` | The name of the current host in the inventory |
+| `groups` | All groups with their hosts, such as `groups['web']` |
+| `group_names` | The groups of the current host |
+| `hostvars` | The variables of **every** host |
+
+With `hostvars`, a load balancer can list the addresses of the web servers. Their facts must be known, so some play must have gathered facts on those hosts first.
+
+## Which value wins?
+
+The same variable can be set in many places. From weakest to strongest, the places you meet most are:
+
+1. Role defaults
+2. Inventory: `group_vars/all`, then other groups, then `host_vars`
+3. The play: `vars`, then `vars_files`
+4. Role `vars`
+5. Task `vars`
+6. `set_fact` and registered results
+7. Role parameters
+8. `-e` on the command line
+
+The idea behind the order: the closer a value is to the moment of use, the stronger it is.
+
+<AnsiblePrecedence />
+
+The practical rule is simpler than the list: **set each variable in one place**. Give a role default, override it in the inventory, and keep `-e` for exceptions.
+
+## Practice
+
+<ExerciseSet>
+  <AnsibleLab id="cross-distro" title="One play, two Linux families" heading="One play, two Linux families" />
+  <AnsibleLab id="register-result" title="Use the result of a task" heading="Use the result of a task" />
+</ExerciseSet>
+
+## Limits
+
+- Values given as `-e port=80` arrive as text. Convert them with `port | int` before you compare.
+- A registered variable exists even when its task was skipped. It then holds a `skipped` mark and no `stdout`.
+- Do not name a variable after a Python method, such as `items` or `keys`. `config.items` would then mean the method.
+
+## Takeaways
+
+- `register` keeps a result, facts describe the server, and `hostvars` reaches other hosts.
+- More specific places beat general ones, and `-e` beats everything.
+- If you need the precedence table to understand your own playbook, simplify the playbook.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-variables-and-facts-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "port is 80 in group_vars/all.yml, 8080 in group_vars/web.yml and 9090 in the vars of the play. What does a task on web1 see?",
+      choices: [
+        "8080, because the group web is more specific than all",
+        "80, because group_vars/all.yml is loaded before the others",
+        "9090, because variables of the play beat the inventory",
+        "All three values, as a list in the order they were found",
+      ],
+      answer: 2,
+      why: "All inventory variables, however specific, are weaker than the vars of a play.",
+    },
+    {
+      prompt: "Which expression gives the text printed by a command registered as result?",
+      choices: [
+        "result.stdout",
+        "result.output",
+        "result.msg",
+        "result.rc",
+      ],
+      answer: 0,
+      why: "stdout holds the printed text. rc is the exit code.",
+    },
+    {
+      prompt: "On the load balancer you want the address of web1. What do you need?",
+      choices: [
+        "ansible_facts['web1'], once the inventory has been loaded",
+        "groups['web1'], after the load balancer gathered its facts",
+        "inventory_hostname, set to web1 in the vars of the task",
+        "hostvars['web1'], after facts were gathered on web1",
+      ],
+      answer: 3,
+      why: "hostvars reaches the variables of other hosts. Facts are there only if some play gathered them on that host.",
+    },
+    {
+      prompt: "A task with register: check was skipped by its when. What is true of check afterwards?",
+      choices: [
+        "It is undefined, so that any use of it is an error",
+        "It is defined and marked as skipped, but has no stdout",
+        "It holds the result that the last host has returned",
+        "It is an empty string, which counts as false in a when",
+      ],
+      answer: 1,
+      why: "The variable is registered with skipped set to true. Test it with check is skipped, or give stdout a default.",
+    },
+    {
+      prompt: "Users of your role should be able to change the port from their inventory. Where do you set its normal value?",
+      choices: [
+        "In the vars folder of the role, so that it is easy to find",
+        "With set_fact in the first task that the role runs",
+        "In the defaults folder of the role, the weakest place",
+        "In extra variables, in the documentation of the role",
+      ],
+      answer: 2,
+      why: "Defaults lose against everything, so any inventory value replaces them. Role vars and set_fact would beat the inventory.",
+    },
+  ]}
+/>
+
+**Next:** [Deploying an Application](./deploy-an-application.mdx)

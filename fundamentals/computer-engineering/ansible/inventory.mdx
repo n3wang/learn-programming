@@ -1,0 +1,186 @@
+---
+sidebar_position: 5
+title: "Inventory: Describing Your Servers"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapter 4, Meijer, Hochstein & Moser
+
+# Inventory: Describing Your Servers
+
+A playbook says *what* to do. The **inventory** says *where*. Keeping the two apart lets one playbook serve testing and production.
+
+## Hosts, groups and ranges
+
+```ini
+[web]
+web[01:20].example.com
+
+[db]
+db1.example.com db_role=primary
+db2.example.com db_role=replica
+
+[production:children]
+web
+db
+
+[production:vars]
+ntp_server=time.example.com
+```
+
+- `web[01:20]` stands for twenty hosts, with the zeros kept. Letters work as well: `db[a:c]`.
+- `:children` makes a group out of other groups.
+- `:vars` gives variables to a whole group.
+- A host can be in many groups. Useful questions are *what* it does (web, db), *where* it is (paris, tokyo) and *when* it is changed (staging, production).
+
+Two groups always exist: `all`, and `ungrouped` for hosts in no other group.
+
+The same content can be written in YAML, which reads better for deep hierarchies:
+
+```yaml
+all:
+  children:
+    web:
+      hosts:
+        web[01:20].example.com:
+```
+
+## Keep variables out of the inventory file
+
+Variables soon crowd the file. Put them in folders next to it instead, and Ansible finds them by name:
+
+```text
+inventory/
+  hosts.ini
+  group_vars/
+    all.yml          every host
+    web.yml          the group web
+    production/      a folder works too; all its files are read
+      vars.yml
+      vault.yml
+  host_vars/
+    db1.example.com.yml
+```
+
+There is one more reason: in an INI file, a value in a `:vars` section is always a string, so `debug=false` is the text "false" and not a boolean. YAML files keep the type.
+
+## One inventory per environment
+
+Use two inventories, such as `inventories/staging` and `inventories/production`, each with its own `group_vars`. You then choose with `-i`:
+
+```bash
+ansible-playbook -i inventories/staging site.yml
+```
+
+The playbook stays the same, so what you tested is what you deploy.
+
+## Choosing hosts with patterns
+
+`hosts:` in a play, and `--limit` on the command line, accept a **pattern**:
+
+| Pattern | Hosts |
+|---|---|
+| `web:db` | In web **or** db |
+| `web:&paris` | In web **and** paris |
+| `all:!staging` | All **except** staging |
+| `web[0]` | The first host of web |
+| `web*.example.com` | Names that match the wildcard |
+| `~web[0-9]+` | Names that match a regular expression |
+
+In a shell, put a pattern with `!`, `&` or `*` in single quotes.
+
+<AnsibleHostPatterns />
+
+## When the list changes by itself
+
+Cloud servers come and go, and a fixed file is soon wrong. A **dynamic inventory** asks the source of truth instead. For cloud providers you use an **inventory plugin**, set up with a small YAML file:
+
+```yaml
+# inventory/aws_ec2.yml
+plugin: amazon.aws.aws_ec2
+regions:
+  - eu-west-1
+keyed_groups:
+  - key: tags.role
+    prefix: role
+```
+
+An instance with the tag `role=web` then appears in the group `role_web`. For a source without a plugin, you can write a script that prints JSON. You will build one in the lesson on containers and the cloud.
+
+Within a run, `add_host` adds a host you just created, and `group_by` makes groups from facts, such as one group per Linux distribution.
+
+## Practice
+
+<AnsibleLab id="write-inventory" />
+
+## Takeaways
+
+- Group hosts by what they do, where they are and which stage they belong to.
+- Put variables in `group_vars` and `host_vars`, not in the inventory file.
+- Combine groups with `:`, `:&` and `:!`.
+- Let a plugin list servers that come and go.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-inventory-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Which pattern selects the database servers in Tokyo?",
+      choices: [
+        "db:tokyo",
+        "db:&tokyo",
+        "db:!tokyo",
+        "db,tokyo",
+      ],
+      answer: 1,
+      why: ":& keeps hosts that are in both groups. A plain colon or a comma means either group.",
+    },
+    {
+      prompt: "A host is in the groups web, paris and staging. Is that a problem?",
+      choices: [
+        "Yes, because a host may be in only one group at a time",
+        "Yes, unless two of them are children of the third one",
+        "No, but only the first of the three groups gives it variables",
+        "No, a host can be in many groups and gets variables from all",
+      ],
+      answer: 3,
+      why: "Groups overlap freely. The host receives the variables of all its groups.",
+    },
+    {
+      prompt: "Where does Ansible look for variables of the group web without being told?",
+      choices: [
+        "In group_vars/web.yml, next to the inventory or the playbook",
+        "In vars/web.yml, next to the playbook that is running",
+        "In a section of ansible.cfg that has the name of the group",
+        "In web/vars.yml, in the folder that contains the inventory",
+      ],
+      answer: 0,
+      why: "The folder group_vars and the name of the group are the convention.",
+    },
+    {
+      prompt: "Why use one inventory for staging and another for production?",
+      choices: [
+        "Because one inventory cannot hold more than one environment",
+        "Because each environment needs its own copy of the playbook",
+        "Because the same playbook can then run on either of them",
+        "Because Ansible runs two inventories at the same time",
+      ],
+      answer: 2,
+      why: "The playbook stays the same and only the inventory changes, so you deploy what you tested.",
+    },
+    {
+      prompt: "Your cloud servers are replaced every night. What keeps the inventory right?",
+      choices: [
+        "A dynamic inventory that asks the cloud provider on each run",
+        "A longer range, such as web[1:500], to cover every name",
+        "A host_vars file for every server that may come to exist",
+        "A higher number of forks, so that new servers are found",
+      ],
+      answer: 0,
+      why: "A dynamic inventory reads the current list from the source each time.",
+    },
+  ]}
+/>
+
+**Next:** [Variables and Facts](./variables-and-facts.mdx)

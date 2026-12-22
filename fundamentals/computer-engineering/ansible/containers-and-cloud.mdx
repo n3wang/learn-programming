@@ -1,0 +1,223 @@
+---
+sidebar_position: 13
+title: "Containers, Images, Cloud and Beyond"
+---
+
+> **Source:** *Ansible: Up and Running*, 3rd ed. — Chapters 12, 13, 16, 17 and 20, Meijer, Hochstein & Moser
+
+# Containers, Images, Cloud and Beyond
+
+So far, the servers already existed. Ansible can also create them, build images for them, and manage things that are not Linux servers at all.
+
+## Containers
+
+A **container image** packs an application with everything it needs. Ansible has two jobs here: preparing the Docker host, and saying which containers should run.
+
+```yaml
+- name: Run the API
+  community.docker.docker_container:
+    name: api
+    image: registry.example.com/shop-api:1.4.2
+    state: started
+    restart_policy: unless-stopped
+    published_ports: ["8080:8080"]
+    networks:
+      - name: shop
+```
+
+The module compares the running container with this description. If the image or a setting differs, it replaces the container.
+
+- Always name a **version tag**. `latest` means something else every week, and Ansible cannot see that from the name.
+- Containers on the same Docker network reach each other by name, so the database needs no published port.
+- For a few hosts this is enough. For many hosts with automatic recovery, use an orchestrator such as Kubernetes. Ansible can install it and send objects to it.
+
+<AnsibleLab id="containers" />
+
+## Baked or fried?
+
+There are two ways to get a server ready:
+
+| | Configure at start ("fried") | Build an image first ("baked") |
+|---|---|---|
+| How | Start a plain server, then run the playbook | Run the playbook once, save the disk as an image, start copies |
+| Start time | Minutes | Seconds |
+| Differences between servers | Possible, if packages change in between | None, all are copies |
+| A small change | Run the playbook again | Build a new image and replace the servers |
+
+**Packer** builds machine images. It starts a temporary machine, runs a *provisioner* on it, which can be your Ansible playbook, and saves the result. Many teams mix both: a baked base image, and a short playbook for the rest.
+
+## Creating cloud servers
+
+Cloud modules talk to an API and not to a server, so they run on the control node:
+
+```yaml
+- name: Create the servers
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Make sure that two web servers exist
+      amazon.aws.ec2_instance:
+        name: web
+        exact_count: 2
+        instance_type: t3.micro
+        image_id: "{{ ami_id }}"
+        region: eu-west-1
+        tags:
+          role: web
+```
+
+<MultipleChoice
+  id="ansible-containers-and-cloud-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "One playbook creates cloud servers and configures them. Order the steps (top = first).",
+      items: [
+        "Add the new servers to a group with add_host",
+        "A second play configures that group over SSH",
+        "Create the instances through the API",
+        "Wait until SSH answers on the new servers",
+      ],
+      order: [2, 0, 3, 1],
+      why: "The servers must exist, be known to this run, and accept connections before a play can use them.",
+    },
+  ]}
+/>
+
+Without `exact_count` or a similar way to recognise existing servers, every run could create new ones, and each one costs money. Credentials belong in environment variables or a profile, never in the playbook.
+
+Terraform is often used for this first half. It records what it created, so it can also remove things you no longer describe. Ansible then configures the servers.
+
+## A dynamic inventory by hand
+
+An inventory script prints JSON when it is called with `--list`. Ansible reads the groups from it. The special key `_meta` carries the variables of all hosts, so that Ansible does not have to ask for each host separately.
+
+<CodeExercise
+  title="Build a dynamic inventory"
+  heading="Build a dynamic inventory"
+  lang="python"
+  filename="main.py"
+  prompt={`Write build_inventory(servers). It turns a list of cloud servers into the dictionary that Ansible expects.
+
+Each server looks like this:
+{"name": "web1", "ip": "10.0.0.5", "running": true, "tags": {"role": "web", "env": "prod"}}
+
+Rules:
+- Leave out servers that are not running.
+- Every tag becomes a group called key_value, such as role_web and env_prod.
+- Each group is {"hosts": [...]} with the names sorted.
+- "_meta" holds "hostvars", with ansible_host set to the address of each server.`}
+  starter={`def build_inventory(servers):
+  inventory = {"_meta": {"hostvars": {}}}
+  # Add the groups and the host variables
+  return inventory
+`}
+  wrapSuffix={`
+import json, sys
+print(json.dumps(build_inventory(json.load(sys.stdin)), sort_keys=True))
+`}
+  hint={`Collect names in a dictionary of lists with setdefault, and turn it into the final shape at the end.`}
+  solution={`def build_inventory(servers):
+  hostvars = {}
+  groups = {}
+  for server in servers:
+      if not server["running"]:
+          continue
+      name = server["name"]
+      hostvars[name] = {"ansible_host": server["ip"]}
+      for key, value in server["tags"].items():
+          groups.setdefault(f"{key}_{value}", []).append(name)
+  inventory = {group: {"hosts": sorted(names)} for group, names in groups.items()}
+  inventory["_meta"] = {"hostvars": hostvars}
+  return inventory
+`}
+  tests={[
+    {name: "groups come from tags", stdin: "[{\"name\":\"web1\",\"ip\":\"10.0.0.5\",\"running\":true,\"tags\":{\"role\":\"web\",\"env\":\"prod\"}}]", equals: "{\"_meta\": {\"hostvars\": {\"web1\": {\"ansible_host\": \"10.0.0.5\"}}}, \"env_prod\": {\"hosts\": [\"web1\"]}, \"role_web\": {\"hosts\": [\"web1\"]}}"},
+    {name: "hosts share groups, sorted", stdin: "[{\"name\":\"b\",\"ip\":\"1.1.1.2\",\"running\":true,\"tags\":{\"role\":\"db\"}},{\"name\":\"a\",\"ip\":\"1.1.1.1\",\"running\":true,\"tags\":{\"role\":\"db\"}}]", equals: "{\"_meta\": {\"hostvars\": {\"a\": {\"ansible_host\": \"1.1.1.1\"}, \"b\": {\"ansible_host\": \"1.1.1.2\"}}}, \"role_db\": {\"hosts\": [\"a\", \"b\"]}}"},
+    {name: "stopped servers are left out", stdin: "[{\"name\":\"old\",\"ip\":\"1.1.1.9\",\"running\":false,\"tags\":{\"role\":\"web\"}},{\"name\":\"new\",\"ip\":\"1.1.1.8\",\"running\":true,\"tags\":{}}]", equals: "{\"_meta\": {\"hostvars\": {\"new\": {\"ansible_host\": \"1.1.1.8\"}}}}"},
+    {name: "no servers at all", stdin: "[]", equals: "{\"_meta\": {\"hostvars\": {}}}"},
+  ]}
+/>
+
+## Not only Linux
+
+**Windows** servers are managed with modules such as `ansible.windows.win_package`. The connection uses WinRM or SSH, the modules are written in PowerShell, and `runas` takes the place of sudo.
+
+**Network devices**, such as switches and routers, usually cannot run Python. The modules run on the control node and send commands to the device over a connection type such as `ansible.netcommon.network_cli`.
+
+In both cases, inventory, playbooks, roles and templates work as before.
+
+## Takeaways
+
+- Describe containers with fixed versions and let the module replace them.
+- Bake what rarely changes, and configure the rest at the start.
+- Cloud tasks run on localhost and need a way to recognise what already exists.
+- A dynamic inventory is only JSON with groups and host variables.
+
+## Check your understanding
+
+<MultipleChoice
+  id="ansible-containers-and-cloud-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "A container runs with image: shop-api:1.4. You change the tag to 1.5 and run the playbook. What happens?",
+      choices: [
+        "Nothing, because a container called api is already running",
+        "The module replaces the container with one from the new image",
+        "The module starts a second container next to the first",
+        "The task fails until you remove the old container by hand",
+      ],
+      answer: 1,
+      why: "The module compares the wanted settings with the running container and recreates it when they differ.",
+    },
+    {
+      prompt: "What is an advantage of a baked image over configuring each server at its start?",
+      choices: [
+        "The servers never have to be updated after that",
+        "A small change reaches the running servers faster",
+        "New servers are ready quickly and are all the same",
+        "No playbook is needed to describe the server any more",
+      ],
+      answer: 2,
+      why: "The slow work is done once. Small changes are actually slower, because they need a new image.",
+    },
+    {
+      prompt: "Why does a play that creates cloud servers use hosts: localhost?",
+      choices: [
+        "Its modules call the API of the provider, and no server exists yet",
+        "Cloud providers accept connections only from the local network",
+        "The servers get their names from the localhost inventory entry",
+        "Ansible cannot use SSH and an API in one and the same playbook",
+      ],
+      answer: 0,
+      why: "The work is a request to an API, so it runs on the control node. The new servers become hosts afterwards.",
+    },
+    {
+      prompt: "Why does an inventory script return _meta with hostvars?",
+      choices: [
+        "It tells Ansible in which order to visit the hosts",
+        "It is the only place in which groups can be defined",
+        "It protects the variables of the hosts with encryption",
+        "It saves Ansible from calling the script for each host",
+      ],
+      answer: 3,
+      why: "Without _meta, Ansible runs the script again with --host for every host, which is slow.",
+    },
+    {
+      prompt: "How do most Ansible modules for network switches work?",
+      choices: [
+        "They install an agent on the switch, which then runs the tasks",
+        "They run on the control node and send commands to the device",
+        "They run on the switch, like the modules for a Linux server",
+        "They change a backup file, which you load onto the switch later",
+      ],
+      answer: 1,
+      why: "Most devices cannot run Python, so the module runs on the control node and talks to the device.",
+    },
+  ]}
+/>
+
+**Next:** [Testing, CI and Good Habits](./testing-and-ci.mdx)
