@@ -1301,6 +1301,18 @@ export default function TypingCopyGame({groups} = {}) {
           goal={level.goal}
           onTotal={(total) => {
             codeGoalRef.current = total;
+            setVocabTotal(total);
+          }}
+          onReset={() => {
+            statsRef.current = {correct: 0, skipped: 0};
+            codeGoalRef.current = 0;
+            startedAt.current = Date.now();
+            setCorrectCount(0);
+            setSkippedCount(0);
+            setVocabTotal(0);
+            setLastResult(null);
+            setFinished(false);
+            setRunning(true);
           }}
           onAdvance={(ok, skip) => {
             const next = {
@@ -1561,7 +1573,7 @@ export default function TypingCopyGame({groups} = {}) {
             </Typography>
             <Typography variant="body2" sx={{m: 0, mt: 0.5}}>
               {level.mode === 'code' ? '正确行数' : level.mode === 'math' ? '正确公式' : level.mode === 'vocab' ? '正确句子' : '正确词数'}: {correctCount}
-              {isGoalMode(level.mode) ? ` / ${level.mode === 'code' || level.mode === 'math' ? codeLines.length || goal : level.mode === 'vocab' ? codeGoalRef.current || goal : goal}` : ''} · 跳过: {skippedCount} · 用时:{' '}
+              {isGoalMode(level.mode) ? ` / ${level.mode === 'code' || level.mode === 'math' ? codeLines.length || goal : level.mode === 'vocab' ? vocabTotal : goal}` : ''} · 跳过: {skippedCount} · 用时:{' '}
               {formatTime(
                 level.mode === 'timed' ? (level.seconds || 0) - secondsLeft : elapsedSec,
               )}
