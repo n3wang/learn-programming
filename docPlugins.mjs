@@ -57,6 +57,7 @@ const DOC_INSTANCES = [
 
 /** Top-level folders under fundamentals/ (for DOC_FUND_ONLY / DOC_FUND_EXCLUDE). */
 export const FUNDAMENTALS_FOLDERS = [
+  'administration',
   'algorithms',
   'artificial-intelligence',
   'computer-engineering',
@@ -215,7 +216,7 @@ async function fundamentalsSidebarItemsGenerator({defaultSidebarItemsGenerator, 
       if (item.type === 'category' && Array.isArray(item.items)) {
         return {...item, items: decorate(item.items)};
       }
-      if (item.type === 'doc' && String(item.id).includes('computer-engineering/')) {
+      if (item.type === 'doc' && /(^|\/)(computer-engineering|administration)\//.test(String(item.id))) {
         const meta = byId.get(item.id);
         const pos = meta?.sidebarPosition;
         const title = item.label || meta?.title;

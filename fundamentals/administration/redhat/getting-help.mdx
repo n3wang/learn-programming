@@ -1,0 +1,268 @@
+---
+sidebar_position: 3
+title: "Getting Help in Red Hat Enterprise Linux"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 3, Lauber, Sweany, Kastl & Hacker
+
+# Getting Help in Red Hat Enterprise Linux
+
+Nobody remembers every option of every command. A good administrator knows **where to look**. Linux carries its documentation with it: man pages, Info documents, and the files that packages install. When those are not enough, Red Hat support needs a report of your system.
+
+## Man pages
+
+`man` shows the manual page of a command, a configuration file or a system call. Pages are grouped in numbered **sections**:
+
+| Section | Contents | Example |
+|---|---|---|
+| 1 | User commands | `man 1 passwd` |
+| 5 | File formats and configuration files | `man 5 passwd` |
+| 8 | Commands for the administrator | `man 8 useradd` |
+| 2, 3 | System calls and library functions (for programmers) | `man 3 printf` |
+| 7 | Overviews and conventions | `man 7 glob` |
+
+The same name can appear in more than one section. `man passwd` shows section 1, the command; `man 5 passwd` shows the format of `/etc/passwd`.
+
+### Moving around in a man page
+
+Man pages open in `less`, so the same keys work:
+
+| Key | Action |
+|---|---|
+| Space / **b** | One screen down / up |
+| **/word** | Search forward for *word* |
+| **n** / **N** | Next / previous match |
+| **g** / **G** | Start / end of the page |
+| **q** | Quit |
+
+### Finding the right page
+
+```bash
+man -k passwd      # search names and short descriptions (same as apropos)
+man -K sshd_config # search the full text of all pages (slow)
+```
+
+If `man -k` finds nothing, the search database may be out of date. As root, run `mandb` to rebuild it.
+
+A typical man page has the parts NAME, SYNOPSIS, DESCRIPTION, OPTIONS, EXAMPLES, FILES and SEE ALSO. In the SYNOPSIS, square brackets `[ ]` mark something optional and `...` means "may be repeated".
+
+## Info documents
+
+GNU tools such as `ls`, `tar` and `bash` have longer manuals in **Info** format, split into linked nodes:
+
+```bash
+info coreutils     # the built-in reader
+pinfo coreutils    # a friendlier reader, if installed
+```
+
+Info documents explain concepts and give examples. Man pages are a short reference.
+
+## Documentation in /usr/share/doc
+
+Many packages install readme files, examples and licence texts in `/usr/share/doc/PACKAGE`:
+
+```bash
+ls /usr/share/doc/openssh*
+rpm -qd openssh-server   # list the documentation files of a package
+```
+
+## Asking Red Hat
+
+When you need Red Hat support, they will ask for an **sos report**: a compressed archive with the system's configuration, logs and diagnostic output.
+
+```bash
+sudo sos report          # RHEL 8 and 9 (RHEL 7: sosreport)
+```
+
+The archive ends up in `/var/tmp/`. It can contain host names, IP addresses and other sensitive data, so look at it before you send it anywhere.
+
+:::note RHEL 7 versus today
+The workbook used `redhat-support-tool` to search the Knowledgebase and open cases from the shell. That tool is no longer shipped. Today you use the Customer Portal at access.redhat.com and Red Hat Insights, and upload the sos report there.
+:::
+
+<MultipleChoice
+  id="rh124-help-sections"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "You want the format of the file /etc/shadow, not the command. Which line shows it?",
+      choices: ["man shadow", "man 1 shadow", "man 5 shadow", "man 8 shadow"],
+      answer: 2,
+      why: "Section 5 describes file formats. Without a number, man shows the first section that has a page with that name.",
+    },
+  ]}
+/>
+
+## Practice: how man -k searches
+
+`man -k` searches the one-line descriptions that `mandb` collects, the same lines that `whatis` prints. Build that search.
+
+<ExerciseSet>
+  <CodeExercise
+    title="Search the whatis database"
+    heading="Search the whatis database"
+    lang="python"
+    filename="main.py"
+    prompt={`Each entry of the database looks like:
+
+passwd (5) - password file
+
+apropos(entries, keyword, section) returns the entries whose name or description contains keyword, ignoring case.
+
+- section is a section number as a string, or "*" for any section.
+- Keep the order of the database.
+- Return a list of strings in the form "name(section)".`}
+    starter={`def apropos(entries, keyword, section):
+    return []
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+keyword, section = lines[0].split()
+result = apropos(lines[1:], keyword, section)
+print(" ".join(result) if result else "nothing appropriate")
+`}
+    hint={`Split each line at " - " to get the left part and the description. The left part is "name (section)".`}
+    solution={`def apropos(entries, keyword, section):
+    found = []
+    key = keyword.lower()
+    for line in entries:
+        left, _, description = line.partition(" - ")
+        name, _, sec = left.partition(" (")
+        sec = sec.rstrip(")")
+        if section != "*" and sec != section:
+            continue
+        if key in name.lower() or key in description.lower():
+            found.append(name + "(" + sec + ")")
+    return found
+`}
+    tests={[
+      {name: "any section, name or description", stdin: "password *\npasswd (1) - update user's authentication tokens\npasswd (5) - password file\nchage (1) - change user password expiry information", equals: "passwd(5) chage(1)"},
+      {name: "only section 5", stdin: "password 5\npasswd (1) - update user's authentication tokens\npasswd (5) - password file\nshadow (5) - shadowed password file", equals: "passwd(5) shadow(5)"},
+      {name: "ignores case", stdin: "SSH *\nssh (1) - OpenSSH remote login client\nscp (1) - OpenSSH secure file copy", equals: "ssh(1) scp(1)"},
+      {name: "matches the description", stdin: "archiv *\ntar (1) - an archiving utility\nls (1) - list directory contents", equals: "tar(1)"},
+      {name: "no match", stdin: "printer 8\nls (1) - list directory contents", equals: "nothing appropriate"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: finding and reading documentation
+
+<GuidedLab id="rh124-lab-getting-help" title="Guided lab: viewing help documentation">
+  <LabStep title="Sections of the manual">
+
+```bash
+man -k passwd
+man 1 passwd
+man 5 passwd
+```
+
+Which sections have a page named `passwd`? In `man 5 passwd`, what is the meaning of the seventh field?
+
+  </LabStep>
+  <LabStep title="Search inside a page">
+
+Open `man 5 sshd_config`. Search for `PermitRootLogin` with `/PermitRootLogin`, press **n** to see more matches, and read the description. What values may it have?
+
+  </LabStep>
+  <LabStep title="Rebuild the database">
+
+```bash
+sudo mandb
+man -k "copy files"
+```
+
+Which commands did the search find?
+
+  </LabStep>
+  <LabStep title="Info and package documentation">
+
+```bash
+info coreutils
+```
+
+Inside Info, find the node about `ls` (**/** searches, **Enter** follows a link, **u** goes up, **q** quits). Then:
+
+```bash
+rpm -qd openssh-server
+ls /usr/share/doc/
+```
+
+Name one example file that a package installs in `/usr/share/doc`.
+
+  </LabStep>
+  <LabStep title="Create an sos report">
+
+```bash
+sudo dnf -y install sos
+sudo sos report --batch
+ls -lh /var/tmp/sosreport*
+```
+
+How large is the archive? Name two kinds of information it contains (unpack it with `tar -xf` in a scratch directory to look).
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `man N name` reads section N; section 1 is commands, 5 is file formats, 8 is admin commands.
+- `man -k` searches descriptions; run `mandb` if it finds nothing.
+- `info` and `/usr/share/doc` hold longer guides and examples.
+- Red Hat support asks for a `sos report`. Check it for sensitive data before you upload it.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-help-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "In a man page you searched with /timeout. How do you jump to the next match?",
+      choices: ["Space", "n", "g", "Ctrl+R"],
+      answer: 1,
+      why: "n repeats the search forward and N backward. Space only scrolls.",
+    },
+    {
+      prompt: "man -k reports nothing appropriate for a word you know exists. What is the most likely fix?",
+      choices: [
+        "Run man -K instead, which is faster",
+        "Rebuild the database with mandb as root",
+        "Reinstall the man package",
+        "Use info instead of man",
+      ],
+      answer: 1,
+      why: "man -k searches a database built by mandb. On a fresh system it may not have been built yet.",
+    },
+    {
+      prompt: "The synopsis reads useradd [options] LOGIN. What do the brackets mean?",
+      choices: [
+        "Options must be typed in square brackets",
+        "Options are optional; LOGIN is required",
+        "LOGIN is optional; options are required",
+        "Only one option is allowed",
+      ],
+      answer: 1,
+      why: "Brackets mark an optional part. A word without brackets must be given.",
+    },
+    {
+      prompt: "Where does a package usually put its readme and example files?",
+      choices: ["/etc/doc", "/usr/share/doc", "/var/doc", "/usr/bin"],
+      answer: 1,
+      why: "Package documentation goes to /usr/share/doc/PACKAGE. rpm -qd lists it.",
+    },
+    {
+      prompt: "Why should you look at an sos report before you send it?",
+      choices: [
+        "It may be too small to be useful",
+        "It contains configuration and logs that can include sensitive data",
+        "It is not compressed and must be packed first",
+        "It removes the logs it collected from the system",
+      ],
+      answer: 1,
+      why: "The report collects configuration, host names, addresses and logs. It does not change the system.",
+    },
+  ]}
+/>
+
+**Next:** [Creating, Viewing, and Editing Text Files](./text-files.mdx)

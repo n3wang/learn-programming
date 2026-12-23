@@ -1,0 +1,352 @@
+---
+sidebar_position: 13
+title: "Installing and Updating Software"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 13, Lauber, Sweany, Kastl & Hacker
+
+# Installing and Updating Software
+
+Software on RHEL comes in **RPM packages**, served from **repositories**. `dnf` finds packages, resolves what they depend on, installs them and keeps them up to date. In this chapter you register a system, work with `dnf`, add repositories, and inspect package files with `rpm`.
+
+:::note yum and dnf
+The workbook uses `yum`. Since RHEL 8, the tool is `dnf`, and `yum` is a link to it. Every `yum` command from RHEL 7 works with `dnf` too.
+:::
+
+## Registering with Red Hat
+
+A RHEL system gets updates only when it is registered and has a subscription:
+
+```bash
+sudo subscription-manager register --username YOUR_LOGIN
+sudo subscription-manager status
+sudo subscription-manager repos --list-enabled
+```
+
+With *Simple Content Access* (the default today), registering is enough. RHEL 7 also needed `subscription-manager attach --auto`. Rocky Linux and AlmaLinux need no registration: skip this step.
+
+## RPM packages
+
+A package file name has four parts:
+
+```text
+httpd-2.4.57-5.el9.x86_64.rpm
+│     │      │     └── architecture: x86_64, aarch64, or noarch for any
+│     │      └──────── release: the packager's build number, el9 = for RHEL 9
+│     └─────────────── version of the software
+└───────────────────── name
+```
+
+A package holds the files to install, **metadata** (description, dependencies, licence) and **scripts** that run on install or removal. Packages from Red Hat are signed with Red Hat's GPG key, and `dnf` checks the signature.
+
+Only one version of a package is normally installed; an update replaces it. The kernel is the exception: several versions are kept, so you can boot an older one if a new one fails.
+
+## Working with dnf
+
+| Task | Command |
+|---|---|
+| Search names and summaries | `dnf search keyword` |
+| Show information | `dnf info httpd` |
+| Which package provides a file or command? | `dnf provides /usr/sbin/semanage` |
+| List installed / available | `dnf list installed`, `dnf list available 'http*'` |
+| Install | `dnf install httpd` |
+| Update everything / one package | `dnf update` / `dnf update httpd` |
+| Remove | `dnf remove httpd` |
+| Groups of packages | `dnf group list`, `dnf group install "Development Tools"` |
+| History of transactions | `dnf history`, `dnf history info 5`, `dnf history undo 5` |
+| Check for updates only | `dnf check-update` |
+
+`dnf` logs every transaction to `/var/log/dnf.log` (RHEL 7: `/var/log/yum.log`).
+
+:::caution remove takes dependents with it
+`dnf remove` also removes packages that depend on the one you remove. Read the list before you answer `y`.
+:::
+
+On RHEL 8 and 9, the AppStream repository also offers **modules**: several versions of software such as a language runtime, of which you choose one stream (`dnf module list`).
+
+## Repositories
+
+Repositories are defined in files in `/etc/yum.repos.d/*.repo`:
+
+```ini
+[lab-extras]
+name=Lab extra packages
+baseurl=https://repo.example.com/el9/extras/
+enabled=1
+gpgcheck=1
+gpgkey=https://repo.example.com/RPM-GPG-KEY-lab
+```
+
+```bash
+dnf repolist                       # enabled repositories
+dnf repolist all                   # also disabled ones
+sudo dnf config-manager --add-repo https://repo.example.com/el9/extras/
+sudo dnf config-manager --set-disabled lab-extras
+sudo dnf install --enablerepo=lab-extras somepkg    # just for this command
+```
+
+Third-party repositories such as **EPEL** (Extra Packages for Enterprise Linux) are installed with a package that drops a `.repo` file and the GPG key in place. Keep `gpgcheck=1`: it is what proves the packages came from who you think.
+
+## rpm: querying packages
+
+`rpm` works on single packages and on the database of installed ones. It does not download or resolve dependencies; use `dnf` for installing.
+
+| Task | Command |
+|---|---|
+| Is it installed, which version? | `rpm -q httpd` |
+| All installed packages | `rpm -qa` |
+| Information | `rpm -qi httpd` |
+| Files in the package | `rpm -ql httpd` |
+| Configuration files only | `rpm -qc httpd` |
+| Documentation files only | `rpm -qd httpd` |
+| Which package owns this file? | `rpm -qf /etc/httpd/conf/httpd.conf` |
+| Scripts it runs | `rpm -q --scripts httpd` |
+| Change log | `rpm -q --changelog httpd` |
+| Changes since install | `rpm -V httpd` |
+
+Add `-p` to query a **package file** instead of an installed package: `rpm -qlp somepkg.rpm`. To install a downloaded file, use `dnf install ./somepkg.rpm`: it still resolves dependencies.
+
+<MultipleChoice
+  id="rh124-pkg-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "A command semanage is missing. How do you find out which package to install?",
+      choices: ["rpm -qf semanage", "dnf provides '*/semanage'", "dnf search --file semanage", "rpm -qa semanage"],
+      answer: 1,
+      why: "dnf provides searches the repositories. rpm -qf only knows files that are already installed.",
+    },
+  ]}
+/>
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Split a package name"
+    heading="Split a package name"
+    lang="python"
+    filename="main.py"
+    prompt={`nvra(filename) splits an RPM file name into its four parts.
+
+Return "name=N version=V release=R arch=A".
+
+- The file ends with ".rpm"; the architecture is the part between the last two dots.
+- Before it, the release is after the last "-", and the version is after the second-to-last "-".
+- The name is everything before that and may contain dashes itself.
+- If the name does not end in ".rpm", return "not an rpm".`}
+    starter={`def nvra(filename):
+    name, version, release = filename.split("-")
+    return "name=" + name
+`}
+    wrapSuffix={`
+import sys
+print(nvra(sys.stdin.read().strip()))
+`}
+    hint={`Strip ".rpm", use rsplit(".", 1) for the arch, then rsplit("-", 2) for name, version and release.`}
+    solution={`def nvra(filename):
+    if not filename.endswith(".rpm"):
+        return "not an rpm"
+    base = filename[:-4]
+    rest, arch = base.rsplit(".", 1)
+    name, version, release = rest.rsplit("-", 2)
+    return "name=%s version=%s release=%s arch=%s" % (name, version, release, arch)
+`}
+    tests={[
+      {name: "simple", stdin: "httpd-2.4.57-5.el9.x86_64.rpm", equals: "name=httpd version=2.4.57 release=5.el9 arch=x86_64"},
+      {name: "dashes in the name", stdin: "openssh-server-8.7p1-34.el9.x86_64.rpm", equals: "name=openssh-server version=8.7p1 release=34.el9 arch=x86_64"},
+      {name: "noarch", stdin: "python3-pip-21.2.3-7.el9.noarch.rpm", equals: "name=python3-pip version=21.2.3 release=7.el9 arch=noarch"},
+      {name: "RHEL 7 package", stdin: "kernel-3.10.0-123.el7.x86_64.rpm", equals: "name=kernel version=3.10.0 release=123.el7 arch=x86_64"},
+      {name: "not a package", stdin: "notes.txt", equals: "not an rpm"},
+    ]}
+  />
+  <CodeExercise
+    title="Which build is newer?"
+    heading="Which build is newer?"
+    lang="python"
+    filename="main.py"
+    prompt={`newer(a, b) compares two "version-release" strings of the same package, such as "2.4.57-5.el9" and "2.4.57-11.el9", and returns the newer one, or "same".
+
+- Compare the version first; only if it is equal, compare the release.
+- Split each into segments of digits and segments of letters (ignore dots, dashes and other separators).
+- Compare segments from left to right: two numbers numerically, two letter segments alphabetically, and a number beats letters.
+- If all compared segments are equal, the one with more segments is newer.`}
+    starter={`def newer(a, b):
+    return a if a > b else b
+`}
+    wrapSuffix={`
+import sys
+a, b = sys.stdin.read().split()
+print(newer(a, b))
+`}
+    hint={`re.findall(r"[0-9]+|[a-zA-Z]+", text) gives the segments. Write a compare(x, y) that returns -1, 0 or 1, and use it for the version and then for the release.`}
+    solution={`import re
+
+def segments(text):
+    return re.findall(r"[0-9]+|[a-zA-Z]+", text)
+
+def compare(x, y):
+    sx, sy = segments(x), segments(y)
+    for p, q in zip(sx, sy):
+        if p.isdigit() and q.isdigit():
+            p, q = int(p), int(q)
+        elif p.isdigit() != q.isdigit():
+            return 1 if p.isdigit() else -1
+        if p != q:
+            return 1 if p > q else -1
+    if len(sx) != len(sy):
+        return 1 if len(sx) > len(sy) else -1
+    return 0
+
+def newer(a, b):
+    va, ra = a.split("-", 1)
+    vb, rb = b.split("-", 1)
+    result = compare(va, vb) or compare(ra, rb)
+    if result == 0:
+        return "same"
+    return a if result > 0 else b
+`}
+    tests={[
+      {name: "release 11 beats 5", stdin: "2.4.57-5.el9 2.4.57-11.el9", equals: "2.4.57-11.el9"},
+      {name: "version first", stdin: "2.4.58-1.el9 2.4.57-11.el9", equals: "2.4.58-1.el9"},
+      {name: "1.10 beats 1.9", stdin: "1.9-1 1.10-1", equals: "1.10-1"},
+      {name: "more segments", stdin: "3.10.0-123.el7 3.10.0-123.1.2.el7", equals: "3.10.0-123.1.2.el7"},
+      {name: "letters inside", stdin: "8.7p1-34.el9 8.7p1-30.el9", equals: "8.7p1-34.el9"},
+      {name: "identical", stdin: "5.1-2.el9 5.1-2.el9", equals: "same"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: installing and updating software
+
+<GuidedLab id="rh124-lab-packages" title="Guided lab: installing and updating software">
+  <LabStep title="Register (RHEL only)">
+
+```bash
+sudo subscription-manager register --username YOUR_LOGIN
+sudo subscription-manager status
+dnf repolist
+```
+
+On Rocky or Alma, run only `dnf repolist`. Which repositories are enabled?
+
+  </LabStep>
+  <LabStep title="Search and inspect">
+
+```bash
+dnf search 'web server'
+dnf info httpd
+dnf provides '*/bin/tree'
+dnf list installed | wc -l
+dnf group list
+```
+
+How large is the `httpd` download? Which package provides `tree`?
+
+  </LabStep>
+  <LabStep title="Install, update, remove, undo">
+
+```bash
+sudo dnf -y install tree
+sudo dnf -y group install "Development Tools"
+sudo dnf check-update
+sudo dnf -y remove tree
+dnf history
+sudo dnf -y history undo last
+rpm -q tree
+```
+
+Which transaction ID did the undo reverse? Is `tree` installed again?
+
+  </LabStep>
+  <LabStep title="Add a repository">
+
+Install the EPEL repository (on RHEL also enable CodeReady Builder as the EPEL instructions say), then:
+
+```bash
+sudo dnf -y install epel-release        # Rocky/Alma; on RHEL use the epel-release URL
+cat /etc/yum.repos.d/epel.repo | head -n 12
+dnf repolist
+sudo dnf -y install htop
+sudo dnf config-manager --set-disabled epel
+dnf repolist
+```
+
+Where did the GPG key for EPEL come from?
+
+  </LabStep>
+  <LabStep title="Query packages with rpm">
+
+```bash
+rpm -qf /etc/ssh/sshd_config
+rpm -qc openssh-server
+rpm -qd openssh-server | head -n 3
+rpm -q --scripts openssh-server | head
+dnf download tree
+rpm -qlp tree-*.rpm
+echo '# lab' | sudo tee -a /etc/ssh/sshd_config
+rpm -V openssh-server
+```
+
+Which package owns `sshd_config`? What did `rpm -V` report, and what does the `5` in its output mean?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- A package name is name-version-release.arch. Updates replace the old version, except for the kernel.
+- Use `dnf` (or `yum` on RHEL 7) to search, install, update, remove and undo.
+- Repositories are `.repo` files in `/etc/yum.repos.d/`. Keep `gpgcheck=1`.
+- `rpm -q` answers questions: `-qf` which package owns a file, `-ql`, `-qc`, `-qd` what a package holds, `-p` for a package file.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-pkg-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "In kernel-5.14.0-362.el9.x86_64, what is 362.el9?",
+      choices: ["The version", "The release", "The architecture", "The epoch"],
+      answer: 1,
+      why: "name-version-release.arch: 5.14.0 is the version of the software and 362.el9 the build release.",
+    },
+    {
+      prompt: "Why do several kernel packages stay installed after updates?",
+      choices: [
+        "dnf cannot remove kernels",
+        "So you can boot an older kernel if the new one fails",
+        "Each CPU needs its own kernel",
+        "Because of a bug in rpm",
+      ],
+      answer: 1,
+      why: "Kernels are installed side by side, and the boot menu offers the older ones.",
+    },
+    {
+      prompt: "How do you install a downloaded package file so that its dependencies come from the repositories?",
+      choices: ["rpm -i ./pkg.rpm", "dnf install ./pkg.rpm", "rpm -qlp ./pkg.rpm", "dnf download ./pkg.rpm"],
+      answer: 1,
+      why: "dnf install with a file path resolves dependencies. rpm -i would fail if any are missing.",
+    },
+    {
+      prompt: "A repository file has gpgcheck=0. What is the risk?",
+      choices: [
+        "Packages download more slowly",
+        "Nothing proves the packages are unchanged and come from the expected publisher",
+        "The repository is disabled",
+        "dnf refuses to use it",
+      ],
+      answer: 1,
+      why: "The GPG signature is what proves authenticity. Without the check, a tampered package would install silently.",
+    },
+    {
+      prompt: "You installed something yesterday and it broke a service. Which command reverses that transaction?",
+      choices: ["dnf remove last", "dnf history undo ID", "rpm -e --last", "dnf downgrade all"],
+      answer: 1,
+      why: "dnf history lists transactions with their IDs, and history undo reverses one.",
+    },
+  ]}
+/>
+
+**Next:** [Accessing Linux File Systems](./file-systems.mdx)

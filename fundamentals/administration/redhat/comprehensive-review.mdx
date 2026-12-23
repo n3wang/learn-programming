@@ -1,0 +1,244 @@
+---
+sidebar_position: 16
+title: "Comprehensive Review"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 16, Lauber, Sweany, Kastl & Hacker
+
+# Comprehensive Review
+
+This page brings the whole course together. First a mixed quiz, then one coding exercise, then a lab in which you set up a small server from scratch. The lab gives you only the goals. Look back at the chapters if you need to, and use the **check** commands to prove each part works.
+
+## What you should be able to do now
+
+| Area | Chapter | Key tools |
+|---|---|---|
+| Work in the shell, find help | 1–4 | Bash shortcuts, globbing, `man -k`, redirection, Vim |
+| Users, groups, sudo, password rules | 5 | `useradd`, `usermod -aG`, `visudo`, `chage` |
+| Permissions and shared directories | 6 | `chmod`, `chown`, setgid, umask |
+| Processes and services | 7–8 | `ps`, `kill`, `top`, `systemctl` |
+| Remote access and logs | 9–10 | `ssh-keygen`, `sshd_config.d`, `journalctl`, `timedatectl` |
+| Network, software, files | 11–14 | `nmcli`, `dnf`, `rpm -q`, `tar`, `rsync`, `mount`, `find` |
+| Virtual machines | 15 | `virsh`, Cockpit |
+
+## Mixed review
+
+<MultipleChoice
+  id="rh124-review-mixed"
+  title="Mixed review"
+  questions={[
+    {
+      prompt: "A user says: I was added to the developers group, but I still cannot write in /srv/project. The directory is rwxrws--- root:developers. What is the most likely cause?",
+      choices: [
+        "The setgid bit blocks writing",
+        "The user has not logged in again since being added, so the session lacks the new group",
+        "The directory needs the sticky bit",
+        "Only root can write in /srv",
+      ],
+      answer: 1,
+      why: "Group membership is read at login. id in the old session will not list developers; logging out and in fixes it.",
+    },
+    {
+      prompt: "A web service runs now but did not come back after last night's reboot. Which pair of commands confirms and fixes it?",
+      choices: [
+        "systemctl status, then systemctl reload",
+        "systemctl is-enabled, then systemctl enable",
+        "journalctl -b, then systemctl restart",
+        "ps aux, then kill -HUP",
+      ],
+      answer: 1,
+      why: "Running now but not after boot means it is active but not enabled.",
+    },
+    {
+      prompt: "Which line finds every file that alice owns and copies the list into a file, hiding permission errors?",
+      choices: [
+        "find / -user alice > alice.txt 2> /dev/null",
+        "find / -user alice 2>&1 > alice.txt",
+        "locate alice > alice.txt",
+        "find / -name alice &> alice.txt",
+      ],
+      answer: 0,
+      why: "-user selects by owner, > saves stdout and 2> /dev/null discards the errors. The second line would print the errors to the screen.",
+    },
+    {
+      prompt: "After setting PasswordAuthentication no, you can still log in with a password. Which explanation fits RHEL 9?",
+      choices: [
+        "sshd was never reloaded, or an earlier file in sshd_config.d sets yes",
+        "Passwords cannot be turned off for regular users",
+        "The client caches the password",
+        "The setting only applies to root",
+      ],
+      answer: 0,
+      why: "sshd keeps the first value it reads, and changes need a reload. sshd -T shows the value in effect.",
+    },
+    {
+      prompt: "The server's clock is 5 minutes off. Which commands check and fix time synchronization?",
+      choices: [
+        "date -s and hwclock",
+        "timedatectl, timedatectl set-ntp true, chronyc sources",
+        "ntpdate and cron",
+        "journalctl --utc",
+      ],
+      answer: 1,
+      why: "timedatectl shows whether NTP is on and synchronized; chronyc sources shows which server chronyd follows.",
+    },
+    {
+      prompt: "You need a compressed backup of /etc on serverb, copied there efficiently every night. Which pair is right?",
+      choices: [
+        "tar -czf etc.tar.gz /etc, then rsync -av etc.tar.gz serverb:backups/",
+        "tar -xzf etc.tar.gz /etc, then scp -r /etc serverb:",
+        "cp -r /etc /tmp, then mv /tmp/etc serverb:",
+        "rpm -qa > etc.txt, then ssh serverb cat etc.txt",
+      ],
+      answer: 0,
+      why: "-c creates the archive and -z compresses it; rsync copies it over SSH. -x would extract.",
+    },
+  ]}
+/>
+
+## Practice: audit a directory listing
+
+<ExerciseSet>
+  <CodeExercise
+    title="Find risky files in ls -l output"
+    heading="Find risky files in ls -l output"
+    lang="python"
+    filename="main.py"
+    prompt={`audit(lines) reads lines of ls -l output and reports risky entries.
+
+Each line looks like: -rwsr-xr-x. 1 root root 33544 Jan 10 09:00 /usr/bin/passwd
+(the trailing dot after the permissions may be present or not; the path is the last field and contains no spaces).
+
+Report, in input order, one line per finding:
+- "setuid PATH" if the user execute position is s or S.
+- "setgid PATH" for a regular file (type -) whose group execute position is s or S.
+- "world-writable PATH" if others have w and the entry is not a symbolic link (type l) and not a directory with the sticky bit (t or T in the last position).
+- "orphan PATH" if the owner field is a number (the user was deleted).
+
+One line can give several findings, in the order listed above. Print "clean" if there are none.`}
+    starter={`def audit(lines):
+    return []
+`}
+    wrapSuffix={`
+import sys
+found = audit([l for l in sys.stdin.read().split("\\n") if l.strip()])
+print("\\n".join(found) if found else "clean")
+`}
+    hint={`perm = fields[0][:10]: perm[0] is the type, perm[3] the user x, perm[6] the group x, perm[8] other w, perm[9] other x.`}
+    solution={`def audit(lines):
+    out = []
+    for line in lines:
+        fields = line.split()
+        perm, owner, path = fields[0][:10], fields[2], fields[-1]
+        kind = perm[0]
+        if perm[3] in "sS":
+            out.append("setuid " + path)
+        if kind == "-" and perm[6] in "sS":
+            out.append("setgid " + path)
+        sticky_dir = kind == "d" and perm[9] in "tT"
+        if perm[8] == "w" and kind != "l" and not sticky_dir:
+            out.append("world-writable " + path)
+        if owner.isdigit():
+            out.append("orphan " + path)
+    return out
+`}
+    tests={[
+      {name: "the passwd program", stdin: "-rwsr-xr-x. 1 root root 33544 Jan 10 09:00 /usr/bin/passwd", equals: "setuid /usr/bin/passwd"},
+      {name: "/tmp is fine", stdin: "drwxrwxrwt. 18 root root 4096 Jan 10 09:00 /tmp\n-rw-r--r--. 1 root root 100 Jan 10 09:00 /etc/hosts", equals: "clean"},
+      {name: "world-writable file", stdin: "-rw-rw-rw-. 1 alice alice 10 Jan 10 09:00 /srv/open.txt", equals: "world-writable /srv/open.txt"},
+      {name: "links are ignored", stdin: "lrwxrwxrwx. 1 root root 7 Jan 10 09:00 /bin", equals: "clean"},
+      {name: "setgid dir is not reported, open dir is", stdin: "drwxrws---. 2 root developers 6 Jan 10 09:00 /srv/project\ndrwxrwxrwx. 2 root root 6 Jan 10 09:00 /srv/drop", equals: "world-writable /srv/drop"},
+      {name: "several findings", stdin: "-rwsrwsrwx 1 1005 1005 99 Jan 10 09:00 /home/old/tool", equals: "setuid /home/old/tool\nsetgid /home/old/tool\nworld-writable /home/old/tool\norphan /home/old/tool"},
+    ]}
+  />
+</ExerciseSet>
+
+## Comprehensive lab
+
+Start from a clean snapshot of `servera` and use `serverb` as the second machine. Do every task as `student` with `sudo`. After each task, run its **check** and paste the output.
+
+<GuidedLab id="rh124-lab-comprehensive" title="Comprehensive lab: build a team server">
+  <LabStep title="1. Network and name">
+
+Give `servera` the host name `servera.lab.example.com` and a static IPv4 address in your network, with gateway and DNS, in a NetworkManager connection named `lab`. Make `serverb` resolvable by its short name.
+
+**Check:** `hostname; nmcli -f NAME,DEVICE con show --active; ip -brief addr; getent hosts serverb`
+
+  </LabStep>
+  <LabStep title="2. Software">
+
+Install `httpd`, `tree` and `vim-enhanced`. Find out which package provides the `semanage` command and install it too.
+
+**Check:** `rpm -q httpd tree vim-enhanced; dnf history | head -n 5`
+
+  </LabStep>
+  <LabStep title="3. Users and groups">
+
+Create the group `webteam` with GID 40000. Create the users `maria` and `ken`, both with `webteam` as a supplementary group, and the user `audit`, who must not be able to log in interactively. Every password must be changed after at most 60 days, and `ken` must choose a new one at first login.
+
+**Check:** `id maria; id ken; getent passwd audit; sudo chage -l maria | grep Maximum; sudo chage -l ken | head -n 1`
+
+  </LabStep>
+  <LabStep title="4. Delegation">
+
+Members of `webteam` may run `systemctl` and `journalctl` as root, but nothing else.
+
+**Check:** `sudo -l -U maria` and, as maria, `sudo systemctl status httpd` (works) and `sudo cat /etc/shadow` (refused).
+
+  </LabStep>
+  <LabStep title="5. A shared web directory">
+
+Create `/srv/web`, owned by `root:webteam`. Members of `webteam` may create and change files there; every new file must belong to `webteam` automatically; other users have no access.
+
+**Check:** `ls -ld /srv/web; sudo -u maria touch /srv/web/a; sudo -u ken sh -c 'echo hi >> /srv/web/a'; ls -l /srv/web; ls /srv/web` (the last as student must fail).
+
+  </LabStep>
+  <LabStep title="6. Service">
+
+Make `httpd` run now and after every reboot. Then reboot and prove it.
+
+**Check:** `systemctl is-active httpd; systemctl is-enabled httpd; curl -sI localhost | head -n 1`
+
+  </LabStep>
+  <LabStep title="7. Secure SSH">
+
+From `serverb`, log in to `servera` as `maria` with a key. Then forbid root logins and password logins on `servera`, using a drop-in file. Do not lock yourself out.
+
+**Check:** `sudo sshd -T | grep -Ei 'permitrootlogin|passwordauthentication'`, and from `serverb`: `ssh maria@servera hostname` (works), `ssh -o PubkeyAuthentication=no maria@servera` (refused).
+
+  </LabStep>
+  <LabStep title="8. Logs and time">
+
+Keep the journal across reboots. Set the time zone to the one you live in and make sure NTP is on. Find the log entries of your own `sshd` changes and of maria's sudo commands.
+
+**Check:** `journalctl --list-boots; timedatectl; journalctl _COMM=sudo --since today | grep maria | tail -n 3`
+
+  </LabStep>
+  <LabStep title="9. Backup">
+
+Make a compressed archive of `/etc` and `/srv/web` in `/root/backup-DATE.tar.xz` (DATE as YYYYMMDD), and synchronize `/srv/web` to `serverb:/backup/web/` so that the files, not the directory, end up there.
+
+**Check:** `sudo tar -tJf /root/backup-*.tar.xz | grep srv/web; ssh serverb ls /backup/web`
+
+  </LabStep>
+  <LabStep title="10. Find and clean">
+
+List every file on `servera` that is setuid, every file without an owner, and the five largest files under `/var`. Kill any process still running as `ken`.
+
+**Check:** paste the output of your `find` commands and of `pgrep -u ken`, which should be empty.
+
+  </LabStep>
+</GuidedLab>
+
+## Where to go next
+
+The next course, *Red Hat System Administration II* (RH134), continues with storage (partitions, LVM, `/etc/fstab`), SELinux, the firewall, scheduled jobs, boot troubleshooting and Bash scripting. To automate everything you did in this lab, see the [Ansible](../ansible/what-ansible-does.mdx) course.
+
+## Takeaways
+
+- Most problems are found with a short list: `id`, `ls -l`, `systemctl status`, `journalctl`, `ip`, `ss`.
+- Change a running system in small steps and check each one.
+- Separate "now" from "after reboot": services, mounts, network and the journal all have both.
+- Keep a way back: a second SSH session, a snapshot, a dry run with `-n`.
+
+**Back to the start:** [Set Up Your Practice Lab](./lab-setup.mdx)

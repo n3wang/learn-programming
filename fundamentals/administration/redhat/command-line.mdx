@@ -1,0 +1,261 @@
+---
+sidebar_position: 1
+title: "Accessing the Command Line"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 1, Lauber, Sweany, Kastl & Hacker
+
+# Accessing the Command Line
+
+An administrator spends most of the day at a **shell prompt**. In this chapter you reach that prompt in three ways and learn the Bash features that save keystrokes.
+
+## The shell and the prompt
+
+A **shell** reads the commands you type and runs them. The default shell on RHEL is **Bash**. Its prompt tells you who you are, where you are, and which machine you are on:
+
+```text
+[student@servera ~]$      ← normal user, in the home directory
+[root@servera ~]#         ← root: the prompt ends in #
+```
+
+Watch the last character. A `#` means every command runs with full power over the system.
+
+## Three ways in
+
+| Way | What you see | When you use it |
+|---|---|---|
+| **Physical console** | A text login on the screen of the machine | The machine has no desktop, or the desktop is broken |
+| **Virtual consoles** | Six separate logins on one screen, switched with **Ctrl+Alt+F1** to **F6** | Getting a text login next to a running desktop |
+| **Terminal on the desktop** | A window in GNOME | Daily work on a workstation |
+| **SSH** | A shell on a remote machine | Servers (Chapter 9) |
+
+On RHEL 9 the graphical login screen runs on the first virtual console, a logged-in desktop usually on the second, and the others offer text logins.
+
+### The GNOME desktop
+
+GNOME 3 has no desktop icons. Press the **Super** key (the Windows key) to open the *Activities* overview, type the name of a program, and press Enter. Type `terminal` to get a shell.
+
+## Command syntax
+
+A command line has three parts, separated by spaces:
+
+```bash
+ls   -l   /etc
+#  command  option  argument
+```
+
+- The **command** is the program to run.
+- **Options** change how it behaves. Short options start with one dash (`-l`) and can be combined (`-la`). Long options start with two dashes (`--all`).
+- **Arguments** are what the command works on, often file names.
+
+Put several commands on one line with a semicolon: `date; whoami`.
+
+### Simple commands to try
+
+| Command | Shows |
+|---|---|
+| `date` | The date and time. `date +%R` shows only hours and minutes |
+| `whoami` | Your user name |
+| `passwd` | Changes your password |
+| `file /etc/passwd` | What kind of data a file holds |
+| `cat`, `less` | A file's content. `less` lets you scroll: **q** quits |
+| `head`, `tail` | The first or last 10 lines; `-n 3` changes the count |
+| `wc` | Lines, words and characters |
+
+## Saving keystrokes
+
+**Tab completion.** Type the start of a command or file name and press **Tab**. Bash completes it if there is only one match. Press Tab twice to list all matches.
+
+**History.** Bash keeps the commands you typed.
+
+| Typing | Does |
+|---|---|
+| Up / Down arrows | Step through earlier commands |
+| `history` | Lists them with numbers |
+| `!!` | Runs the last command again |
+| `!42` | Runs number 42 from the list |
+| `!ls` | Runs the most recent command that starts with `ls` |
+| **Ctrl+R** | Searches the history as you type |
+| **Esc** then **.** | Inserts the last argument of the previous command |
+
+**Line editing.**
+
+| Keys | Moves or deletes |
+|---|---|
+| **Ctrl+A** / **Ctrl+E** | To the start / end of the line |
+| **Ctrl+U** | Deletes from the cursor to the start of the line |
+| **Ctrl+K** | Deletes from the cursor to the end of the line |
+| **Ctrl+Left** / **Ctrl+Right** | One word left / right |
+
+<MultipleChoice
+  id="rh124-cli-shortcuts"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "You typed a long command and see a typo at the very start. Which keys take you there fastest?",
+      choices: ["Ctrl+E", "Ctrl+A", "Ctrl+U", "Ctrl+R"],
+      answer: 1,
+      why: "Ctrl+A jumps to the start of the line. Ctrl+U would delete everything before the cursor.",
+    },
+  ]}
+/>
+
+## Practice: how history expansion works
+
+Bash replaces `!!`, `!N` and `!text` before it runs the line. Write the same logic yourself.
+
+<ExerciseSet>
+  <CodeExercise
+    title="Expand a history reference"
+    heading="Expand a history reference"
+    lang="python"
+    filename="main.py"
+    prompt={`history is a list of earlier commands; history[0] is number 1.
+
+expand(history, line) returns the command Bash would run:
+
+- "!!" is the most recent command.
+- "!N" (N is a number) is command number N.
+- "!text" is the most recent command that starts with text.
+- Any other line is returned unchanged.
+- If nothing matches, return "event not found".
+
+Only a line that is entirely one reference needs to be handled.`}
+    starter={`def expand(history, line):
+    return line
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+history = lines[0].split("|")
+print(expand(history, lines[1]))
+`}
+    hint={`Check "!!" first, then whether the rest after "!" is all digits, and finally search the list from the end.`}
+    solution={`def expand(history, line):
+    if not line.startswith("!") or len(line) == 1:
+        return line
+    if line == "!!":
+        return history[-1] if history else "event not found"
+    ref = line[1:]
+    if ref.isdigit():
+        n = int(ref)
+        if 1 <= n <= len(history):
+            return history[n - 1]
+        return "event not found"
+    for command in reversed(history):
+        if command.startswith(ref):
+            return command
+    return "event not found"
+`}
+    tests={[
+      {name: "last command", stdin: "date|ls -l|whoami\n!!", equals: "whoami"},
+      {name: "by number", stdin: "date|ls -l|whoami\n!2", equals: "ls -l"},
+      {name: "by prefix, most recent wins", stdin: "ls /etc|date|ls -l /tmp\n!ls", equals: "ls -l /tmp"},
+      {name: "number out of range", stdin: "date|whoami\n!9", equals: "event not found"},
+      {name: "no prefix match", stdin: "date|whoami\n!cat", equals: "event not found"},
+      {name: "ordinary line", stdin: "date|whoami\nhead -n 3 /etc/passwd", equals: "head -n 3 /etc/passwd"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: the command line
+
+Do these steps on `servera`. Write down what you see and add screenshots where asked.
+
+<GuidedLab id="rh124-lab-command-line" title="Guided lab: accessing the command line">
+  <LabStep title="Virtual consoles">
+
+At the graphical login, press **Ctrl+Alt+F3**. Log in as `student` on the text console and run `tty`. Then press **Ctrl+Alt+F1** (or F2) to get back to the desktop. Which device did `tty` print?
+
+  </LabStep>
+  <LabStep title="Terminal and simple commands">
+
+Log in to GNOME, press **Super**, type `terminal` and open it. Run:
+
+```bash
+date
+date +%R
+whoami
+file /etc/passwd /bin/ls
+wc -l /etc/passwd
+head -n 3 /etc/passwd
+tail -n 3 /etc/passwd
+```
+
+What kind of file is `/bin/ls`? How many lines does `/etc/passwd` have?
+
+  </LabStep>
+  <LabStep title="Tab completion">
+
+Type `syst` and press **Tab** twice. Which commands are listed? Then type `ls /etc/sysco` and press Tab once. What did Bash complete?
+
+  </LabStep>
+  <LabStep title="History">
+
+Run `history`. Pick a number from the list and run it with `!N`. Then run `!da` and `!!`. Press **Ctrl+R**, type `head` and press Enter. Paste the end of your `history` output.
+
+  </LabStep>
+  <LabStep title="Line editing">
+
+Type this line without pressing Enter: `echo the quick brown fox`. Use **Ctrl+A**, **Ctrl+E**, **Ctrl+Left** and **Ctrl+U** to change it into `echo brown fox` and run it. Then run `ls -l /etc/hosts` followed by `cat`, Esc, `.` and Enter. What did Esc + . insert?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- The prompt shows user, host and directory. `#` means root.
+- A command line is command, options, arguments. Short options combine (`-la`).
+- Use Tab completion and history instead of typing again.
+- Ctrl+A, Ctrl+E, Ctrl+U and Ctrl+R are worth learning on the first day.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-cli-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "The prompt is [root@servera tmp]#. What does it tell you?",
+      choices: [
+        "User tmp is logged in on servera as root",
+        "User root is on servera, in a directory named tmp",
+        "User servera is root of the tmp machine",
+        "The shell is waiting for the root password",
+      ],
+      answer: 1,
+      why: "The format is user@host directory, and the # confirms the root account.",
+    },
+    {
+      prompt: "Which line runs two commands, one after the other?",
+      choices: ["date, whoami", "date whoami", "date; whoami", "date -whoami"],
+      answer: 2,
+      why: "The semicolon separates commands. Without it, whoami would be passed to date as an argument.",
+    },
+    {
+      prompt: "Pressing Tab once does nothing. What should you try next?",
+      choices: [
+        "Press Tab again to list all matches",
+        "Press Ctrl+R to complete the name",
+        "Press Esc then . to finish the word",
+        "Type !! to repeat the completion",
+      ],
+      answer: 0,
+      why: "One Tab completes only when there is exactly one match. A second Tab lists the possibilities.",
+    },
+    {
+      prompt: "Your history has: 1 ls /etc, 2 date, 3 ls -l. What does !ls run?",
+      choices: ["ls /etc", "date", "ls -l", "Nothing, it needs a number"],
+      answer: 2,
+      why: "!text runs the most recent command that starts with text, which is number 3.",
+    },
+    {
+      prompt: "Nobody is logged in to the desktop yet. You are at a text console and want the graphical login screen back. What do you press?",
+      choices: ["Ctrl+Alt+Delete", "Ctrl+Alt+F1", "Super", "Ctrl+D"],
+      answer: 1,
+      why: "On RHEL 9 the graphical login screen runs on the first virtual console. Ctrl+D would only log you out of the text console.",
+    },
+  ]}
+/>
+
+**Next:** [Managing Files from the Command Line](./managing-files.mdx)

@@ -1,0 +1,401 @@
+---
+sidebar_position: 11
+title: "Managing Networking"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 11, Lauber, Sweany, Kastl & Hacker
+
+# Managing Networking
+
+A server that cannot reach the network is not much use. This chapter covers enough IPv4 to read a configuration, the tools that show the current state, how to change it with **NetworkManager** and `nmcli`, and how host names are resolved.
+
+## IPv4 in five ideas
+
+1. An **IPv4 address** is 32 bits, written as four numbers: `192.168.122.10`.
+2. The **netmask** or **prefix** says how many leading bits name the **network**. `/24` = `255.255.255.0`: the first 24 bits are the network, the last 8 the host.
+3. The first address of a network is the **network address**, the last is the **broadcast** address. Neither can be given to a host. A `/24` has 256 − 2 = **254** usable addresses.
+4. Hosts on the same network talk directly. For every other address they send packets to the **default gateway**, a router on their network.
+5. People use names; **DNS** turns names into addresses.
+
+| Prefix | Netmask | Usable hosts |
+|---|---|---|
+| /8 | 255.0.0.0 | 16,777,214 |
+| /16 | 255.255.0.0 | 65,534 |
+| /24 | 255.255.255.0 | 254 |
+| /26 | 255.255.255.192 | 62 |
+| /30 | 255.255.255.252 | 2 |
+
+IPv6 addresses are 128 bits, written in hex groups like `2001:db8::10/64`. The tools below handle both.
+
+## Looking at the current state
+
+```bash
+ip -brief address        # interfaces and their addresses, one per line
+ip addr show enp1s0      # details of one interface
+ip link                  # interfaces and whether they are UP
+ip route                 # the routing table; "default via" is the gateway
+ip -s link show enp1s0   # traffic counters
+ping -c 3 192.168.122.1  # can I reach it?
+tracepath example.com    # which routers are on the way?
+ss -tulpn                # which programs listen on which TCP/UDP ports
+```
+
+Interface names like `enp1s0` describe where the card sits (**en** = Ethernet, **p1** = PCI bus 1, **s0** = slot 0), so they stay the same across reboots.
+
+## NetworkManager and nmcli
+
+**NetworkManager** manages the network. It separates two things:
+
+- a **device** is a network interface, such as `enp1s0`;
+- a **connection** is a saved configuration (address, gateway, DNS) that can be applied to a device. A device has at most one active connection; one device may have several to choose from.
+
+```bash
+nmcli device status
+nmcli connection show
+nmcli connection show "Wired connection 1"     # every setting
+```
+
+### A static address
+
+```bash
+sudo nmcli connection add con-name static-lab type ethernet ifname enp1s0 \
+  ipv4.method manual \
+  ipv4.addresses 192.168.122.50/24 \
+  ipv4.gateway 192.168.122.1 \
+  ipv4.dns 192.168.122.1 \
+  connection.autoconnect yes
+sudo nmcli connection up static-lab
+```
+
+Change one setting of an existing connection, then reactivate it:
+
+```bash
+sudo nmcli connection modify static-lab +ipv4.dns 8.8.8.8
+sudo nmcli connection up static-lab        # changes apply only after this
+```
+
+| Task | Command |
+|---|---|
+| Use DHCP | `nmcli con mod NAME ipv4.method auto` |
+| Add a second address | `nmcli con mod NAME +ipv4.addresses 10.0.0.5/24` |
+| Turn a connection off | `nmcli con down NAME` |
+| Disconnect a device (stops autoconnect) | `nmcli dev disconnect enp1s0` |
+| Reload files edited by hand | `nmcli con reload` |
+| Interactive text menu | `nmtui` |
+
+## The configuration files
+
+| RHEL 7 and 8 | RHEL 9 |
+|---|---|
+| `/etc/sysconfig/network-scripts/ifcfg-NAME`, shell-style lines like `IPADDR=192.168.122.50`, `PREFIX=24`, `BOOTPROTO=none` | `/etc/NetworkManager/system-connections/NAME.nmconnection`, an INI-style **keyfile** |
+
+A RHEL 9 keyfile looks like this:
+
+```ini
+[connection]
+id=static-lab
+type=ethernet
+interface-name=enp1s0
+
+[ipv4]
+method=manual
+address1=192.168.122.50/24,192.168.122.1
+dns=192.168.122.1;
+```
+
+After editing a file by hand, run `nmcli con reload` and `nmcli con up NAME`. Keyfiles must be owned by root with mode 600.
+
+## Host names and name resolution
+
+```bash
+hostname                                          # the current name
+sudo hostnamectl set-hostname servera.lab.example.com   # stored in /etc/hostname
+```
+
+When a program looks up a name, `/etc/nsswitch.conf` decides the order. The usual line `hosts: files dns` means: first `/etc/hosts`, then DNS.
+
+```text
+# /etc/hosts
+127.0.0.1        localhost
+192.168.122.11   serverb.lab.example.com serverb
+```
+
+DNS servers are listed in `/etc/resolv.conf`, which NetworkManager writes from the connection's `ipv4.dns`. Do not edit it by hand: your change will be overwritten.
+
+```text
+search lab.example.com      # tried for short names: serverb → serverb.lab.example.com
+nameserver 192.168.122.1
+```
+
+```bash
+getent hosts serverb        # resolve the way programs do: hosts file, then DNS
+host serverb.lab.example.com   # ask DNS only
+```
+
+<MultipleChoice
+  id="rh124-net-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "You ran nmcli connection modify to change the address, but ip addr still shows the old one. What is missing?",
+      choices: [
+        "A reboot",
+        "nmcli connection up for that connection",
+        "systemctl restart sshd",
+        "Editing /etc/resolv.conf",
+      ],
+      answer: 1,
+      why: "modify only changes the saved profile. Activating it again applies the change to the device.",
+    },
+  ]}
+/>
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Subnet calculator"
+    heading="Subnet calculator"
+    lang="python"
+    filename="main.py"
+    prompt={`subnet(cidr) takes an address with a prefix, such as "192.168.122.77/26", and returns:
+
+"NETWORK BROADCAST NETMASK HOSTS"
+
+- NETWORK: the first address of the network; BROADCAST: the last.
+- NETMASK in dotted form.
+- HOSTS: usable addresses, total minus 2. For /31 and /32 return 0.
+
+Do not use the ipaddress module: work with the 32-bit number.`}
+    starter={`def subnet(cidr):
+    address, prefix = cidr.split("/")
+    return address + " " + address + " 255.255.255.0 254"
+`}
+    wrapSuffix={`
+import sys
+print(subnet(sys.stdin.read().strip()))
+`}
+    hint={`Turn a.b.c.d into (a<<24)|(b<<16)|(c<<8)|d. The mask is (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF. Network = ip & mask, broadcast = network | (~mask & 0xFFFFFFFF).`}
+    solution={`def to_int(dotted):
+    a, b, c, d = (int(x) for x in dotted.split("."))
+    return (a << 24) | (b << 16) | (c << 8) | d
+
+def to_dotted(n):
+    return ".".join(str((n >> shift) & 255) for shift in (24, 16, 8, 0))
+
+def subnet(cidr):
+    address, prefix = cidr.split("/")
+    prefix = int(prefix)
+    mask = (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF
+    network = to_int(address) & mask
+    broadcast = network | (~mask & 0xFFFFFFFF)
+    hosts = max(2 ** (32 - prefix) - 2, 0) if prefix <= 30 else 0
+    return " ".join([to_dotted(network), to_dotted(broadcast), to_dotted(mask), str(hosts)])
+`}
+    tests={[
+      {name: "a /24", stdin: "192.168.122.10/24", equals: "192.168.122.0 192.168.122.255 255.255.255.0 254"},
+      {name: "a /26 in the middle", stdin: "192.168.122.77/26", equals: "192.168.122.64 192.168.122.127 255.255.255.192 62"},
+      {name: "a /16", stdin: "172.16.40.9/16", equals: "172.16.0.0 172.16.255.255 255.255.0.0 65534"},
+      {name: "a /30 link", stdin: "10.0.0.6/30", equals: "10.0.0.4 10.0.0.7 255.255.255.252 2"},
+      {name: "a /20 across octets", stdin: "10.1.37.200/20", equals: "10.1.32.0 10.1.47.255 255.255.240.0 4094"},
+      {name: "a single host", stdin: "8.8.8.8/32", equals: "8.8.8.8 8.8.8.8 255.255.255.255 0"},
+    ]}
+  />
+  <CodeExercise
+    title="Resolve a host name"
+    heading="Resolve a host name"
+    lang="python"
+    filename="main.py"
+    prompt={`resolve(name, hosts, dns, search) follows "hosts: files dns".
+
+- hosts: lines of /etc/hosts: an address, then one or more names. Ignore blank lines and lines starting with #.
+- dns: a dictionary from fully qualified name to address.
+- search: the search domain, such as "lab.example.com".
+
+Steps:
+1. Look the name up in hosts (first matching line wins). Exact name match only.
+2. Otherwise ask DNS for the name as given.
+3. If the name has no dot, also try DNS with "name.search".
+4. Otherwise return "not found".
+
+Return "ADDRESS SOURCE" where SOURCE is "files" or "dns".`}
+    starter={`def resolve(name, hosts, dns, search):
+    return dns.get(name, "not found") + " dns"
+`}
+    wrapSuffix={`
+import json, sys
+data = json.loads(sys.stdin.read())
+print(resolve(data["name"], data["hosts"], data["dns"], data["search"]))
+`}
+    hint={`Split each hosts line; the first word is the address and the rest are names. Check name in names.`}
+    solution={`def resolve(name, hosts, dns, search):
+    for line in hosts:
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        parts = text.split()
+        if name in parts[1:]:
+            return parts[0] + " files"
+    if name in dns:
+        return dns[name] + " dns"
+    if "." not in name and name + "." + search in dns:
+        return dns[name + "." + search] + " dns"
+    return "not found"
+`}
+    tests={[
+      {name: "short name in hosts", stdin: '{"name": "serverb", "hosts": ["127.0.0.1 localhost", "192.168.122.11 serverb.lab.example.com serverb"], "dns": {}, "search": "lab.example.com"}', equals: "192.168.122.11 files"},
+      {name: "hosts beats DNS", stdin: '{"name": "web.lab.example.com", "hosts": ["10.9.9.9 web.lab.example.com"], "dns": {"web.lab.example.com": "192.168.122.80"}, "search": "lab.example.com"}', equals: "10.9.9.9 files"},
+      {name: "comment is ignored", stdin: '{"name": "old", "hosts": ["# 10.0.0.1 old"], "dns": {}, "search": "lab.example.com"}', equals: "not found"},
+      {name: "search domain is used", stdin: '{"name": "web", "hosts": [], "dns": {"web.lab.example.com": "192.168.122.80"}, "search": "lab.example.com"}', equals: "192.168.122.80 dns"},
+      {name: "no search for dotted names", stdin: '{"name": "web.sales", "hosts": [], "dns": {"web.sales.lab.example.com": "192.168.122.90"}, "search": "lab.example.com"}', equals: "not found"},
+      {name: "first hosts line wins", stdin: '{"name": "db", "hosts": ["10.0.0.1 db", "10.0.0.2 db"], "dns": {}, "search": "x"}', equals: "10.0.0.1 files"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: managing networking
+
+Do this lab on the **console** of the VM (not over SSH), because you will change the address you are connected to. Take a snapshot first.
+
+<GuidedLab id="rh124-lab-networking" title="Guided lab: managing networking">
+  <LabStep title="Record the current state">
+
+```bash
+ip -brief address
+ip route
+cat /etc/resolv.conf
+nmcli device status
+nmcli connection show
+ss -tlnp
+```
+
+Write down the interface name, address/prefix, gateway and DNS server. Which ports are listening?
+
+  </LabStep>
+  <LabStep title="Add a static connection">
+
+Pick a free address in your network (for example `.50`) and use your own interface name and gateway:
+
+```bash
+sudo nmcli connection add con-name static-lab type ethernet ifname enp1s0 \
+  ipv4.method manual ipv4.addresses 192.168.122.50/24 \
+  ipv4.gateway 192.168.122.1 ipv4.dns 192.168.122.1
+sudo nmcli connection up static-lab
+ip -brief address; ip route
+ping -c 2 192.168.122.1; ping -c 2 redhat.com
+```
+
+  </LabStep>
+  <LabStep title="Read the keyfile">
+
+```bash
+sudo ls -l /etc/NetworkManager/system-connections/
+sudo cat /etc/NetworkManager/system-connections/static-lab.nmconnection
+```
+
+Find the lines that hold the address and the gateway. Add a second address with `nmcli con mod static-lab +ipv4.addresses 10.0.0.50/24`, reactivate, and check with `ip addr`.
+
+  </LabStep>
+  <LabStep title="Switch between profiles">
+
+```bash
+nmcli connection show --active
+sudo nmcli connection up "Wired connection 1"   # use the name of your original profile
+ip -brief address
+sudo nmcli connection up static-lab
+```
+
+What happened to the old address each time you switched?
+
+  </LabStep>
+  <LabStep title="Names">
+
+```bash
+sudo hostnamectl set-hostname servera.lab.example.com
+hostname; cat /etc/hostname
+echo '192.168.122.11  serverb.lab.example.com serverb' | sudo tee -a /etc/hosts
+getent hosts serverb
+ping -c 1 serverb
+```
+
+  </LabStep>
+  <LabStep title="Clean up">
+
+```bash
+sudo nmcli connection delete static-lab
+sudo nmcli connection up "Wired connection 1"
+```
+
+Confirm you have your original address back.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- An address with a prefix gives the network, the broadcast and the number of hosts. Other networks are reached through the default gateway.
+- `ip -brief address`, `ip route`, `ss -tulpn`, `ping` and `tracepath` show the state.
+- NetworkManager applies **connections** to **devices**. After `nmcli con mod`, run `nmcli con up`.
+- RHEL 9 stores connections as keyfiles; RHEL 7–8 used `ifcfg` files.
+- `/etc/hosts` is checked before DNS. `resolv.conf` is written by NetworkManager.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-net-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Are 192.168.1.70/26 and 192.168.1.130/26 on the same network?",
+      choices: [
+        "Yes, both are in 192.168.1.0/24",
+        "No: one is in 192.168.1.64/26, the other in 192.168.1.128/26",
+        "Yes, /26 networks hold 64 addresses",
+        "It depends on the gateway",
+      ],
+      answer: 1,
+      why: "A /26 has blocks of 64: .0, .64, .128, .192. The two addresses fall into different blocks and need a router between them.",
+    },
+    {
+      prompt: "ip route shows no line that starts with default. What will fail?",
+      choices: [
+        "Reaching hosts on the local network",
+        "Reaching hosts on other networks, such as the internet",
+        "Resolving names in /etc/hosts",
+        "Pinging 127.0.0.1",
+      ],
+      answer: 1,
+      why: "Without a default gateway the host only reaches its own networks.",
+    },
+    {
+      prompt: "What is the difference between a device and a connection in NetworkManager?",
+      choices: [
+        "They are two names for the same thing",
+        "A device is a network interface; a connection is a saved configuration applied to it",
+        "A device is virtual; a connection is physical",
+        "A connection can be active on several devices at once",
+      ],
+      answer: 1,
+      why: "You can have several connection profiles for one device and switch between them with nmcli con up.",
+    },
+    {
+      prompt: "You added a DNS server to /etc/resolv.conf by hand. After a reboot it is gone. Why?",
+      choices: [
+        "resolv.conf is in /run",
+        "NetworkManager writes resolv.conf from the connection's DNS settings",
+        "DNS servers must be in /etc/hosts",
+        "The file needs mode 600",
+      ],
+      answer: 1,
+      why: "Set ipv4.dns in the connection instead, and NetworkManager will write it.",
+    },
+    {
+      prompt: "/etc/hosts maps web to 10.0.0.5 and DNS says 10.0.0.9. What does ping web use, with hosts: files dns?",
+      choices: ["10.0.0.9", "10.0.0.5", "Both, alternating", "Neither: it reports a conflict"],
+      answer: 1,
+      why: "files comes first in nsswitch.conf, and the first answer wins.",
+    },
+  ]}
+/>
+
+**Next:** [Archiving and Copying Files](./archiving.mdx)

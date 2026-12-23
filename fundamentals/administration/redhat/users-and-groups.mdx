@@ -1,0 +1,392 @@
+---
+sidebar_position: 5
+title: "Managing Local Users and Groups"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 5, Lauber, Sweany, Kastl & Hacker
+
+# Managing Local Users and Groups
+
+Every process and every file belongs to a **user**. Groups let several users share access. In this chapter you read the files that define accounts, become root safely, create and change users and groups, and set rules for passwords.
+
+## Users
+
+To the kernel, a user is a number: the **UID**. The name is only for people. Three kinds of accounts exist:
+
+| Kind | UID on RHEL 7+ | Used for |
+|---|---|---|
+| **root**, the superuser | 0 | Full control of the system |
+| **System users** | 1–999 | Services such as `sshd` or `apache`, so they do not run as root |
+| **Regular users** | 1000 and up | People |
+
+```bash
+id                 # your UID, primary group and other groups
+id alice           # the same for another user
+ps -u alice        # processes that run as alice
+ls -l file         # the owner of a file
+```
+
+### /etc/passwd
+
+Each line describes one account, in seven fields separated by colons:
+
+```text
+alice:x:1001:1001:Alice Chen:/home/alice:/bin/bash
+  1   2  3    4      5          6           7
+```
+
+1. User name · 2. `x` — the password is in `/etc/shadow` · 3. UID · 4. GID of the **primary group** · 5. Comment, usually the full name · 6. Home directory · 7. Login shell. `/sbin/nologin` stops interactive logins.
+
+## Groups
+
+A group has a name and a **GID**. Every user has one **primary group**: new files they create belong to it. On RHEL each new user gets a primary group with the same name, the *user private group*. A user may also be in any number of **supplementary groups**.
+
+```text
+# /etc/group: name : password : GID : members (supplementary only)
+wheel:x:10:alice,bob
+developers:x:30000:alice
+```
+
+The members list in `/etc/group` names supplementary members only. A user whose primary group is `developers` is not listed there.
+
+## Becoming root
+
+Do not log in as root for daily work. Use one of these:
+
+| Command | What it does |
+|---|---|
+| `su -` | Starts a **login shell** as root. Needs **root's** password |
+| `su` | Root shell but keeps your environment (PATH and so on). Usually not what you want |
+| `sudo command` | Runs one command as root. Needs **your own** password and permission in the sudo rules |
+| `sudo -i` | A root login shell through sudo |
+
+`sudo` is better: it logs every command to the journal (`/var/log/secure` too), and nobody has to share root's password. Its rules live in `/etc/sudoers` and in files in `/etc/sudoers.d/`. Edit them only with `visudo`, which checks the syntax before saving. A syntax error in sudoers can lock everyone out of sudo.
+
+```text
+%wheel        ALL=(ALL)       ALL                  # group wheel may run anything
+operator      ALL=(root)      /usr/bin/systemctl   # user operator may run only systemctl
+```
+
+## Managing users
+
+| Task | Command |
+|---|---|
+| Create a user | `useradd alice` |
+| Create with comment, shell and extra group | `useradd -c "Alice Chen" -s /bin/bash -G wheel alice` |
+| Set a password | `passwd alice` |
+| Change the comment | `usermod -c "Alice C." alice` |
+| **Add** to a supplementary group | `usermod -aG developers alice` |
+| Lock / unlock the account | `usermod -L alice` · `usermod -U alice` |
+| Delete, with home directory and mail | `userdel -r alice` |
+
+:::danger `-G` without `-a`
+`usermod -G developers alice` **replaces** all supplementary groups with `developers`. Always write `-aG` to add one.
+:::
+
+Defaults for `useradd` come from `/etc/login.defs` (UID ranges, password aging) and `/etc/default/useradd`. Files in `/etc/skel` are copied into each new home directory.
+
+If you delete a user without `-r`, the files stay but now belong to a number with no name. A user created later may get that UID and own them. Find such files with `find / -nouser`.
+
+## Managing groups
+
+```bash
+groupadd developers            # next free GID
+groupadd -g 30000 developers   # a chosen GID
+groupadd -r backup             # a system group (GID below 1000)
+groupmod -n devs developers    # rename
+groupdel devs                  # delete (not while it is someone's primary group)
+```
+
+## Passwords and aging
+
+`/etc/shadow` holds the hashed passwords and the aging rules, and only root can read it:
+
+```text
+alice:$6$Xk...:19800:0:90:7:14::
+  1      2       3   4  5  6  7  8
+```
+
+1. Name · 2. Hashed password (`$6$` = SHA-512; `!` in front = locked) · 3. Date of the last change, as **days since 1 January 1970** · 4. Minimum days between changes · 5. Maximum days before it must be changed · 6. Days of warning before it expires · 7. Days of grace after it expires before the account is **inactive** · 8. Date the account expires.
+
+```bash
+chage -l alice                 # show the rules in readable form
+chage -m 0 -M 90 -W 7 -I 14 alice
+chage -d 0 alice               # force a new password at next login
+chage -E 2026-12-31 alice      # the account stops working after this day
+usermod -s /sbin/nologin svc   # no interactive login at all
+```
+
+<MultipleChoice
+  id="rh124-users-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "alice is in wheel and docker. You run usermod -G developers alice. Which supplementary groups does she have now?",
+      choices: ["wheel, docker and developers", "developers only", "wheel and docker", "none"],
+      answer: 1,
+      why: "Without -a, -G sets the complete list. Use usermod -aG developers alice to add a group.",
+    },
+  ]}
+/>
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Rebuild the id command"
+    heading="Rebuild the id command"
+    lang="python"
+    filename="main.py"
+    prompt={`identify(passwd, group, name) returns what id name prints.
+
+passwd and group are lists of lines from /etc/passwd and /etc/group.
+
+Format: uid=1001(alice) gid=1001(alice) groups=1001(alice),10(wheel)
+
+- groups lists the primary group first, then every group whose members field contains name, in file order.
+- Do not list the primary group twice.
+- If the user does not exist, return "id: 'NAME': no such user" with the name filled in.`}
+    starter={`def identify(passwd, group, name):
+    return "uid=0(root) gid=0(root) groups=0(root)"
+`}
+    wrapSuffix={`
+import sys
+blocks = sys.stdin.read().split("\\n--\\n")
+passwd = blocks[0].split("\\n")
+group = blocks[1].split("\\n")
+print(identify(passwd, group, blocks[2].strip()))
+`}
+    hint={`Map GIDs to names from the group file first. Then find the user's line, take fields 2 and 3, and scan the group file for name in field 3 split on commas.`}
+    solution={`def identify(passwd, group, name):
+    gid_name = {}
+    for line in group:
+        f = line.split(":")
+        gid_name[f[2]] = f[0]
+    for line in passwd:
+        f = line.split(":")
+        if f[0] != name:
+            continue
+        uid, gid = f[2], f[3]
+        ids = [gid]
+        for gline in group:
+            g = gline.split(":")
+            members = g[3].split(",") if g[3] else []
+            if name in members and g[2] not in ids:
+                ids.append(g[2])
+        groups = ",".join(i + "(" + gid_name.get(i, i) + ")" for i in ids)
+        return "uid=%s(%s) gid=%s(%s) groups=%s" % (uid, name, gid, gid_name.get(gid, gid), groups)
+    return "id: '" + name + "': no such user"
+`}
+    tests={[
+      {name: "user with extra groups", stdin: "root:x:0:0:root:/root:/bin/bash\nalice:x:1001:1001:Alice:/home/alice:/bin/bash\n--\nroot:x:0:\nwheel:x:10:alice\nalice:x:1001:\ndevelopers:x:30000:bob,alice\n--\nalice", equals: "uid=1001(alice) gid=1001(alice) groups=1001(alice),10(wheel),30000(developers)"},
+      {name: "no supplementary groups", stdin: "bob:x:1002:1002::/home/bob:/bin/bash\n--\nbob:x:1002:\nwheel:x:10:alice\n--\nbob", equals: "uid=1002(bob) gid=1002(bob) groups=1002(bob)"},
+      {name: "shared primary group", stdin: "carol:x:1003:30000::/home/carol:/bin/bash\n--\ndevelopers:x:30000:\nwheel:x:10:carol\n--\ncarol", equals: "uid=1003(carol) gid=30000(developers) groups=30000(developers),10(wheel)"},
+      {name: "not a prefix match", stdin: "al:x:1004:1004::/home/al:/bin/bash\n--\nal:x:1004:\nwheel:x:10:alice\n--\nal", equals: "uid=1004(al) gid=1004(al) groups=1004(al)"},
+      {name: "unknown user", stdin: "root:x:0:0:root:/root:/bin/bash\n--\nroot:x:0:\n--\nzoe", equals: "id: 'zoe': no such user"},
+    ]}
+  />
+  <CodeExercise
+    title="Read password aging from /etc/shadow"
+    heading="Read password aging from /etc/shadow"
+    lang="python"
+    filename="main.py"
+    prompt={`aging(line) takes one /etc/shadow line and returns three dates, like chage -l:
+
+1. Password expires: last change + maximum days
+2. Warning starts: expiry - warning days
+3. Password inactive: expiry + inactive days
+
+Dates are YYYY-MM-DD. Field 3 is in days since 1970-01-01.
+
+- If the maximum field is empty or 99999, all three are "never".
+- If only the warning or inactive field is empty, that one is "never".
+- Return the three values joined by " | ".`}
+    starter={`def aging(line):
+    return "never | never | never"
+`}
+    wrapSuffix={`
+import sys
+print(aging(sys.stdin.read().strip()))
+`}
+    hint={`datetime.date(1970, 1, 1) + datetime.timedelta(days=n) turns a day count into a date. Split the line on ":" and keep the empty strings.`}
+    solution={`import datetime
+
+EPOCH = datetime.date(1970, 1, 1)
+
+def day(n):
+    return (EPOCH + datetime.timedelta(days=n)).isoformat()
+
+def aging(line):
+    f = line.split(":")
+    last, maximum, warn, inactive = f[2], f[4], f[5], f[6]
+    if maximum in ("", "99999"):
+        return "never | never | never"
+    expires = int(last) + int(maximum)
+    warning = day(expires - int(warn)) if warn else "never"
+    gone = day(expires + int(inactive)) if inactive else "never"
+    return day(expires) + " | " + warning + " | " + gone
+`}
+    tests={[
+      {name: "full policy", stdin: "alice:$6$abc:20000:0:90:7:14::", equals: "2025-01-02 | 2024-12-26 | 2025-01-16"},
+      {name: "no expiry", stdin: "bob:$6$abc:20000:0:99999:7:::", equals: "never | never | never"},
+      {name: "empty maximum", stdin: "svc:!!:20000::::::", equals: "never | never | never"},
+      {name: "no inactive period", stdin: "carol:$6$abc:19000:1:30:5:::", equals: "2022-02-07 | 2022-02-02 | never"},
+      {name: "day zero", stdin: "dave:$6$abc:0:0:10:0:0::", equals: "1970-01-11 | 1970-01-11 | 1970-01-11"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: managing local users and groups
+
+Run these as `student` with `sudo`.
+
+<GuidedLab id="rh124-lab-users" title="Guided lab: managing local users and groups">
+  <LabStep title="Read the account files">
+
+```bash
+id
+tail -n 3 /etc/passwd
+grep student /etc/group
+sudo tail -n 3 /etc/shadow
+```
+
+What is your UID, and which supplementary groups do you have? Why does `tail /etc/shadow` fail without sudo?
+
+  </LabStep>
+  <LabStep title="Become root three ways">
+
+```bash
+sudo whoami
+sudo -i
+  pwd; echo $PATH; exit
+su -
+  pwd; exit
+sudo journalctl -n 5 _COMM=sudo
+```
+
+Which password did each command ask for? What did the journal record about your sudo commands?
+
+  </LabStep>
+  <LabStep title="Create a team">
+
+```bash
+sudo groupadd -g 30000 developers
+sudo useradd -c "Alice Chen" -G developers alice
+sudo useradd -c "Bob Ruiz" -G developers bob
+sudo useradd -s /sbin/nologin backupsvc
+for u in alice bob; do echo 'Ch4ngeMe!2025' | sudo passwd --stdin $u; done
+id alice; id bob; grep developers /etc/group
+ls -la /home/alice
+```
+
+Which files came from `/etc/skel`?
+
+  </LabStep>
+  <LabStep title="Delegate with sudo">
+
+Let the `developers` group restart services, and nothing else:
+
+```bash
+sudo visudo -f /etc/sudoers.d/developers
+```
+
+Add the line `%developers ALL=(root) /usr/bin/systemctl` and save. Then test:
+
+```bash
+su - alice
+sudo systemctl restart chronyd     # should work
+sudo cat /etc/shadow                # should be refused
+exit
+```
+
+  </LabStep>
+  <LabStep title="Password aging">
+
+```bash
+sudo chage -m 0 -M 90 -W 7 -I 14 alice
+sudo chage -d 0 bob
+sudo chage -l alice
+su - bob
+```
+
+What happened when `bob` logged in? Note the expiry date `chage -l` shows for `alice`.
+
+  </LabStep>
+  <LabStep title="Lock, unlock, remove">
+
+```bash
+sudo usermod -L alice; sudo grep alice /etc/shadow | cut -c1-12
+su - alice          # should fail
+sudo usermod -U alice
+sudo userdel -r bob
+sudo find / -nouser 2>/dev/null
+```
+
+What character appeared in the password field when the account was locked?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- The kernel sees UIDs and GIDs. Root is 0, system users are below 1000, people are 1000 and up.
+- `/etc/passwd`, `/etc/group` and `/etc/shadow` define accounts; read them, but change them with the tools.
+- Prefer `sudo` over `su -`: it is logged and needs no shared password. Edit sudoers only with `visudo`.
+- `usermod -aG` adds a group; `-G` alone replaces them all.
+- `chage` sets password aging; `chage -d 0` forces a change at the next login.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-users-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "In alice:x:1001:30000:Alice:/home/alice:/bin/bash, what is 30000?",
+      choices: ["Alice's UID", "The GID of her primary group", "Her password expiry", "The size of her home directory"],
+      answer: 1,
+      why: "The fourth field is the primary GID. The third, 1001, is the UID.",
+    },
+    {
+      prompt: "Which command asks for your own password, not root's?",
+      choices: ["su -", "su", "sudo -i", "login root"],
+      answer: 2,
+      why: "sudo checks your password and the sudoers rules. su asks for the password of the account you switch to.",
+    },
+    {
+      prompt: "Why should you edit /etc/sudoers with visudo?",
+      choices: [
+        "It is the only editor that can open the file",
+        "It checks the syntax before saving, so a mistake cannot break sudo",
+        "It sends the change to all servers",
+        "It restarts the sudo service",
+      ],
+      answer: 1,
+      why: "A broken sudoers file stops sudo from working. visudo refuses to save a file with errors.",
+    },
+    {
+      prompt: "A shadow line ends in :19000:0:30:7:5::. When can the user no longer log in at all with the old password?",
+      choices: [
+        "30 days after day 19000",
+        "35 days after day 19000",
+        "7 days before the expiry",
+        "Immediately, because the minimum is 0",
+      ],
+      answer: 1,
+      why: "The password expires 30 days after the last change, and the 5 inactive days of grace end 35 days after it.",
+    },
+    {
+      prompt: "You deleted a user with userdel and no options. What happened to the files?",
+      choices: [
+        "They were deleted with the account",
+        "They moved to /root",
+        "They remain, owned by a UID with no name",
+        "They now belong to the user nobody",
+      ],
+      answer: 2,
+      why: "Without -r the home directory stays. A future user that gets the same UID will own those files.",
+    },
+  ]}
+/>
+
+**Next:** [Controlling Access with File System Permissions](./permissions.mdx)

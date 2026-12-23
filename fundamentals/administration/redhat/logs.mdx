@@ -1,0 +1,308 @@
+---
+sidebar_position: 10
+title: "Analyzing and Storing Logs"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 10, Lauber, Sweany, Kastl & Hacker
+
+# Analyzing and Storing Logs
+
+When something breaks, the logs usually say why. In this chapter you learn how RHEL collects log messages, where to find them, how to search the systemd journal, how to keep the journal across reboots, and why the clock must be right.
+
+## Two loggers working together
+
+| Component | Job | Stores |
+|---|---|---|
+| **systemd-journald** | Collects messages from the kernel, from early boot, from services' output and from programs | The **journal**, in a binary format |
+| **rsyslog** | Reads messages from the journal and sorts them into text files by type and importance | Files in `/var/log/` |
+
+On a default RHEL system the journal is kept in `/run/log/journal/`, in memory, and is lost at reboot. The text files in `/var/log` survive.
+
+## Syslog files
+
+| File | Contents |
+|---|---|
+| `/var/log/messages` | Most system messages |
+| `/var/log/secure` | Security and login events: ssh, sudo, su |
+| `/var/log/maillog` | Mail server |
+| `/var/log/cron` | Scheduled jobs |
+| `/var/log/boot.log` | Boot messages from services |
+
+A line in a syslog file:
+
+```text
+Jan 10 09:14:02 servera sshd[1234]: Accepted publickey for alice from 192.168.122.1 port 51000
+│ time          │ host    │ program[PID]: message
+```
+
+### Facility and priority
+
+Each message has a **facility** (who sent it: `kern`, `authpriv`, `mail`, `cron`, `daemon`, `user`, `local0`–`local7`) and a **priority**, from least to most important:
+
+`debug` < `info` < `notice` < `warning` < `err` < `crit` < `alert` < `emerg`
+
+rsyslog's rules in `/etc/rsyslog.conf` (and `/etc/rsyslog.d/*.conf`) pick messages by facility and priority:
+
+```text
+*.info;mail.none;authpriv.none;cron.none   /var/log/messages
+authpriv.*                                 /var/log/secure
+mail.*                                     -/var/log/maillog
+cron.*                                     /var/log/cron
+*.emerg                                    :omusrmsg:*
+```
+
+- `facility.priority` matches that priority **and above**.
+- `*` means every facility or every priority.
+- `facility.none` excludes that facility from this rule.
+- `-` in front of a file means "do not sync after every line" (faster).
+- `:omusrmsg:*` writes to the terminals of everyone logged in.
+
+Send your own test message with `logger`:
+
+```bash
+logger -p local7.notice "Test message from the lab"
+tail -n 1 /var/log/messages
+```
+
+### Rotation
+
+`logrotate` runs daily. It renames full log files to names like `messages-20250110`, starts empty ones, and deletes the oldest (four weeks by default).
+
+## The systemd journal
+
+```bash
+journalctl                       # everything, oldest first, in a pager
+journalctl -n 20                 # last 20 entries
+journalctl -f                    # follow new entries, like tail -f
+journalctl -p err                # priority err and more important
+journalctl -u sshd               # one unit
+journalctl -b                    # this boot; -b -1 for the one before
+journalctl --since today
+journalctl --since "2025-01-10 09:00" --until "2025-01-10 10:00"
+journalctl _UID=1001             # by a field: _PID, _UID, _COMM, _SYSTEMD_UNIT
+journalctl -o verbose            # show all fields of each entry
+```
+
+Options combine: `journalctl -u sshd -p warning --since -1h`.
+
+Members of the `wheel` group (and root) may read the whole journal; others see only their own entries.
+
+## Keeping the journal across reboots
+
+```bash
+sudo mkdir -p /var/log/journal
+sudo systemctl restart systemd-journald
+journalctl --list-boots
+```
+
+When `/var/log/journal` exists, the default setting `Storage=auto` in `/etc/systemd/journald.conf` writes there. Set `Storage=persistent` to create the directory automatically. The journal limits itself to 10% of the file system (4 GB at most) by default.
+
+## Accurate time
+
+Log entries from different machines can only be compared if their clocks agree. RHEL keeps the time with **chronyd**, an NTP client.
+
+```bash
+timedatectl                              # time, time zone, NTP synchronized?
+timedatectl list-timezones | grep Europe
+sudo timedatectl set-timezone Europe/Madrid
+sudo timedatectl set-ntp true
+chronyc sources -v                       # the servers chronyd uses; ^* marks the chosen one
+```
+
+Servers are configured in `/etc/chrony.conf` with lines such as `server time.example.com iburst` or `pool 2.rhel.pool.ntp.org iburst`. Restart `chronyd` after changing it.
+
+<MultipleChoice
+  id="rh124-logs-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "Someone failed to log in with ssh. Which file do you check first?",
+      choices: ["/var/log/messages", "/var/log/secure", "/var/log/cron", "/var/log/boot.log"],
+      answer: 1,
+      why: "Authentication messages use the authpriv facility, which the default rules send to /var/log/secure and exclude from messages.",
+    },
+  ]}
+/>
+
+## Practice: route a message like rsyslog
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which files get this message?"
+    heading="Which files get this message?"
+    lang="python"
+    filename="main.py"
+    prompt={`route(rules, facility, priority) returns the destinations a message reaches, in the order of the rules.
+
+Each rule is "SELECTORS DESTINATION", where SELECTORS is a ";"-separated list of facility.priority.
+
+Priorities from low to high: debug info notice warning err crit alert emerg.
+
+For each rule, go through its selectors from left to right:
+- "f.p" (f is the facility or "*") matches if priority is p or higher. "f.*" matches any priority.
+- "f.none" removes the facility f from that rule, even if an earlier selector matched.
+
+A rule sends the message to its destination if, after all selectors, it matches.
+Print "none" if no rule matches.`}
+    starter={`def route(rules, facility, priority):
+    return [rule.split()[1] for rule in rules]
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+facility, priority = lines[0].split(".")
+result = route(lines[1:], facility, priority)
+print(" ".join(result) if result else "none")
+`}
+    hint={`Turn priorities into numbers with a list's index(). For each selector, set matched = True when it applies, and matched = False when it is f.none for this facility.`}
+    solution={`LEVELS = ["debug", "info", "notice", "warning", "err", "crit", "alert", "emerg"]
+
+def route(rules, facility, priority):
+    level = LEVELS.index(priority)
+    out = []
+    for rule in rules:
+        selectors, dest = rule.split()
+        matched = False
+        for sel in selectors.split(";"):
+            fac, pri = sel.split(".")
+            if fac not in ("*", facility):
+                continue
+            if pri == "none":
+                matched = False
+            elif pri == "*" or level >= LEVELS.index(pri):
+                matched = True
+        if matched:
+            out.append(dest)
+    return out
+`}
+    tests={[
+      {name: "ordinary daemon message", stdin: "daemon.notice\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\nauthpriv.* /var/log/secure\nmail.* -/var/log/maillog\ncron.* /var/log/cron\n*.emerg :omusrmsg:*", equals: "/var/log/messages"},
+      {name: "login goes only to secure", stdin: "authpriv.info\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\nauthpriv.* /var/log/secure\nmail.* -/var/log/maillog\ncron.* /var/log/cron\n*.emerg :omusrmsg:*", equals: "/var/log/secure"},
+      {name: "debug is below info", stdin: "daemon.debug\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\nauthpriv.* /var/log/secure\ncron.* /var/log/cron", equals: "none"},
+      {name: "emergency goes to everyone", stdin: "kern.emerg\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\nauthpriv.* /var/log/secure\n*.emerg :omusrmsg:*", equals: "/var/log/messages :omusrmsg:*"},
+      {name: "excluded even at emerg", stdin: "cron.emerg\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\ncron.* /var/log/cron\n*.emerg :omusrmsg:*", equals: "/var/log/cron :omusrmsg:*"},
+      {name: "custom local7 rule", stdin: "local7.warning\nlocal7.notice /var/log/app.log\nlocal7.err /var/log/app-errors.log", equals: "/var/log/app.log"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: analyzing and storing logs
+
+<GuidedLab id="rh124-lab-logs" title="Guided lab: analyzing and storing logs">
+  <LabStep title="Follow a login in the logs">
+
+In one terminal run `sudo tail -f /var/log/secure`. In another, run `ssh student@localhost` and type a **wrong** password once, then the right one. Copy the lines that appeared. Stop `tail` with **Ctrl+C**.
+
+  </LabStep>
+  <LabStep title="Your own rsyslog rule">
+
+```bash
+echo 'local7.* /var/log/lab.log' | sudo tee /etc/rsyslog.d/lab.conf
+sudo systemctl restart rsyslog
+logger -p local7.notice "Lab notice"
+logger -p local7.debug "Lab debug"
+sudo cat /var/log/lab.log
+sudo grep Lab /var/log/messages
+```
+
+Which messages reached each file, and why did `local7.debug` miss `/var/log/messages`?
+
+  </LabStep>
+  <LabStep title="Search the journal">
+
+```bash
+journalctl -n 5
+journalctl -p err -b
+journalctl -u sshd --since today
+journalctl _COMM=sudo -n 5
+journalctl -o verbose -n 1
+```
+
+Write down one error from this boot, and three fields you saw in the verbose output.
+
+  </LabStep>
+  <LabStep title="Make the journal persistent">
+
+```bash
+journalctl --list-boots
+sudo mkdir -p /var/log/journal
+sudo systemctl restart systemd-journald
+sudo reboot
+```
+
+After the reboot run `journalctl --list-boots` and `journalctl -b -1 -n 5`. How many boots are listed now?
+
+  </LabStep>
+  <LabStep title="Set the time zone and check NTP">
+
+```bash
+timedatectl
+sudo timedatectl set-timezone America/New_York
+timedatectl
+chronyc sources -v
+sudo timedatectl set-timezone UTC
+```
+
+Is the clock synchronized? Which server did `chronyc` mark with `*`?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- journald collects everything; rsyslog writes text files in `/var/log` by facility and priority.
+- Logins go to `/var/log/secure`, most other things to `/var/log/messages`.
+- `journalctl` filters by unit (`-u`), priority (`-p`), boot (`-b`), time (`--since`) and fields (`_PID=`).
+- Create `/var/log/journal` to keep the journal across reboots.
+- `timedatectl` and `chronyd` keep the time zone and clock right, so logs can be compared.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-logs-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "A rule says mail.warning /var/log/mailwarn. Which mail message is NOT written there?",
+      choices: ["mail.err", "mail.crit", "mail.notice", "mail.warning"],
+      answer: 2,
+      why: "A priority selects that level and everything more important. notice is below warning.",
+    },
+    {
+      prompt: "After a crash and reboot, journalctl -b -1 says there is no earlier boot. Why?",
+      choices: [
+        "The crash damaged the journal",
+        "The journal is kept in /run and was lost at reboot",
+        "-b -1 needs root",
+        "rsyslog deleted it",
+      ],
+      answer: 1,
+      why: "By default the journal is volatile. Create /var/log/journal to keep it on disk.",
+    },
+    {
+      prompt: "Which command shows only errors and worse from the sshd unit?",
+      choices: ["journalctl -u sshd -p err", "journalctl sshd err", "journalctl -p sshd -u err", "grep err /var/log/sshd"],
+      answer: 0,
+      why: "-u selects the unit and -p the minimum priority.",
+    },
+    {
+      prompt: "Why does accurate time matter for logs?",
+      choices: [
+        "Wrong time makes journald stop",
+        "Events from different machines can only be put in order if their clocks agree",
+        "logrotate needs it to compress files",
+        "rsyslog refuses messages with old timestamps",
+      ],
+      answer: 1,
+      why: "Tracing a problem across servers means lining up their log entries by time.",
+    },
+    {
+      prompt: "How do you write a test message to the logs from the shell?",
+      choices: ["echo msg > /var/log/messages", "logger -p user.notice msg", "journalctl --write msg", "rsyslog msg"],
+      answer: 1,
+      why: "logger sends a message through the normal logging path, so rsyslog's rules apply to it.",
+    },
+  ]}
+/>
+
+**Next:** [Managing Networking](./networking.mdx)

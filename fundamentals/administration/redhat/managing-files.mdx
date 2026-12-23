@@ -1,0 +1,330 @@
+---
+sidebar_position: 2
+title: "Managing Files from the Command Line"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 2, Lauber, Sweany, Kastl & Hacker
+
+# Managing Files from the Command Line
+
+Linux keeps everything in one tree of directories. In this chapter you learn what the main directories are for, how to name a file by its path, how to create, copy, move and delete files, and how the shell expands patterns into many file names.
+
+## One tree, starting at /
+
+There are no drive letters. The top of the tree is the **root directory**, written `/`. Other disks are attached somewhere inside the tree (Chapter 14).
+
+| Directory | Holds |
+|---|---|
+| `/usr` | Installed software: `/usr/bin` for commands, `/usr/lib` for libraries, `/usr/share` for data |
+| `/etc` | Configuration files for the system |
+| `/var` | Data that changes while the system runs: logs, caches, databases, web sites |
+| `/run` | Runtime data of the current boot, such as process IDs. It is emptied at each boot |
+| `/home` | Home directories of normal users |
+| `/root` | Home directory of root |
+| `/tmp` | Temporary files that anyone can write. Old files are cleaned up automatically |
+| `/boot` | What the system needs to start: the kernel and the boot loader files |
+| `/dev` | Special files that stand for devices, such as `/dev/sda` |
+
+On RHEL 7 and later, `/bin`, `/sbin`, `/lib` and `/lib64` are links to the directories of the same name in `/usr`.
+
+## Paths
+
+An **absolute path** starts at `/` and always means the same file: `/home/student/notes.txt`.
+
+A **relative path** starts from the **current working directory**: if you are in `/home/student`, then `notes.txt` and `./notes.txt` both mean `/home/student/notes.txt`.
+
+| Name | Means |
+|---|---|
+| `.` | The current directory |
+| `..` | The parent directory |
+| `~` | Your home directory |
+| `-` (with `cd`) | The previous directory |
+
+```bash
+pwd                 # print the working directory
+cd /var/log         # absolute
+cd ..               # now in /var
+cd -                # back to /var/log
+cd                  # no argument: go home
+ls -la              # long listing, including hidden files (names that start with .)
+ls -R /etc/ssh      # list recursively
+```
+
+Linux file names are **case-sensitive**: `File` and `file` are two different files.
+
+## Creating, copying, moving, removing
+
+| Task | Command |
+|---|---|
+| Create an empty file, or update its time | `touch report.txt` |
+| Create a directory, with its parents | `mkdir -p projects/2025/q1` |
+| Copy a file | `cp report.txt backup.txt` |
+| Copy a directory and everything in it | `cp -r projects projects.bak` |
+| Move or rename | `mv backup.txt old/` · `mv a.txt b.txt` |
+| Remove a file | `rm report.txt` |
+| Remove an empty directory | `rmdir old` |
+| Remove a directory and everything in it | `rm -r old` |
+
+:::danger There is no recycle bin
+`rm` deletes at once. Use `rm -i` to be asked about each file, and read an `rm -r` command twice before you press Enter.
+:::
+
+If the last argument of `cp` or `mv` is an existing directory, the files go **into** it. Otherwise the last argument is the new name.
+
+<MultipleChoice
+  id="rh124-files-cp"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "The directory docs exists. What does cp notes.txt docs do?",
+      choices: [
+        "Replaces the directory docs with the file",
+        "Copies notes.txt into docs, as docs/notes.txt",
+        "Fails, because docs is not a file",
+        "Creates a file named docs.txt",
+      ],
+      answer: 1,
+      why: "When the target is an existing directory, cp and mv put the file inside it and keep its name.",
+    },
+  ]}
+/>
+
+## Path name expansion
+
+Before a command runs, Bash replaces patterns with the matching file names. This is called **globbing**.
+
+| Pattern | Matches |
+|---|---|
+| `*` | Any string, including an empty one |
+| `?` | Exactly one character |
+| `[abc]` | One of the listed characters |
+| `[!abc]` or `[^abc]` | One character that is **not** listed |
+| `[[:digit:]]`, `[[:upper:]]` | One character of that class |
+
+Other expansions do not look at files at all:
+
+| Expansion | Example | Becomes |
+|---|---|---|
+| Tilde | `~/notes` | `/home/student/notes` |
+| Brace | `file{1..3}.txt` | `file1.txt file2.txt file3.txt` |
+| Brace list | `{jan,feb}_report` | `jan_report feb_report` |
+| Variable | `echo $HOME` | `/home/student` |
+| Command | `echo "Today is $(date +%A)"` | `Today is Monday` |
+
+**Quoting** stops expansion. Inside double quotes `"..."`, only `$` and `$( )` still expand. Inside single quotes `'...'`, nothing expands. A backslash `\` protects one character.
+
+```bash
+echo "$HOME has *"     # /home/student has *
+echo '$HOME has *'     # $HOME has *
+```
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Resolve a path"
+    heading="Resolve a path"
+    lang="python"
+    filename="main.py"
+    prompt={`resolve(cwd, path) returns the absolute path that path names when the shell is in cwd.
+
+- path may be absolute (starts with /) or relative.
+- "." is the current directory and ".." the parent. The parent of / is /.
+- Repeated slashes count as one. Do not use os.path or pathlib.
+- The result has no trailing slash, except for "/" itself.`}
+    starter={`def resolve(cwd, path):
+    return cwd + "/" + path
+`}
+    wrapSuffix={`
+import sys
+cwd, path = sys.stdin.read().split()
+print(resolve(cwd, path))
+`}
+    hint={`Start from an empty list when path is absolute, otherwise from the parts of cwd. Then walk through the parts of path: skip "" and ".", pop for "..", append anything else.`}
+    solution={`def resolve(cwd, path):
+    parts = [] if path.startswith("/") else [p for p in cwd.split("/") if p]
+    for part in path.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(part)
+    return "/" + "/".join(parts)
+`}
+    tests={[
+      {name: "plain relative", stdin: "/home/student notes.txt", equals: "/home/student/notes.txt"},
+      {name: "absolute ignores cwd", stdin: "/home/student /etc/ssh", equals: "/etc/ssh"},
+      {name: "parent directory", stdin: "/var/log ../tmp", equals: "/var/tmp"},
+      {name: "cannot go above /", stdin: "/home ../../..", equals: "/"},
+      {name: "dots and slashes", stdin: "/usr ./share//doc/./", equals: "/usr/share/doc"},
+      {name: "from the root", stdin: "/ etc", equals: "/etc"},
+    ]}
+  />
+  <CodeExercise
+    title="Expand braces"
+    heading="Expand braces"
+    lang="python"
+    filename="main.py"
+    prompt={`expand(word) returns the list of words Bash makes from one brace expression.
+
+The word has at most one pair of braces, with a prefix before and a suffix after it. Inside the braces is either:
+
+- a list: {a,b,c}, or
+- a numeric range: {1..5}, which may also count down: {3..1}.
+
+A word without braces gives a list with just that word. Print the words separated by spaces.`}
+    starter={`def expand(word):
+    return [word]
+`}
+    wrapSuffix={`
+import sys
+print(" ".join(expand(sys.stdin.read().strip())))
+`}
+    hint={`Find "{" and "}", split the word into prefix, body and suffix. If the body contains "..", build a range with a step of 1 or -1; otherwise split it on commas.`}
+    solution={`def expand(word):
+    start = word.find("{")
+    end = word.find("}", start)
+    if start == -1 or end == -1:
+        return [word]
+    prefix, body, suffix = word[:start], word[start + 1:end], word[end + 1:]
+    if ".." in body:
+        a, b = (int(x) for x in body.split(".."))
+        step = 1 if b >= a else -1
+        items = [str(n) for n in range(a, b + step, step)]
+    else:
+        items = body.split(",")
+    return [prefix + item + suffix for item in items]
+`}
+    tests={[
+      {name: "numeric range", stdin: "file{1..3}.txt", equals: "file1.txt file2.txt file3.txt"},
+      {name: "list", stdin: "{jan,feb,mar}_report", equals: "jan_report feb_report mar_report"},
+      {name: "counting down", stdin: "v{3..1}", equals: "v3 v2 v1"},
+      {name: "no braces", stdin: "plain.txt", equals: "plain.txt"},
+      {name: "suffix only", stdin: "{a,b}.log", equals: "a.log b.log"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: managing files with shell expansion
+
+<GuidedLab id="rh124-lab-managing-files" title="Guided lab: managing files with shell expansion">
+  <LabStep title="Explore the tree">
+
+```bash
+cd /
+ls
+ls -ld /bin /sbin /lib
+cd /var/log; pwd
+cd ../..; pwd
+cd -; pwd
+cd; pwd
+```
+
+Where do `/bin` and `/sbin` point? Write down each `pwd` result.
+
+  </LabStep>
+  <LabStep title="Make many files at once">
+
+```bash
+mkdir -p ~/lab2/{music,video,docs}
+touch ~/lab2/music/song{1..6}.mp3
+touch ~/lab2/video/film{1..3}.avi
+touch ~/lab2/docs/{jan,feb,mar}_{report,budget}.odt
+ls -R ~/lab2
+```
+
+How many files are in `docs`? Explain why.
+
+  </LabStep>
+  <LabStep title="Organize with globs">
+
+```bash
+cd ~/lab2
+mkdir -p archive/q1
+cp docs/*_report.odt archive/q1/
+mv music/song[1-3].mp3 archive/
+rm video/film?.avi
+ls -R
+```
+
+Which files are left in `music`? What is left in `video`?
+
+  </LabStep>
+  <LabStep title="Quoting">
+
+Predict the output of each line first, then run it:
+
+```bash
+echo ~/lab2/docs/*budget*
+echo "~/lab2/docs/*budget*"
+echo "I am $(whoami) on $(hostname)"
+echo 'I am $(whoami)'
+```
+
+  </LabStep>
+  <LabStep title="Clean up">
+
+Remove the whole lab directory in one command, then check with `ls ~` that it is gone.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- One tree from `/`. Config lives in `/etc`, changing data in `/var`, software in `/usr`.
+- Absolute paths start with `/`; relative paths start from `pwd`.
+- `cp -r`, `mv`, `rm -r` and `mkdir -p` do most of the work; `rm` has no undo.
+- Bash expands `*`, `?`, `[...]`, braces, `~`, `$VAR` and `$( )` before the command runs. Single quotes stop all of it.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-files-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Where do you look for the configuration of the SSH server?",
+      choices: ["/var/ssh", "/usr/share/ssh", "/etc/ssh", "/run/ssh"],
+      answer: 2,
+      why: "System configuration lives under /etc. /var is for changing data and /run for the current boot.",
+    },
+    {
+      prompt: "You are in /home/student/docs. Which path names /home/student/music?",
+      choices: ["./music", "../music", "/music", "~music"],
+      answer: 1,
+      why: ".. goes up to /home/student, and music is below it. ~music would mean the home of a user named music.",
+    },
+    {
+      prompt: "Which files does ls report[!0-9].txt match?",
+      choices: [
+        "report1.txt and report2.txt",
+        "reportA.txt, but not report1.txt",
+        "report.txt",
+        "report10.txt",
+      ],
+      answer: 1,
+      why: "[!0-9] is exactly one character that is not a digit. report.txt has none and report10.txt has two.",
+    },
+    {
+      prompt: "What does echo 'Cost: $5 for $(date)' print?",
+      choices: [
+        "Cost: 5 for the current date",
+        "Cost: $5 for $(date)",
+        "Cost: for",
+        "An error, because $5 is not set",
+      ],
+      answer: 1,
+      why: "Inside single quotes nothing is expanded, so the text is printed as written.",
+    },
+    {
+      prompt: "Which command removes a directory old and all files in it?",
+      choices: ["rmdir old", "rm old", "rm -r old", "mv old /dev/null"],
+      answer: 2,
+      why: "rmdir only removes empty directories, and plain rm refuses directories.",
+    },
+  ]}
+/>
+
+**Next:** [Getting Help in Red Hat Enterprise Linux](./getting-help.mdx)

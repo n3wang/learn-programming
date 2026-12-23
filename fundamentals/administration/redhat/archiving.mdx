@@ -1,0 +1,317 @@
+---
+sidebar_position: 12
+title: "Archiving and Copying Files Between Systems"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 12, Lauber, Sweany, Kastl & Hacker
+
+# Archiving and Copying Files Between Systems
+
+Backups, migrations and deployments all come down to two jobs: packing many files into one, and moving files to another machine. `tar` does the first. `scp`, `sftp` and `rsync`, which all run over SSH, do the second.
+
+## tar archives
+
+A **tar archive** is one file that contains many files and directories, with their owners, permissions and dates. It can be compressed.
+
+| Option | Meaning |
+|---|---|
+| `-c` | Create an archive |
+| `-x` | Extract |
+| `-t` | List the contents |
+| `-f FILE` | The archive file. Always give it, and put it right after `f` |
+| `-v` | Verbose: show each file |
+| `-z` / `-j` / `-J` | Compress with gzip / bzip2 / xz |
+| `-C DIR` | Change to DIR first (extract into DIR) |
+| `-p` | Keep permissions on extract (the default for root) |
+
+```bash
+tar -cvf etc.tar /etc                    # pack
+tar -czf etc.tar.gz /etc                 # pack and compress with gzip
+tar -tf etc.tar.gz                       # list (tar detects the compression when reading)
+tar -xzf etc.tar.gz -C /tmp/restore      # unpack into another directory
+tar -xf etc.tar.gz etc/hosts             # unpack one file
+```
+
+| Compression | Option | Name ending | Speed / size |
+|---|---|---|---|
+| gzip | `-z` | `.tar.gz`, `.tgz` | Fastest, largest |
+| bzip2 | `-j` | `.tar.bz2` | Middle |
+| xz | `-J` | `.tar.xz` | Slowest, smallest |
+
+tar removes the leading `/` from names, so `etc.tar` holds `etc/hosts`, not `/etc/hosts`. Extracting never overwrites `/etc` by accident; it creates `etc/` in the current directory.
+
+Archive `/etc` as root: some files there are readable only by root, and a normal user's archive would silently miss them, with only error messages to show it.
+
+## scp and sftp
+
+```bash
+scp file.txt alice@serverb:/tmp/            # local → remote
+scp alice@serverb:/var/log/messages .       # remote → local (needs read access)
+scp -r ~/project alice@serverb:backup/      # a directory; relative paths start at alice's home
+sftp alice@serverb                          # an interactive session
+  sftp> ls
+  sftp> put report.txt
+  sftp> get notes.txt
+  sftp> exit
+```
+
+Both use your SSH setup: keys, `known_hosts` and `sshd` on the server.
+
+:::note scp on RHEL 9
+On RHEL 9, `scp` uses the SFTP protocol underneath. The commands are the same. Prefer `rsync` or `sftp` for anything large or repeated.
+:::
+
+## rsync
+
+`rsync` copies only what has changed, which makes it ideal for repeated backups and for big directories.
+
+```bash
+rsync -av /var/www/ serverb:/srv/www/      # -a archive mode, -v verbose
+rsync -avn /var/www/ serverb:/srv/www/     # -n dry run: show, change nothing
+rsync -av --delete src/ dest/              # also delete files in dest that are gone from src
+```
+
+`-a` keeps permissions, times, owners (as root), links and recurses into directories. Add `-A` for ACLs and `-X` for SELinux contexts.
+
+### The trailing slash
+
+The slash at the end of the **source** changes the result:
+
+| Command | Result |
+|---|---|
+| `rsync -a web dest/` | Copies the directory itself: `dest/web/index.html` |
+| `rsync -a web/ dest/` | Copies its **contents**: `dest/index.html` |
+
+A slash at the end of the destination makes no difference. Always test with `-n` first, especially with `--delete`.
+
+<MultipleChoice
+  id="rh124-archive-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "Which command lists the contents of backup.tar.xz without extracting it?",
+      choices: ["tar -xf backup.tar.xz", "tar -tf backup.tar.xz", "tar -cJf backup.tar.xz", "tar -vf backup.tar.xz"],
+      answer: 1,
+      why: "-t lists. -x would extract and -c would overwrite the archive with a new one.",
+    },
+  ]}
+/>
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Build the tar command"
+    heading="Build the tar command"
+    lang="python"
+    filename="main.py"
+    prompt={`tar_command(action, archive, target) returns the tar command line.
+
+- action is "create", "list" or "extract".
+- The compression option comes from the archive name: .tar.gz or .tgz → z, .tar.bz2 → j, .tar.xz → J, .tar → none.
+- create: tar -c[z|j|J]f ARCHIVE TARGET
+- list: tar -t[z|j|J]f ARCHIVE (target is "-" and ignored)
+- extract: tar -x[z|j|J]f ARCHIVE -C TARGET
+- Any other archive name: return "unknown archive".`}
+    starter={`def tar_command(action, archive, target):
+    return "tar -cf " + archive + " " + target
+`}
+    wrapSuffix={`
+import sys
+print(tar_command(*sys.stdin.read().split()))
+`}
+    hint={`Keep a list of (ending, letter) pairs and find the first one for which archive.endswith(ending) is true.`}
+    solution={`ENDINGS = [(".tar.gz", "z"), (".tgz", "z"), (".tar.bz2", "j"), (".tar.xz", "J"), (".tar", "")]
+
+def tar_command(action, archive, target):
+    for ending, letter in ENDINGS:
+        if archive.endswith(ending):
+            break
+    else:
+        return "unknown archive"
+    if action == "create":
+        return "tar -c%sf %s %s" % (letter, archive, target)
+    if action == "list":
+        return "tar -t%sf %s" % (letter, archive)
+    return "tar -x%sf %s -C %s" % (letter, archive, target)
+`}
+    tests={[
+      {name: "gzip create", stdin: "create etc.tar.gz /etc", equals: "tar -czf etc.tar.gz /etc"},
+      {name: "tgz list", stdin: "list home.tgz -", equals: "tar -tzf home.tgz"},
+      {name: "bzip2 extract", stdin: "extract logs.tar.bz2 /tmp/restore", equals: "tar -xjf logs.tar.bz2 -C /tmp/restore"},
+      {name: "xz create", stdin: "create site.tar.xz /var/www", equals: "tar -cJf site.tar.xz /var/www"},
+      {name: "plain tar", stdin: "create plain.tar /srv", equals: "tar -cf plain.tar /srv"},
+      {name: "not a tar file", stdin: "extract data.zip /tmp", equals: "unknown archive"},
+    ]}
+  />
+  <CodeExercise
+    title="Where does rsync put the files?"
+    heading="Where does rsync put the files?"
+    lang="python"
+    filename="main.py"
+    prompt={`rsync_targets(source, dest, files) returns where each file ends up.
+
+- source is a directory path, with or without a trailing slash, such as "web" or "web/".
+- dest is the destination directory, with or without a trailing slash.
+- files are paths relative to source, such as "index.html" or "img/logo.png".
+
+Rules:
+- Source without a trailing slash: the directory itself is copied, so dest/BASENAME/file.
+  (BASENAME is the last part of source.)
+- Source with a trailing slash: only its contents: dest/file.
+- A trailing slash on dest makes no difference; never print a double slash.
+
+Return the paths in the order of files.`}
+    starter={`def rsync_targets(source, dest, files):
+    return [dest + "/" + f for f in files]
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+source, dest = lines[0].split()
+print(" ".join(rsync_targets(source, dest, lines[1].split())))
+`}
+    hint={`Decide the prefix once: dest.rstrip("/") plus, if source has no trailing slash, "/" and the last part of source.`}
+    solution={`def rsync_targets(source, dest, files):
+    base = dest.rstrip("/") or "/"
+    if not source.endswith("/"):
+        name = source.rstrip("/").split("/")[-1]
+        base = base.rstrip("/") + "/" + name
+    return [base.rstrip("/") + "/" + f for f in files]
+`}
+    tests={[
+      {name: "copy the directory", stdin: "web backup\nindex.html img/logo.png", equals: "backup/web/index.html backup/web/img/logo.png"},
+      {name: "copy the contents", stdin: "web/ backup\nindex.html img/logo.png", equals: "backup/index.html backup/img/logo.png"},
+      {name: "dest slash is ignored", stdin: "web backup/\nindex.html", equals: "backup/web/index.html"},
+      {name: "absolute paths", stdin: "/var/www/html /srv/mirror/\nindex.html", equals: "/srv/mirror/html/index.html"},
+      {name: "contents of absolute path", stdin: "/var/www/html/ /srv/mirror\nindex.html", equals: "/srv/mirror/index.html"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: archiving and copying files
+
+You need `servera` and `serverb`, with the SSH keys from Chapter 9.
+
+<GuidedLab id="rh124-lab-archiving" title="Guided lab: archiving and copying files between systems">
+  <LabStep title="Back up /etc three ways">
+
+```bash
+sudo tar -czf /root/etc.tar.gz /etc
+sudo tar -cjf /root/etc.tar.bz2 /etc
+sudo tar -cJf /root/etc.tar.xz /etc
+sudo ls -lh /root/etc.tar.*
+```
+
+Which file is smallest? Time one of them with `time` to compare speed.
+
+  </LabStep>
+  <LabStep title="List and restore">
+
+```bash
+sudo tar -tzf /root/etc.tar.gz | head
+sudo mkdir /tmp/restore
+sudo tar -xzf /root/etc.tar.gz -C /tmp/restore
+sudo ls -l /tmp/restore/etc/hosts /etc/hosts
+sudo tar -xzf /root/etc.tar.gz -C /tmp/restore etc/ssh/sshd_config
+```
+
+Did the restored files keep their owners and permissions? Why is there no leading `/` in the names?
+
+  </LabStep>
+  <LabStep title="Copy with scp and sftp">
+
+```bash
+scp /etc/hosts student@serverb:/tmp/hosts-from-a
+ssh student@serverb ls -l /tmp/hosts-from-a
+scp student@serverb:/etc/os-release ~/os-release-b
+sftp student@serverb
+```
+
+In `sftp`, run `pwd`, `lpwd`, `put ~/os-release-b`, `ls -l` and `exit`.
+
+  </LabStep>
+  <LabStep title="Synchronize with rsync">
+
+```bash
+mkdir -p ~/site/img; echo hello > ~/site/index.html; touch ~/site/img/logo.png
+rsync -avn ~/site student@serverb:mirror1/
+rsync -av ~/site student@serverb:mirror1/
+rsync -av ~/site/ student@serverb:mirror2/
+ssh student@serverb 'find mirror1 mirror2'
+```
+
+Explain the difference between `mirror1` and `mirror2`. Run the second `rsync` again. How many files did it send this time?
+
+  </LabStep>
+  <LabStep title="Mirror deletions">
+
+```bash
+rm ~/site/img/logo.png
+rsync -avn --delete ~/site/ student@serverb:mirror2/
+rsync -av --delete ~/site/ student@serverb:mirror2/
+```
+
+What did the dry run tell you it would delete?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `tar -c`, `-t`, `-x` with `-f ARCHIVE`; add `z`, `j` or `J` to compress. `-C` picks where to extract.
+- Archive system files as root, or some will be missing.
+- `scp` and `sftp` copy over SSH; remote paths look like `user@host:path`.
+- `rsync -av` copies only changes. A trailing slash on the source means "the contents".
+- Use `rsync -n` before `--delete`.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-archive-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Which line creates a bzip2-compressed archive of /home?",
+      choices: ["tar -czf home.tar.bz2 /home", "tar -cjf home.tar.bz2 /home", "tar -xjf home.tar.bz2 /home", "tar -cJf home.tar.bz2 /home"],
+      answer: 1,
+      why: "-j selects bzip2. -z is gzip and -J is xz; the name alone does not choose the compression when creating.",
+    },
+    {
+      prompt: "You extract etc.tar.gz in /tmp. Where does the hosts file end up?",
+      choices: ["/etc/hosts, overwriting it", "/tmp/etc/hosts", "/tmp/hosts", "Nowhere; tar asks first"],
+      answer: 1,
+      why: "tar stored relative names (etc/hosts), so they are created below the current directory.",
+    },
+    {
+      prompt: "rsync -av /data/ backup:/srv/data copies /data/a.txt to where?",
+      choices: ["/srv/data/data/a.txt", "/srv/data/a.txt", "/srv/a.txt", "/data/a.txt on backup"],
+      answer: 1,
+      why: "The trailing slash on the source copies the contents of /data into the destination.",
+    },
+    {
+      prompt: "Why is rsync better than scp for a nightly copy of a large directory?",
+      choices: [
+        "rsync is the only one that encrypts",
+        "rsync sends only the files and parts that changed",
+        "scp cannot copy directories",
+        "rsync does not need SSH",
+      ],
+      answer: 1,
+      why: "After the first run rsync transfers only differences, which is far faster. Both use SSH for encryption.",
+    },
+    {
+      prompt: "What does --delete do in rsync?",
+      choices: [
+        "Deletes the source files after copying",
+        "Removes files from the destination that no longer exist in the source",
+        "Deletes the archive when done",
+        "Deletes files that have not changed",
+      ],
+      answer: 1,
+      why: "It makes the destination an exact mirror. Test with -n first, because a wrong path can empty a directory.",
+    },
+  ]}
+/>
+
+**Next:** [Installing and Updating Software](./software-packages.mdx)

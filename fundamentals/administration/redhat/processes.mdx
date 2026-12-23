@@ -1,0 +1,367 @@
+---
+sidebar_position: 7
+title: "Monitoring and Managing Processes"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 7, Lauber, Sweany, Kastl & Hacker
+
+# Monitoring and Managing Processes
+
+A **process** is a running program. When a server is slow, a service hangs, or a user left a job running, you need to find the process, understand its state and, if necessary, stop it. This chapter covers listing processes, job control in the shell, signals, and reading the system load.
+
+## What a process has
+
+| Part | Meaning |
+|---|---|
+| **PID** | Its unique number |
+| **PPID** | The PID of the parent that started it. Every process descends from PID 1, `systemd` |
+| **User** | The account it runs as; it has that account's rights |
+| **State** | What it is doing now (see below) |
+| Memory, open files, environment | Its own resources |
+
+### States
+
+| Code in `ps` | State | Meaning |
+|---|---|---|
+| `R` | Running or runnable | On a CPU, or waiting for one |
+| `S` | Sleeping (interruptible) | Waiting for something: input, a timer, the network |
+| `D` | Uninterruptible sleep | Waiting for hardware, usually disk. Cannot be killed while in this state |
+| `T` | Stopped | Paused by a signal, for example **Ctrl+Z** |
+| `Z` | Zombie | Finished, but its parent has not yet collected its exit status |
+
+## Listing processes
+
+```bash
+ps aux                   # all processes, BSD style: USER PID %CPU %MEM ... STAT ... COMMAND
+ps -ef                   # all processes, UNIX style, with PPID
+ps -ef --forest          # as a tree
+ps -o pid,ppid,stat,cmd -u alice
+pgrep -l sshd            # PIDs by name
+pstree -p                # the whole tree
+```
+
+`ps` takes a snapshot. `top` keeps updating.
+
+## Job control
+
+A shell can run several **jobs**. The one in the **foreground** owns the terminal; jobs in the **background** run without it.
+
+| Action | Command |
+|---|---|
+| Start in the background | `sleep 600 &` |
+| List the jobs of this shell | `jobs` |
+| Bring job 1 to the foreground | `fg %1` |
+| Pause the foreground job | **Ctrl+Z** |
+| Let a paused job continue in the background | `bg %1` |
+| Interrupt the foreground job | **Ctrl+C** |
+
+```bash
+$ sleep 600 &
+[1] 4512           # job number and PID
+$ jobs
+[1]+  Running      sleep 600 &
+```
+
+Jobs belong to the shell. When you log out they usually end with it. For work that must survive, run it as a service (Chapter 8) or in `tmux`.
+
+## Signals
+
+A **signal** is a message to a process. The process may catch most of them and react, for example by saving its work.
+
+| Number | Name | Default effect | Sent by |
+|---|---|---|---|
+| 1 | `HUP` | Terminate; daemons often **reload their configuration** | `kill -HUP` |
+| 2 | `INT` | Interrupt | **Ctrl+C** |
+| 9 | `KILL` | Terminate at once. **Cannot be caught** | `kill -9` |
+| 15 | `TERM` | Ask politely to terminate. **The default** | `kill` |
+| 18 | `CONT` | Continue a stopped process | `fg`, `bg` |
+| 19 | `STOP` | Pause. Cannot be caught | `kill -STOP` |
+| 20 | `TSTP` | Pause from the terminal | **Ctrl+Z** |
+
+```bash
+kill 4512              # TERM
+kill -9 4512           # KILL: last resort, no cleanup
+kill -l                # list all signals
+killall sleep          # by name
+pkill -u alice         # every process of a user
+pkill -t pts/1         # every process on one terminal
+```
+
+Always try `TERM` first and `KILL` only if the process does not react. A killed process cannot remove temporary files or finish writing.
+
+### Logging a user out
+
+```bash
+w                      # who is logged in, from where, and what they run
+pkill -SIGKILL -u bob  # end all of bob's processes
+```
+
+## Load average
+
+The **load average** is the average number of processes that are running, waiting for a CPU, or in state `D` (waiting for disk). Linux reports it over the last 1, 5 and 15 minutes:
+
+```bash
+$ uptime
+ 10:15:01 up 3 days,  2:11,  2 users,  load average: 2.92, 4.48, 5.20
+$ nproc
+4
+```
+
+Divide by the number of CPUs to judge it. Here 5.20 / 4 = 1.30 over 15 minutes: on average more than one process wanted each CPU, so some had to wait. The three numbers also show the trend: 2.92 is below 5.20, so the load is going down.
+
+### top
+
+| Key in `top` | Action |
+|---|---|
+| **P** / **M** | Sort by CPU / by memory |
+| **k** | Kill a process (asks for PID and signal) |
+| **r** | Renice a process |
+| **1** | Show each CPU separately |
+| **q** | Quit |
+
+<MultipleChoice
+  id="rh124-proc-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "A program is stuck in the foreground. You want it paused, then running in the background. Which keys and command?",
+      choices: ["Ctrl+C, then bg", "Ctrl+Z, then bg", "Ctrl+Z, then fg", "Ctrl+D, then jobs"],
+      answer: 1,
+      why: "Ctrl+Z sends TSTP and pauses it; bg sends CONT and lets it run in the background. Ctrl+C would end it.",
+    },
+  ]}
+/>
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Judge the load average"
+    heading="Judge the load average"
+    lang="python"
+    filename="main.py"
+    prompt={`judge(uptime_line, cpus) reads the three load averages at the end of an uptime line.
+
+Return a string with:
+- the 1, 5 and 15 minute loads divided by cpus, each with 2 decimals, separated by spaces;
+- then "overloaded" if the 15-minute value per CPU is above 1.00, else "ok";
+- then "rising" if the 1-minute load is higher than the 15-minute load, "falling" if lower, "steady" if equal.
+
+Example: "0.73 1.12 1.30 overloaded falling"`}
+    starter={`def judge(uptime_line, cpus):
+    return "0.00 0.00 0.00 ok steady"
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+print(judge(lines[0], int(lines[1])))
+`}
+    hint={`Take the text after "load average:", split it on commas, and convert each part with float().`}
+    solution={`def judge(uptime_line, cpus):
+    loads = [float(x) for x in uptime_line.split("load average:")[1].split(",")]
+    per = [x / cpus for x in loads]
+    state = "overloaded" if per[2] > 1.0 else "ok"
+    if loads[0] > loads[2]:
+        trend = "rising"
+    elif loads[0] < loads[2]:
+        trend = "falling"
+    else:
+        trend = "steady"
+    return " ".join("%.2f" % x for x in per) + " " + state + " " + trend
+`}
+    tests={[
+      {name: "four CPUs, busy, falling", stdin: " 10:15:01 up 3 days,  2:11,  2 users,  load average: 2.92, 4.48, 5.20\n4", equals: "0.73 1.12 1.30 overloaded falling"},
+      {name: "one CPU, rising", stdin: " 08:00:00 up 1:02,  1 user,  load average: 0.90, 0.40, 0.20\n1", equals: "0.90 0.40 0.20 ok rising"},
+      {name: "exactly 1.00 is ok", stdin: " 12:00:00 up 10 min,  1 user,  load average: 2.00, 2.00, 2.00\n2", equals: "1.00 1.00 1.00 ok steady"},
+      {name: "same load, more CPUs", stdin: " 12:00:00 up 10 min,  1 user,  load average: 6.00, 6.00, 6.00\n8", equals: "0.75 0.75 0.75 ok steady"},
+    ]}
+  />
+  <CodeExercise
+    title="Which signal does kill send?"
+    heading="Which signal does kill send?"
+    lang="python"
+    filename="main.py"
+    prompt={`signal_of(command) takes a kill command line and returns "NUMBER NAME" for the signal it sends.
+
+Known signals: 1 HUP, 2 INT, 9 KILL, 15 TERM, 18 CONT, 19 STOP, 20 TSTP.
+
+The signal may be given as:
+- nothing (kill 1234): the default, 15 TERM
+- a number: kill -9 1234
+- a name: kill -HUP 1234 or kill -SIGHUP 1234 (case does not matter)
+- with -s: kill -s TERM 1234
+
+Return "unknown" for any other signal.`}
+    starter={`def signal_of(command):
+    return "15 TERM"
+`}
+    wrapSuffix={`
+import sys
+print(signal_of(sys.stdin.read().strip()))
+`}
+    hint={`Split the line into words. If the second word starts with "-", it names the signal (or is -s, and the next word does). Strip a leading "SIG".`}
+    solution={`SIGNALS = {1: "HUP", 2: "INT", 9: "KILL", 15: "TERM", 18: "CONT", 19: "STOP", 20: "TSTP"}
+BY_NAME = {name: num for num, name in SIGNALS.items()}
+
+def signal_of(command):
+    words = command.split()
+    spec = None
+    if len(words) > 1 and words[1].startswith("-"):
+        spec = words[2] if words[1] == "-s" else words[1][1:]
+    if spec is None:
+        return "15 TERM"
+    if spec.isdigit():
+        num = int(spec)
+        return "%d %s" % (num, SIGNALS[num]) if num in SIGNALS else "unknown"
+    name = spec.upper()
+    if name.startswith("SIG"):
+        name = name[3:]
+    if name in BY_NAME:
+        return "%d %s" % (BY_NAME[name], name)
+    return "unknown"
+`}
+    tests={[
+      {name: "default", stdin: "kill 4512", equals: "15 TERM"},
+      {name: "number", stdin: "kill -9 4512", equals: "9 KILL"},
+      {name: "name", stdin: "kill -HUP 880", equals: "1 HUP"},
+      {name: "SIG prefix, lower case", stdin: "kill -sigcont 880", equals: "18 CONT"},
+      {name: "with -s", stdin: "kill -s STOP 880", equals: "19 STOP"},
+      {name: "unknown", stdin: "kill -USR9 880", equals: "unknown"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: monitoring and managing processes
+
+<GuidedLab id="rh124-lab-processes" title="Guided lab: monitoring and managing processes">
+  <LabStep title="Explore the process tree">
+
+```bash
+ps -ef | head -n 5
+ps -o pid,ppid,stat,cmd -p $$
+pstree -p | head -n 20
+pgrep -l sshd
+```
+
+What is PID 1? What is the PID of your own shell (`$$`), and of its parent?
+
+  </LabStep>
+  <LabStep title="Job control">
+
+```bash
+sleep 1000 &
+sleep 2000 &
+jobs
+fg %1
+```
+
+Press **Ctrl+Z**, then:
+
+```bash
+jobs
+ps -o pid,stat,cmd -C sleep
+bg %1
+jobs
+```
+
+What state letter did the paused `sleep` have in `ps`?
+
+  </LabStep>
+  <LabStep title="Signals">
+
+```bash
+kill %1
+kill -STOP %2; jobs
+kill -CONT %2; jobs
+kill -9 %2; jobs
+```
+
+Describe what each signal did. Why should `-9` be the last thing you try?
+
+  </LabStep>
+  <LabStep title="Create load and watch it">
+
+Start three busy loops and watch the load climb:
+
+```bash
+nproc
+for i in 1 2 3; do (while :; do :; done) & done
+top
+```
+
+In `top`, press **1** and **P**, and wait about a minute. Note the 1-minute load. Then press **k**, kill one loop with signal 15, and quit with **q**. Kill the rest with `pkill -f 'while :'` or `kill %1 %2 %3`, then run `uptime` and see the 1-minute value fall.
+
+  </LabStep>
+  <LabStep title="End another user's session">
+
+In a second terminal (or a virtual console) log in as `alice`. From your own session:
+
+```bash
+w
+pgrep -l -u alice
+sudo pkill -u alice
+w
+```
+
+What did `w` show before and after?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- Every process has a PID, a parent, a user and a state. `ps aux`, `ps -ef` and `top` show them.
+- `&`, **Ctrl+Z**, `bg`, `fg` and `jobs` manage jobs in one shell.
+- `kill` sends `TERM` by default. Use `KILL` (9) only when `TERM` fails. `HUP` often reloads a daemon.
+- Divide the load average by the number of CPUs. Above 1 per CPU, processes wait.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-proc-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "A process shows state D in ps and ignores kill -9. What is happening?",
+      choices: [
+        "It is a zombie waiting for its parent",
+        "It is waiting for I/O, usually disk, in uninterruptible sleep",
+        "It caught the KILL signal",
+        "It is stopped by Ctrl+Z",
+      ],
+      answer: 1,
+      why: "In state D the process waits inside the kernel and only reacts to signals once the I/O returns. KILL cannot be caught, so that is not the reason.",
+    },
+    {
+      prompt: "Which signal does kill send when you name none?",
+      choices: ["KILL (9)", "HUP (1)", "TERM (15)", "INT (2)"],
+      answer: 2,
+      why: "TERM asks the process to end and lets it clean up first.",
+    },
+    {
+      prompt: "You changed a daemon's configuration and it supports reloading. Which signal is the usual way to make it re-read the file?",
+      choices: ["STOP", "HUP", "KILL", "CONT"],
+      answer: 1,
+      why: "By convention many daemons reload on HUP. With systemd, systemctl reload does this for you.",
+    },
+    {
+      prompt: "A server with 2 CPUs shows load average: 1.50, 1.80, 3.90. What is true?",
+      choices: [
+        "It is idle and getting busier",
+        "It was overloaded over 15 minutes, and the load is going down",
+        "It is overloaded right now and getting worse",
+        "The numbers cannot be judged without the memory use",
+      ],
+      answer: 1,
+      why: "3.90 / 2 = 1.95 per CPU over 15 minutes, which is overloaded. The 1-minute value 1.50 is lower, so the load is falling.",
+    },
+    {
+      prompt: "Which command ends every process of user bob?",
+      choices: ["kill bob", "pkill -u bob", "killall -t bob", "jobs -u bob"],
+      answer: 1,
+      why: "pkill selects processes by criteria, and -u selects by user. kill needs PIDs.",
+    },
+  ]}
+/>
+
+**Next:** [Controlling Services and Daemons](./services.mdx)

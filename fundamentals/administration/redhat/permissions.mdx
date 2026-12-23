@@ -1,0 +1,405 @@
+---
+sidebar_position: 6
+title: "Controlling Access with File System Permissions"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 6, Lauber, Sweany, Kastl & Hacker
+
+# Controlling Access with File System Permissions
+
+Permissions decide who may read, change or run a file. They are the first line of defence on every Linux system. In this chapter you read them, change them, and set up a shared directory where a whole team can work together.
+
+## Reading a permission string
+
+```text
+-rw-r-----. 1 alice developers 1200 Jan 10 09:00 plan.txt
+│└┬┘└┬┘└┬┘
+│ │  │  └── other: everyone else
+│ │  └───── group: members of the file's group (developers)
+│ └──────── user:  the owner (alice)
+└────────── type: - file, d directory, l symbolic link
+```
+
+The dot at the end means the file has an SELinux context. Each set has three positions:
+
+| Letter | On a file | On a directory |
+|---|---|---|
+| **r** read | Read the content | List the names in it (`ls`) |
+| **w** write | Change the content | Create, rename and **delete** files in it |
+| **x** execute | Run it as a program | Enter it (`cd`) and reach files inside |
+
+Two rules surprise people:
+
+- **Deleting a file needs `w` on the directory**, not on the file. Anyone with write access to a directory can delete any file in it (unless the sticky bit is set, see below).
+- **Only one set applies.** Linux checks: are you the owner? Then the user set decides, and nothing else. Otherwise, are you in the group? Then the group set decides. Otherwise, the other set. An owner with `---` is refused even if `other` has `rwx`.
+
+Root ignores these permissions.
+
+## Changing permissions with chmod
+
+**Symbolic form:** who (`u`, `g`, `o`, `a`), how (`+`, `-`, `=`), what (`r`, `w`, `x`).
+
+```bash
+chmod u+x script.sh        # owner may run it
+chmod go-rw secret.txt     # group and others lose read and write
+chmod a=r notice.txt       # everyone exactly read-only
+chmod -R g+rX shared/      # X: execute only on directories (and files already executable)
+```
+
+**Numeric form:** each set is a digit, the sum of r=4, w=2, x=1.
+
+| Digits | String | Typical use |
+|---|---|---|
+| 644 | `rw-r--r--` | Normal file |
+| 600 | `rw-------` | Private file, such as an SSH key |
+| 755 | `rwxr-xr-x` | Program or public directory |
+| 750 | `rwxr-x---` | Directory for owner and group only |
+| 700 | `rwx------` | Private directory |
+
+## Changing ownership
+
+```bash
+sudo chown alice plan.txt               # new owner
+sudo chown alice:developers plan.txt    # owner and group
+sudo chown -R :developers /srv/project  # group only, recursively
+chgrp developers plan.txt               # group only
+```
+
+Only root may give a file away to another user. The owner may change the group to a group they belong to.
+
+## Special permissions
+
+| Bit | Value | On a file | On a directory | Shown as |
+|---|---|---|---|---|
+| **setuid** | 4000 | Runs as the **file's owner** (e.g. `passwd` runs as root) | — | `s` in the user x position |
+| **setgid** | 2000 | Runs as the file's group | **New files inherit the directory's group** | `s` in the group x position |
+| **sticky** | 1000 | — | Only a file's owner (or root) may delete it (e.g. `/tmp`) | `t` in the other x position |
+
+A capital `S` or `T` means the special bit is set but the execute bit under it is not.
+
+```bash
+ls -l /usr/bin/passwd    # -rwsr-xr-x
+ls -ld /tmp              # drwxrwxrwt
+chmod 2770 /srv/project  # setgid + rwxrwx---
+chmod g+s,o+t dir
+```
+
+## Default permissions and umask
+
+New files start from `666` (rw for all) and new directories from `777`. The **umask** removes bits from that start:
+
+| umask | New file | New directory |
+|---|---|---|
+| `0022` (root on RHEL 9) | 644 | 755 |
+| `0002` (regular users on RHEL 9) | 664 | 775 |
+| `0077` | 600 | 700 |
+| `0027` | 640 | 750 |
+
+The umask **removes** bits; it is not plain subtraction. With umask `0033`, a file gets `666` with the bits `033` turned off, which is `644`, not `633`. New files never get `x` from the defaults.
+
+```bash
+umask           # show it
+umask 027       # change it for this shell
+```
+
+To make it permanent, set it in `~/.bashrc`, or for everyone in a file under `/etc/profile.d/`.
+
+## A shared team directory
+
+Put the pieces together: a directory where every member of `developers` can create files, every file belongs to the group automatically, and outsiders see nothing.
+
+```bash
+sudo mkdir /srv/project
+sudo chown root:developers /srv/project
+sudo chmod 2770 /srv/project     # setgid so new files get group developers
+# each member keeps umask 0002, so new files are group-writable (664)
+```
+
+<MultipleChoice
+  id="rh124-perm-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "alice (in group developers) opens a file owned by bob:developers with mode rw----r--. Order the checks Linux makes (top = first).",
+      items: [
+        "Is alice root? No",
+        "Is alice the owner, bob? No",
+        "Is alice in the file's group, developers? Yes: use the group set ---",
+        "Access denied: the other set is never checked",
+      ],
+      why: "Linux stops at the first set that matches. Being in the group means the group set decides, even though other would allow reading.",
+    },
+  ]}
+/>
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Permission string to octal"
+    heading="Permission string to octal"
+    lang="python"
+    filename="main.py"
+    prompt={`to_octal(perm) turns the nine permission letters shown by ls -l into a four-digit octal string.
+
+- r=4, w=2, x=1 in each of the three sets.
+- s in the user set means setuid (4000) and x; S means setuid without x.
+- s in the group set means setgid (2000) and x; S means setgid without x.
+- t in the other set means sticky (1000) and x; T means sticky without x.
+- Return four digits, such as "0644" or "2770".`}
+    starter={`def to_octal(perm):
+    return "0000"
+`}
+    wrapSuffix={`
+import sys
+print(to_octal(sys.stdin.read().strip()))
+`}
+    hint={`Handle the three sets with one loop. For the third letter of set i, a lower-case special letter adds both the special bit and 1; an upper-case one adds only the special bit.`}
+    solution={`def to_octal(perm):
+    special = 0
+    digits = []
+    bits = [4, 2, 1]  # setuid, setgid, sticky, by set
+    for i in range(3):
+        chunk = perm[i * 3:i * 3 + 3]
+        value = 0
+        if chunk[0] == "r":
+            value += 4
+        if chunk[1] == "w":
+            value += 2
+        third = chunk[2]
+        if third in ("x", "s", "t"):
+            value += 1
+        if third in ("s", "S", "t", "T"):
+            special += bits[i]
+        digits.append(str(value))
+    return str(special) + "".join(digits)
+`}
+    tests={[
+      {name: "normal file", stdin: "rw-r--r--", equals: "0644"},
+      {name: "private directory", stdin: "rwx------", equals: "0700"},
+      {name: "setuid program", stdin: "rwsr-xr-x", equals: "4755"},
+      {name: "shared setgid directory", stdin: "rwxrws---", equals: "2770"},
+      {name: "sticky /tmp", stdin: "rwxrwxrwt", equals: "1777"},
+      {name: "capital S has no x", stdin: "rw-r-Sr--", equals: "2644"},
+      {name: "capital T has no x", stdin: "rwxr-xr-T", equals: "1754"},
+    ]}
+  />
+  <CodeExercise
+    title="Apply the umask"
+    heading="Apply the umask"
+    lang="python"
+    filename="main.py"
+    prompt={`defaults(umask) returns the modes that a new file and a new directory get, as "file dir", for example "644 755".
+
+- umask is an octal string such as "0022" or "027".
+- Files start from 666, directories from 777.
+- The umask removes bits: mode = start AND NOT umask. Do not subtract digits.
+- Print each mode as three octal digits.`}
+    starter={`def defaults(umask):
+    u = int(umask)
+    return str(666 - u) + " " + str(777 - u)
+`}
+    wrapSuffix={`
+import sys
+print(defaults(sys.stdin.read().strip()))
+`}
+    hint={`int(umask, 8) reads octal. Use 0o666 & ~mask, and format with "%03o".`}
+    solution={`def defaults(umask):
+    mask = int(umask, 8)
+    file_mode = 0o666 & ~mask
+    dir_mode = 0o777 & ~mask
+    return "%03o %03o" % (file_mode, dir_mode)
+`}
+    tests={[
+      {name: "root default", stdin: "0022", equals: "644 755"},
+      {name: "user default", stdin: "0002", equals: "664 775"},
+      {name: "private", stdin: "077", equals: "600 700"},
+      {name: "group read only", stdin: "027", equals: "640 750"},
+      {name: "not digit subtraction", stdin: "0033", equals: "644 744"},
+      {name: "mask everything", stdin: "0777", equals: "000 000"},
+    ]}
+  />
+  <CodeExercise
+    title="Who may read this file?"
+    heading="Who may read this file?"
+    lang="python"
+    filename="main.py"
+    prompt={`can(user, groups, owner, group, mode, action) answers "yes" or "no" the way Linux decides.
+
+- groups is the list of all groups of user.
+- mode is three octal digits, such as "640".
+- action is "r", "w" or "x".
+- root may always read and write. root may execute only if at least one x bit is set.
+- Otherwise exactly one set applies: user set if user is the owner, else group set if group is in groups, else other set.`}
+    starter={`def can(user, groups, owner, group, mode, action):
+    return "yes"
+`}
+    wrapSuffix={`
+import sys
+user, groups, owner, group, mode, action = sys.stdin.read().split()
+print(can(user, groups.split(","), owner, group, mode, action))
+`}
+    hint={`Pick the digit first: mode[0], mode[1] or mode[2]. Then test the bit 4, 2 or 1 for r, w or x.`}
+    solution={`def can(user, groups, owner, group, mode, action):
+    bit = {"r": 4, "w": 2, "x": 1}[action]
+    digits = [int(d) for d in mode]
+    if user == "root":
+        if action != "x":
+            return "yes"
+        return "yes" if any(d & 1 for d in digits) else "no"
+    if user == owner:
+        digit = digits[0]
+    elif group in groups:
+        digit = digits[1]
+    else:
+        digit = digits[2]
+    return "yes" if digit & bit else "no"
+`}
+    tests={[
+      {name: "owner reads", stdin: "alice alice,developers alice developers 640 r", equals: "yes"},
+      {name: "group cannot write", stdin: "bob bob,developers alice developers 640 w", equals: "no"},
+      {name: "other is denied", stdin: "carol carol alice developers 640 r", equals: "no"},
+      {name: "group set wins over other", stdin: "bob bob,developers alice developers 604 r", equals: "no"},
+      {name: "owner set wins over other", stdin: "alice alice alice developers 077 r", equals: "no"},
+      {name: "root reads anything", stdin: "root root alice developers 000 r", equals: "yes"},
+      {name: "root needs some x", stdin: "root root alice developers 644 x", equals: "no"},
+      {name: "root runs if anyone may", stdin: "root root alice developers 744 x", equals: "yes"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: controlling access to files
+
+This lab uses the `developers` group and the users `alice` and `bob` from the previous chapter. Create them again if you removed them.
+
+<GuidedLab id="rh124-lab-permissions" title="Guided lab: controlling access with permissions">
+  <LabStep title="Read permissions">
+
+```bash
+ls -l /etc/passwd /etc/shadow /usr/bin/passwd
+ls -ld /tmp /root /home/*
+```
+
+Write each mode in octal. Why can every user run `passwd`, though it changes `/etc/shadow`, which only root can write?
+
+  </LabStep>
+  <LabStep title="Only one set applies">
+
+```bash
+echo secret > ~/test.txt
+chmod 077 ~/test.txt
+ls -l ~/test.txt
+cat ~/test.txt
+chmod 600 ~/test.txt
+```
+
+Why did `cat` fail although "other" had full rights?
+
+  </LabStep>
+  <LabStep title="Write on the directory">
+
+```bash
+mkdir ~/drop; chmod 777 ~/drop
+touch ~/drop/mine; chmod 444 ~/drop/mine
+sudo -u alice rm -f /home/student/drop/mine
+ls ~/drop
+```
+
+`alice` could not write the file. Could she delete it? Now add the sticky bit with `chmod +t ~/drop` and repeat. What changed? (If `alice` cannot reach your home, run `chmod 711 ~` first.)
+
+  </LabStep>
+  <LabStep title="Umask">
+
+```bash
+umask
+touch a; mkdir d; ls -ld a d
+umask 027
+touch b; mkdir e; ls -ld b e
+umask 0002
+```
+
+Compare the modes with the table above.
+
+  </LabStep>
+  <LabStep title="Build the shared directory">
+
+```bash
+sudo mkdir /srv/project
+sudo chown root:developers /srv/project
+sudo chmod 2770 /srv/project
+sudo -u alice touch /srv/project/alice.txt
+sudo -u bob touch /srv/project/bob.txt
+sudo -u bob sh -c 'echo edit by bob >> /srv/project/alice.txt'
+ls -l /srv/project
+ls /srv/project     # as student, who is not a member
+```
+
+Which group owns the new files, and why? Could `bob` edit `alice.txt`? What did `student` see?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- The string has three sets: user, group, other. Only the first set that matches applies.
+- On directories, `w` allows creating and deleting files, and `x` allows entering.
+- `chmod` takes symbols (`g+w`) or digits (`640`); `chown user:group` changes ownership.
+- setgid on a directory makes new files inherit its group; the sticky bit protects files from deletion by others.
+- The umask removes bits from 666 (files) and 777 (directories).
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-perm-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "What does chmod 750 report.sh give?",
+      choices: ["rwxr-x---", "rwxr-xr-x", "rw-r-----", "rwxrw----"],
+      answer: 0,
+      why: "7 = rwx, 5 = r-x (4+1), 0 = ---.",
+    },
+    {
+      prompt: "A directory has mode drwxr-xr-x and belongs to root. Can user alice delete a file in it that she owns?",
+      choices: [
+        "Yes, she owns the file",
+        "No, deleting needs write permission on the directory",
+        "Yes, if the file has w for the owner",
+        "Only if the sticky bit is set",
+      ],
+      answer: 1,
+      why: "Deleting changes the directory, so it is the directory's w bit that counts. Owning the file does not help.",
+    },
+    {
+      prompt: "Members of a team keep creating files that belong to their private groups instead of the team group. What is the fix?",
+      choices: [
+        "Set the sticky bit on the directory",
+        "Set the setgid bit on the directory",
+        "Set the setuid bit on the directory",
+        "Give the directory mode 777",
+      ],
+      answer: 1,
+      why: "With setgid on a directory, new files inherit the directory's group.",
+    },
+    {
+      prompt: "With umask 0027, what mode does a new file get?",
+      choices: ["640", "750", "639", "620"],
+      answer: 0,
+      why: "666 with the bits 027 removed is 640. Directories would get 750.",
+    },
+    {
+      prompt: "ls shows rwsr-xr-x on a program owned by root. What does that mean?",
+      choices: [
+        "It can only be run by root",
+        "It runs with root's rights, whoever starts it",
+        "Only the owner may delete it",
+        "Its group is inherited by new files",
+      ],
+      answer: 1,
+      why: "The s in the user execute position is setuid: the program runs as its owner. That is how passwd can update /etc/shadow.",
+    },
+  ]}
+/>
+
+**Next:** [Monitoring and Managing Processes](./processes.mdx)

@@ -1,0 +1,287 @@
+---
+sidebar_position: 8
+title: "Controlling Services and Daemons"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 8, Lauber, Sweany, Kastl & Hacker
+
+# Controlling Services and Daemons
+
+A **daemon** is a process that runs in the background and waits for work: `sshd` waits for logins, `chronyd` keeps the clock right, `httpd` answers web requests. On RHEL 7 and later all of them are started and watched by **systemd**, and you control them with `systemctl`.
+
+## systemd and units
+
+systemd is process 1. It starts the system and everything on it. What it manages is described in **units**. The suffix of the name tells the type:
+
+| Type | Example | Describes |
+|---|---|---|
+| `.service` | `sshd.service` | A daemon or a one-time task |
+| `.socket` | `cups.socket` | A network or local socket; systemd starts the service on the first connection |
+| `.target` | `multi-user.target` | A group of units, a state of the system to reach |
+| `.timer` | `logrotate.timer` | Starts a service on a schedule, like cron |
+| `.mount`, `.path`, `.device` | | Mount points, watched paths, devices |
+
+Unit files come with packages in `/usr/lib/systemd/system/`. Your own files and overrides go in `/etc/systemd/system/`, which wins.
+
+## Looking at units
+
+```bash
+systemctl                                  # active units
+systemctl list-units --type=service --all  # all services, also inactive
+systemctl list-unit-files --type=service   # installed services and whether they are enabled
+systemctl --failed                         # units that failed
+systemctl status sshd                      # details, main PID and the last log lines
+systemctl is-active sshd                   # just "active" or "inactive"
+systemctl is-enabled sshd                  # just "enabled" or "disabled"
+```
+
+The **status** has two separate questions:
+
+| Word | Question | Possible answers |
+|---|---|---|
+| **Active** | Is it running **now**? | `active (running)`, `active (exited)` for one-time tasks, `active (waiting)`, `inactive (dead)`, `failed` |
+| **Loaded … ; enabled** | Will it start **at boot**? | `enabled`, `disabled`, `static` (cannot be enabled; another unit starts it), `masked` |
+
+## Controlling services
+
+| Command | Effect | Survives a reboot? |
+|---|---|---|
+| `systemctl start httpd` | Start now | No |
+| `systemctl stop httpd` | Stop now | No |
+| `systemctl restart httpd` | Stop and start; connections are cut | No |
+| `systemctl reload httpd` | Re-read the configuration without stopping | No |
+| `systemctl enable httpd` | Start at every boot | Yes |
+| `systemctl disable httpd` | Do not start at boot | Yes |
+| `systemctl enable --now httpd` | Enable and start in one step | Yes |
+| `systemctl mask httpd` | Make it impossible to start, by hand or as a dependency | Yes |
+| `systemctl unmask httpd` | Undo the mask | Yes |
+
+:::tip Start is not enable
+`start` changes the present, `enable` changes the future. After installing a service you nearly always want both: `systemctl enable --now NAME`.
+:::
+
+`enable` creates a symbolic link in `/etc/systemd/system/*.target.wants/`. `mask` links the unit to `/dev/null`, so systemd cannot find a real file to start.
+
+Use `reload-or-restart` when you are not sure whether a service can reload.
+
+## Dependencies
+
+Units can need other units. `systemctl list-dependencies sshd` shows the tree. Because of dependencies, stopping a service is not always enough: a socket unit or another service may start it again. `mask` stops that.
+
+<MultipleChoice
+  id="rh124-svc-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "You ran systemctl start httpd and the site works. After a reboot it is down. Why?",
+      choices: [
+        "start only lasts until the next reboot; the service was never enabled",
+        "httpd was masked by the reboot",
+        "reload should have been used instead of start",
+        "The configuration file was reset at boot",
+      ],
+      answer: 0,
+      why: "start acts now; enable makes it start at boot. systemctl enable --now does both.",
+    },
+  ]}
+/>
+
+## Practice: active versus enabled
+
+<ExerciseSet>
+  <CodeExercise
+    title="Track a service's state"
+    heading="Track a service's state"
+    lang="python"
+    filename="main.py"
+    prompt={`A service starts out "inactive disabled". Apply a list of actions and return its final state as "ACTIVE ENABLED".
+
+ACTIVE is "active" or "inactive". ENABLED is "enabled", "disabled" or "masked".
+
+Actions: start, stop, restart, enable, disable, enable--now, mask, unmask, reboot.
+
+- start and restart make it active, except when it is masked: then they fail and change nothing.
+- stop makes it inactive.
+- enable and disable change ENABLED; enable fails on a masked unit.
+- enable--now does enable and start (and fails completely if masked).
+- mask sets ENABLED to masked (an active service keeps running until stopped). unmask sets it to disabled.
+- reboot: afterwards the service is active only if it is enabled.
+
+Also return how many actions failed: "ACTIVE ENABLED failed=N".`}
+    starter={`def track(actions):
+    active, enabled = "inactive", "disabled"
+    for action in actions:
+        if action == "start":
+            active = "active"
+    return active + " " + enabled + " failed=0"
+`}
+    wrapSuffix={`
+import sys
+text = sys.stdin.read().split()
+print(track(text))
+`}
+    hint={`Keep two variables and a failure counter. Check for masked at the top of start, restart, enable and enable--now.`}
+    solution={`def track(actions):
+    active, enabled = "inactive", "disabled"
+    failed = 0
+    for action in actions:
+        if action in ("start", "restart", "enable", "enable--now") and enabled == "masked":
+            failed += 1
+            continue
+        if action in ("start", "restart"):
+            active = "active"
+        elif action == "stop":
+            active = "inactive"
+        elif action == "enable":
+            enabled = "enabled"
+        elif action == "disable":
+            enabled = "disabled"
+        elif action == "enable--now":
+            enabled, active = "enabled", "active"
+        elif action == "mask":
+            enabled = "masked"
+        elif action == "unmask":
+            enabled = "disabled"
+        elif action == "reboot":
+            active = "active" if enabled == "enabled" else "inactive"
+    return active + " " + enabled + " failed=" + str(failed)
+`}
+    tests={[
+      {name: "start without enable", stdin: "start reboot", equals: "inactive disabled failed=0"},
+      {name: "enable without start", stdin: "enable", equals: "inactive enabled failed=0"},
+      {name: "enable --now survives reboot", stdin: "enable--now reboot", equals: "active enabled failed=0"},
+      {name: "masked cannot start", stdin: "mask start enable", equals: "inactive masked failed=2"},
+      {name: "mask keeps it running", stdin: "start mask", equals: "active masked failed=0"},
+      {name: "unmask then enable", stdin: "mask unmask enable reboot", equals: "active enabled failed=0"},
+      {name: "disable then reboot", stdin: "enable--now disable reboot", equals: "inactive disabled failed=0"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: controlling services
+
+<GuidedLab id="rh124-lab-services" title="Guided lab: controlling services and daemons">
+  <LabStep title="Survey the system">
+
+```bash
+systemctl list-units --type=service | head -n 15
+systemctl list-unit-files --type=service | grep enabled | wc -l
+systemctl --failed
+systemctl status sshd
+systemctl get-default
+```
+
+How many services are enabled? What is the main PID of `sshd`? Which target does the system boot into?
+
+  </LabStep>
+  <LabStep title="Install and run a web server">
+
+```bash
+sudo dnf -y install httpd
+systemctl is-active httpd; systemctl is-enabled httpd
+sudo systemctl start httpd
+curl -s localhost | head -n 3
+systemctl is-active httpd; systemctl is-enabled httpd
+```
+
+Reboot, then run the two `is-` commands again. What changed and why?
+
+  </LabStep>
+  <LabStep title="Enable it properly">
+
+```bash
+sudo systemctl enable --now httpd
+ls -l /etc/systemd/system/multi-user.target.wants/ | grep httpd
+sudo reboot
+```
+
+After the reboot, confirm `httpd` is active. What does the link point to?
+
+  </LabStep>
+  <LabStep title="Reload versus restart">
+
+```bash
+systemctl status httpd | grep 'Main PID'
+sudo systemctl reload httpd
+systemctl status httpd | grep 'Main PID'
+sudo systemctl restart httpd
+systemctl status httpd | grep 'Main PID'
+```
+
+After which command did the main PID change?
+
+  </LabStep>
+  <LabStep title="Mask a service">
+
+```bash
+sudo systemctl stop httpd
+sudo systemctl mask httpd
+sudo systemctl start httpd
+ls -l /etc/systemd/system/httpd.service
+sudo systemctl unmask httpd
+sudo systemctl enable --now httpd
+```
+
+Copy the error that `start` printed while the unit was masked.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- systemd (PID 1) manages units: services, sockets, targets, timers and more.
+- **Active** is about now; **enabled** is about the next boot. They are independent.
+- `start/stop/restart/reload` act now; `enable/disable` act at boot; `enable --now` does both.
+- `mask` makes a unit impossible to start until you `unmask` it.
+- Your own unit files and overrides go in `/etc/systemd/system/`.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-svc-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "systemctl status shows Active: active (exited). What does it mean?",
+      choices: [
+        "The service crashed",
+        "A one-time task ran successfully and has nothing more to do",
+        "The service is waiting for a socket",
+        "The service is masked",
+      ],
+      answer: 1,
+      why: "Some services only do a job at start, such as setting up something, and then exit. systemd still counts them as active.",
+    },
+    {
+      prompt: "You changed httpd.conf. Which command applies it without cutting open connections?",
+      choices: ["systemctl restart httpd", "systemctl reload httpd", "systemctl enable httpd", "systemctl start httpd"],
+      answer: 1,
+      why: "reload asks the running daemon to re-read its configuration. restart stops it first.",
+    },
+    {
+      prompt: "A service keeps coming back after you stop it, because another unit depends on it. How do you make sure it cannot start?",
+      choices: ["systemctl disable", "systemctl stop --force", "systemctl mask", "kill -9 its PID"],
+      answer: 2,
+      why: "disable only affects boot. A masked unit cannot be started by anyone, including other units.",
+    },
+    {
+      prompt: "Where should you put your own unit file so that a package update cannot overwrite it?",
+      choices: ["/usr/lib/systemd/system/", "/etc/systemd/system/", "/var/lib/systemd/", "/run/systemd/"],
+      answer: 1,
+      why: "/usr/lib belongs to packages. /etc/systemd/system is for the administrator and takes priority.",
+    },
+    {
+      prompt: "is-enabled says static. What does that mean?",
+      choices: [
+        "It starts at every boot no matter what",
+        "It has no install section and cannot be enabled; other units pull it in when needed",
+        "It is masked",
+        "It has failed and must be reset",
+      ],
+      answer: 1,
+      why: "A static unit is started only as a dependency of another unit or by hand.",
+    },
+  ]}
+/>
+
+**Next:** [Configuring and Securing SSH](./openssh.mdx)

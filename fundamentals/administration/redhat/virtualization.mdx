@@ -1,0 +1,259 @@
+---
+sidebar_position: 15
+title: "Using Virtualized Systems"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 15, Lauber, Sweany, Kastl & Hacker
+
+# Using Virtualized Systems
+
+Most RHEL systems today run as **virtual machines**. RHEL can also be the host: its kernel contains **KVM**, a hypervisor. In this chapter you turn a RHEL system into a virtualization host, manage virtual machines from the command line and the web console, and install RHEL into a new VM.
+
+## The pieces
+
+| Part | Job |
+|---|---|
+| **KVM** | A kernel module that lets the CPU run guest systems directly. Needs Intel VT-x or AMD-V |
+| **QEMU** | Emulates the rest of the machine: disks, network cards, the screen |
+| **libvirt** | A management layer with one API for all of it; its daemons run on the host |
+| **virsh** | The command-line client of libvirt |
+| **Cockpit** (RHEL 8+) | The web console at `https://host:9090`, with a *Virtual Machines* page |
+| **virt-manager** | A desktop program. Used in RHEL 7; deprecated in RHEL 9 in favour of Cockpit |
+
+Guests use **virtio** drivers for disks and network: they know they are virtual and skip slow hardware emulation. That is why their disks are called `/dev/vda`.
+
+## Preparing the host
+
+```bash
+grep -cE 'vmx|svm' /proc/cpuinfo        # above 0: the CPU supports virtualization
+sudo dnf -y install qemu-kvm libvirt virt-install cockpit cockpit-machines
+sudo systemctl enable --now libvirtd    # RHEL 9 may use modular daemons such as virtqemud
+sudo systemctl enable --now cockpit.socket
+virt-host-validate                      # checks the host and reports problems
+```
+
+If your practice machine is itself a VM, turn on **nested virtualization** in the outer hypervisor first (for example *Expose hardware-assisted virtualization* in VMware, or `Set-VMProcessor -ExposeVirtualizationExtensions $true` in Hyper-V).
+
+## Managing guests with virsh
+
+```bash
+virsh list --all                 # all guests and their state
+virsh start vm1
+virsh shutdown vm1               # asks the guest to shut down cleanly
+virsh destroy vm1                # pulls the plug (the guest is not deleted)
+virsh reboot vm1
+virsh autostart vm1              # start it when the host boots
+virsh dominfo vm1                # CPUs, memory, state
+virsh console vm1                # serial console; leave with Ctrl+]
+virsh undefine vm1 --remove-all-storage   # delete the guest and its disks
+```
+
+Guests started by root are kept in `qemu:///system`; that is what `sudo virsh` uses. Disk images live in `/var/lib/libvirt/images/` by default.
+
+:::caution destroy is not delete
+`virsh destroy` only stops a guest hard, like pulling the power cable. `undefine` deletes its definition.
+:::
+
+## Installing a new VM
+
+Cockpit: *Virtual Machines → Create VM*, choose the ISO, memory and disk size, and the installer opens in the browser.
+
+Command line:
+
+```bash
+sudo virt-install \
+  --name vm1 --memory 2048 --vcpus 2 \
+  --disk size=10 \
+  --cdrom /var/lib/libvirt/images/rhel-9-x86_64-dvd.iso \
+  --os-variant rhel9.0 \
+  --graphics vnc
+```
+
+`osinfo-query os | grep rhel` lists valid `--os-variant` names. The installer, **Anaconda**, then asks for language, disk, network, software, root password and a user, exactly as in the setup page of this course.
+
+### Kickstart
+
+For many identical machines, write the answers once in a **kickstart** file and pass it to the installer. Anaconda saves the kickstart of every manual installation in `/root/anaconda-ks.cfg`: a good starting point. (Details are in RH134.)
+
+## Sizing guests
+
+The host needs memory for itself, and each guest gets the memory you assign. **vCPUs** may be overcommitted: guests rarely use their CPUs fully, so you can assign more vCPUs than the host has cores. Memory overcommit is risky: if the guests really use it, the host starts swapping or kills a guest.
+
+<MultipleChoice
+  id="rh124-virt-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "A guest does not respond to virsh shutdown. What do you try next?",
+      choices: ["virsh undefine", "virsh destroy", "virsh autostart", "virsh console --delete"],
+      answer: 1,
+      why: "destroy stops it hard without deleting it. undefine would remove the guest's definition.",
+    },
+  ]}
+/>
+
+## Practice: will these guests fit?
+
+<ExerciseSet>
+  <CodeExercise
+    title="Plan a virtualization host"
+    heading="Plan a virtualization host"
+    lang="python"
+    filename="main.py"
+    prompt={`plan(host, vms) decides which guests can run on a host.
+
+host is "CORES MEMORY_GB RESERVE_GB RATIO": physical cores, memory, memory kept for the host, and the allowed vCPU overcommit ratio (such as 4 for 4 vCPUs per core).
+
+vms is a list of "NAME VCPUS MEMORY_GB" in priority order.
+
+Place the guests in order. A guest fits if the memory still free (host memory minus reserve minus memory already given) is at least its memory, AND the vCPUs already given plus its own do not exceed CORES * RATIO. Never overcommit memory. A guest that does not fit is skipped, and later ones are still tried.
+
+Return "placed: A,B skipped: C" (use "-" for an empty list) followed by " free_mem=N vcpus_left=M".`}
+    starter={`def plan(host, vms):
+    names = [v.split()[0] for v in vms]
+    return "placed: " + ",".join(names) + " skipped: - free_mem=0 vcpus_left=0"
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+print(plan(lines[0], lines[1:]))
+`}
+    hint={`Compute free = memory - reserve and slots = cores * ratio. Then for each guest, check both limits; if both hold, subtract.`}
+    solution={`def plan(host, vms):
+    cores, memory, reserve, ratio = (int(x) for x in host.split())
+    free = memory - reserve
+    slots = cores * ratio
+    placed, skipped = [], []
+    for vm in vms:
+        name, vcpus, mem = vm.split()
+        vcpus, mem = int(vcpus), int(mem)
+        if mem <= free and vcpus <= slots:
+            placed.append(name)
+            free -= mem
+            slots -= vcpus
+        else:
+            skipped.append(name)
+    return "placed: %s skipped: %s free_mem=%d vcpus_left=%d" % (
+        ",".join(placed) or "-", ",".join(skipped) or "-", free, slots)
+`}
+    tests={[
+      {name: "everything fits", stdin: "4 32 4 4\nweb 2 4\ndb 4 8\nmail 2 2", equals: "placed: web,db,mail skipped: - free_mem=14 vcpus_left=8"},
+      {name: "memory runs out", stdin: "8 16 2 4\nbig 4 12\nsmall 2 4", equals: "placed: big skipped: small free_mem=2 vcpus_left=28"},
+      {name: "later guests still tried", stdin: "8 16 2 4\nbig 4 12\nhuge 2 8\ntiny 1 2", equals: "placed: big,tiny skipped: huge free_mem=0 vcpus_left=27"},
+      {name: "vCPU limit", stdin: "2 64 4 2\na 3 4\nb 2 4\nc 1 4", equals: "placed: a,c skipped: b free_mem=52 vcpus_left=0"},
+      {name: "nothing fits", stdin: "1 4 2 1\nvm 2 4", equals: "placed: - skipped: vm free_mem=2 vcpus_left=1"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: running virtual machines
+
+You need a RHEL system with hardware virtualization: either a physical machine, or `servera` with nested virtualization turned on. Give it at least 6 GB of RAM for this lab.
+
+<GuidedLab id="rh124-lab-virtualization" title="Guided lab: using virtualized systems">
+  <LabStep title="Prepare the host">
+
+```bash
+grep -cE 'vmx|svm' /proc/cpuinfo
+sudo dnf -y install qemu-kvm libvirt virt-install cockpit cockpit-machines
+sudo systemctl enable --now libvirtd cockpit.socket
+virt-host-validate
+lsmod | grep kvm
+```
+
+Did every `virt-host-validate` check pass? Paste any warning.
+
+  </LabStep>
+  <LabStep title="Explore Cockpit">
+
+Open `https://servera:9090` in a browser (accept the self-signed certificate) and log in as `student`. Click *Turn on administrative access*. Visit *Overview*, *Logs*, *Services*, *Networking* and *Virtual Machines*. Take a screenshot of the Virtual Machines page.
+
+  </LabStep>
+  <LabStep title="Install a guest">
+
+Copy the DVD ISO to `/var/lib/libvirt/images/`. Create a VM with 2 GB of memory, 1 vCPU and a 10 GB disk, either in Cockpit (*Create VM*) or with `virt-install` as shown above. Complete Anaconda with a minimal installation. Paste a screenshot of the guest's login prompt.
+
+  </LabStep>
+  <LabStep title="Manage it with virsh">
+
+```bash
+sudo virsh list --all
+sudo virsh dominfo vm1
+sudo virsh shutdown vm1; sleep 20; sudo virsh list --all
+sudo virsh start vm1
+sudo virsh autostart vm1
+sudo virsh destroy vm1; sudo virsh list --all
+ls -lh /var/lib/libvirt/images/
+```
+
+What state did the guest show after `shutdown`, and after `destroy`? How big is its disk image file on the host, compared with the 10 GB you gave it?
+
+  </LabStep>
+  <LabStep title="Clean up">
+
+```bash
+sudo virsh undefine vm1 --remove-all-storage
+sudo virsh list --all
+```
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- KVM in the kernel runs the guests; QEMU emulates devices; libvirt manages it all.
+- Use `virsh` on the command line and Cockpit's *Virtual Machines* page in the browser.
+- `shutdown` asks the guest, `destroy` cuts the power, `undefine` deletes.
+- `virt-install` or Cockpit creates a guest; Anaconda installs RHEL; a kickstart file automates it.
+- vCPUs can be overcommitted; memory should not be.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-virt-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "grep -cE 'vmx|svm' /proc/cpuinfo prints 0. What does it mean?",
+      choices: [
+        "libvirt is not installed",
+        "The CPU does not offer hardware virtualization to this system",
+        "No guests are running",
+        "KVM is already in use",
+      ],
+      answer: 1,
+      why: "vmx (Intel) and svm (AMD) are the CPU flags KVM needs. In a VM, turn on nested virtualization.",
+    },
+    {
+      prompt: "Why are disks in a KVM guest named /dev/vda?",
+      choices: [
+        "They are VMware disks",
+        "They use the paravirtualized virtio driver",
+        "They are always LVM volumes",
+        "They are network drives",
+      ],
+      answer: 1,
+      why: "virtio devices get vd* names. Emulated SATA disks would appear as sd*.",
+    },
+    {
+      prompt: "Which tool replaces virt-manager on RHEL 9?",
+      choices: ["virsh", "The Cockpit web console", "gnome-boxes", "nmtui"],
+      answer: 1,
+      why: "Cockpit's Virtual Machines page is the supported graphical tool. virsh remains the command-line tool.",
+    },
+    {
+      prompt: "Which command makes a guest start whenever the host boots?",
+      choices: ["virsh start --boot vm1", "virsh autostart vm1", "systemctl enable vm1", "virsh define vm1"],
+      answer: 1,
+      why: "autostart marks the guest so libvirt starts it at host boot.",
+    },
+    {
+      prompt: "Where can you find a kickstart file that repeats your manual installation?",
+      choices: ["/etc/kickstart.cfg", "/root/anaconda-ks.cfg", "/var/log/anaconda.log", "/boot/ks.cfg"],
+      answer: 1,
+      why: "Anaconda writes the answers of each installation to /root/anaconda-ks.cfg.",
+    },
+  ]}
+/>
+
+**Next:** [Comprehensive Review](./comprehensive-review.mdx)

@@ -1,0 +1,305 @@
+---
+sidebar_position: 4
+title: "Creating, Viewing, and Editing Text Files"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 4, Lauber, Sweany, Kastl & Hacker
+
+# Creating, Viewing, and Editing Text Files
+
+Linux configuration is plain text. You need two skills: sending the output of commands where you want it, and editing files with an editor that is always there, even on a server with no desktop. That editor is **Vim**.
+
+## Three standard channels
+
+Every process starts with three open **file descriptors**:
+
+| Number | Name | Default |
+|---|---|---|
+| 0 | stdin, standard input | The keyboard |
+| 1 | stdout, standard output | The terminal |
+| 2 | stderr, standard error | The terminal |
+
+Normal results go to stdout and error messages to stderr. Both show on the screen, but they are separate channels, and you can send each one somewhere else.
+
+## Redirection
+
+| Syntax | Effect |
+|---|---|
+| `> file` | stdout to *file*, replacing its content |
+| `>> file` | stdout appended to *file* |
+| `2> file` | stderr to *file* |
+| `2> /dev/null` | Throw error messages away |
+| `&> file` | stdout and stderr to the same file |
+| `> file 2>&1` | The same, written the older way |
+| `< file` | Read stdin from *file* |
+
+```bash
+find /etc -name '*.conf' > found.txt 2> errors.txt
+find /etc -name '*.conf' 2> /dev/null | wc -l
+date >> log.txt
+```
+
+**Order matters.** Bash reads redirections from left to right. `2>&1` means "point stderr where stdout points **now**":
+
+```bash
+cmd > all.txt 2>&1   # both go to all.txt
+cmd 2>&1 > all.txt   # stderr goes to the terminal; only stdout to the file
+```
+
+:::caution `>` empties the file first
+`sort data.txt > data.txt` leaves you with an empty file: the shell truncates `data.txt` before `sort` reads it. Write to a new file and rename it.
+:::
+
+## Pipes
+
+A pipe `|` connects stdout of one command to stdin of the next. Only stdout goes through the pipe; stderr still goes to the screen.
+
+```bash
+ls -l /usr/bin | less
+ps aux | grep sshd
+cut -d: -f1 /etc/passwd | sort | head -n 5
+```
+
+`tee` copies its input to a file **and** passes it on, so you can save a step in the middle of a pipeline:
+
+```bash
+ls -l /etc | tee listing.txt | wc -l
+```
+
+## Editing with Vim
+
+Vim has **modes**. This is what confuses new users: the same key means different things in different modes.
+
+| Mode | How to get there | What keys do |
+|---|---|---|
+| **Command** (normal) | **Esc** | Move, delete, copy, paste |
+| **Insert** | **i** (before cursor), **a** (after), **o** (new line below) | Type text |
+| **Visual** | **v** (characters), **V** (lines) | Select text |
+| **Ex** (command line) | **:** | Save, quit, search and replace |
+
+The commands you need on day one:
+
+| Keys (in command mode) | Action |
+|---|---|
+| `:w` / `:q` / `:wq` | Save / quit / save and quit |
+| `:q!` | Quit and throw away changes |
+| `u` / **Ctrl+R** | Undo / redo |
+| `x` | Delete the character under the cursor |
+| `dd` / `yy` / `p` | Delete (cut) a line / copy a line / paste below |
+| `5dd` | Delete five lines |
+| `/text` then `n` | Search |
+| `:%s/old/new/g` | Replace every *old* with *new* in the file |
+| `gg` / `G` | First line / last line |
+
+Run `vimtutor` for a 30-minute hands-on course. On RHEL 9 `vi` starts Vim with fewer features; install `vim-enhanced` for the full editor.
+
+## Graphical editing
+
+On the desktop, **gedit** (RHEL 7–8) or **GNOME Text Editor** (RHEL 9) work like any editor you know. To copy between windows, select text and use **Ctrl+C** / **Ctrl+V**, or select with the mouse and paste with the middle button. In GNOME Terminal, copy and paste are **Ctrl+Shift+C** and **Ctrl+Shift+V**.
+
+<MultipleChoice
+  id="rh124-text-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "You open a file in Vim, add one line and save. Order the keys (top = first).",
+      items: [
+        "vim notes.txt",
+        "G to go to the last line",
+        "o to open a new line below and enter insert mode",
+        "Type the text",
+        "Esc to return to command mode",
+        ":wq to save and quit",
+      ],
+      why: "You can only type text in insert mode, and you can only run :wq from command mode, so Esc must come before it.",
+    },
+  ]}
+/>
+
+## Practice: where does the output go?
+
+<ExerciseSet>
+  <CodeExercise
+    title="Simulate redirection"
+    heading="Simulate redirection"
+    lang="python"
+    filename="main.py"
+    prompt={`A command writes a sequence of messages. Each message is "1:text" (stdout) or "2:text" (stderr).
+
+route(spec, events) applies the redirections in spec, left to right, the way Bash does, and returns a dictionary from destination to the list of texts it received, in order.
+
+spec is a list of tokens taken from: ">file", "2>file", "&>file", "2>&1". Both channels start at "terminal".
+
+- ">file" points stdout at file. "2>file" points stderr at file.
+- "&>file" points both at file.
+- "2>&1" points stderr wherever stdout points at that moment.
+- /dev/null discards everything.
+- Every file named in spec appears in the result, even if it got nothing.
+- "terminal" always appears.`}
+    starter={`def route(spec, events):
+    result = {"terminal": []}
+    for event in events:
+        result["terminal"].append(event[2:])
+    return result
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+spec = lines[0].split()
+events = lines[1].split("|") if len(lines) > 1 and lines[1] else []
+out = route(spec, events)
+for dest in ["terminal"] + sorted(d for d in out if d != "terminal"):
+    print(dest + ": " + (",".join(out[dest]) if out[dest] else "(empty)"))
+`}
+    hint={`Keep a table {1: "terminal", 2: "terminal"}. Change it token by token. Only then send each event to table[channel].`}
+    solution={`def route(spec, events):
+    fds = {1: "terminal", 2: "terminal"}
+    result = {"terminal": []}
+    for token in spec:
+        if token == "2>&1":
+            fds[2] = fds[1]
+            continue
+        if token.startswith("&>"):
+            target = token[2:]
+            fds[1] = fds[2] = target
+        elif token.startswith("2>"):
+            target = token[2:]
+            fds[2] = target
+        else:
+            target = token[1:]
+            fds[1] = target
+        if target != "/dev/null":
+            result.setdefault(target, [])
+    for event in events:
+        channel, text = int(event[0]), event[2:]
+        dest = fds[channel]
+        if dest != "/dev/null":
+            result[dest].append(text)
+    return result
+`}
+    tests={[
+      {name: "no redirection", stdin: "\n1:a|2:oops|1:b", equals: "terminal: a,oops,b"},
+      {name: "stdout to a file", stdin: ">out.txt\n1:a|2:oops|1:b", equals: "terminal: oops\nout.txt: a,b"},
+      {name: "separate files", stdin: ">out.txt 2>err.txt\n1:a|2:oops", equals: "terminal: (empty)\nerr.txt: oops\nout.txt: a"},
+      {name: "discard errors", stdin: "2>/dev/null\n1:a|2:oops", equals: "terminal: a"},
+      {name: "both with &>", stdin: "&>all.txt\n1:a|2:oops", equals: "terminal: (empty)\nall.txt: a,oops"},
+      {name: "> file 2>&1", stdin: ">all.txt 2>&1\n1:a|2:oops", equals: "terminal: (empty)\nall.txt: a,oops"},
+      {name: "2>&1 > file: the order trap", stdin: "2>&1 >all.txt\n1:a|2:oops", equals: "terminal: oops\nall.txt: a"},
+      {name: "file created but empty", stdin: "2>err.txt\n1:a", equals: "terminal: a\nerr.txt: (empty)"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: creating, viewing and editing text files
+
+<GuidedLab id="rh124-lab-text-files" title="Guided lab: creating, viewing and editing text files">
+  <LabStep title="Separate the channels">
+
+Run this as `student` (not root), so some directories cannot be read:
+
+```bash
+find /etc -name '*.conf'
+find /etc -name '*.conf' > ~/conf.txt
+find /etc -name '*.conf' > ~/conf.txt 2> ~/conf-err.txt
+wc -l ~/conf.txt ~/conf-err.txt
+```
+
+Why did the second command still print lines on the screen?
+
+  </LabStep>
+  <LabStep title="Order of redirections">
+
+```bash
+find /etc -name '*.conf' > ~/all.txt 2>&1;  wc -l ~/all.txt
+find /etc -name '*.conf' 2>&1 > ~/all.txt;  wc -l ~/all.txt
+```
+
+Explain the difference in the two counts.
+
+  </LabStep>
+  <LabStep title="Pipelines and tee">
+
+```bash
+cut -d: -f7 /etc/passwd | sort | uniq -c
+ls -l /usr/bin | tee ~/bin-list.txt | wc -l
+date >> ~/conf.txt; tail -n 2 ~/conf.txt
+```
+
+Which login shells are used on your system, and how often?
+
+  </LabStep>
+  <LabStep title="Vim basics">
+
+```bash
+sudo dnf -y install vim-enhanced
+vimtutor
+```
+
+Finish lessons 1 and 2 of `vimtutor`. Then open `~/conf.txt` in Vim and do these tasks: delete the first 5 lines (`5dd`), go to the end (`G`), add a line with your name (`o`), replace every `.conf` with `.CONF` (`:%s/\.conf/.CONF/g`), and save with `:wq`. Paste the last 3 lines of the file.
+
+  </LabStep>
+  <LabStep title="Copy between windows">
+
+Open GNOME Text Editor and a terminal. Run `ip -brief address` in the terminal, copy its output with **Ctrl+Shift+C**, paste it into the editor and save the file as `~/network.txt`. Check it with `cat ~/network.txt`.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- stdout is 1, stderr is 2. Redirect them separately with `>` and `2>`, or together with `&>`.
+- Redirections are read from left to right: `> file 2>&1` and `2>&1 > file` are different.
+- Pipes carry stdout only. `tee` saves a copy and passes the data on.
+- In Vim: **i** to type, **Esc** to stop typing, `:wq` to save and quit, `:q!` to give up.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-text-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "You want to add the date at the end of log.txt without losing its content. Which line does that?",
+      choices: ["date > log.txt", "date >> log.txt", "date 2> log.txt", "date | log.txt"],
+      answer: 1,
+      why: ">> appends. A single > would replace the content, and | needs a command on its right.",
+    },
+    {
+      prompt: "What does cmd 2> /dev/null | wc -l count?",
+      choices: [
+        "The lines cmd wrote to stderr",
+        "The lines cmd wrote to stdout",
+        "Both, since the pipe carries everything",
+        "Nothing, because /dev/null empties the pipe",
+      ],
+      answer: 1,
+      why: "The error messages are thrown away, and the pipe carries only stdout to wc.",
+    },
+    {
+      prompt: "Why does sort names.txt > names.txt leave the file empty?",
+      choices: [
+        "sort deletes the files it reads",
+        "The shell truncates names.txt before sort starts reading it",
+        "sort cannot write to a file it reads",
+        "> needs the -o option to work with sort",
+      ],
+      answer: 1,
+      why: "Redirection happens before the command runs, so sort reads a file that is already empty.",
+    },
+    {
+      prompt: "In Vim you pressed keys and letters appeared to do random things. Which mode were you probably in?",
+      choices: ["Insert mode", "Command mode", "Visual mode", "Ex mode"],
+      answer: 1,
+      why: "In command mode every letter is a command: x deletes, d starts a delete, and so on. Press i to type text.",
+    },
+    {
+      prompt: "You made a mess in Vim and want to leave without saving. What do you type?",
+      choices: [":wq", ":q", ":q!", "Ctrl+C"],
+      answer: 2,
+      why: ":q refuses to quit when there are unsaved changes. The ! forces it and throws the changes away.",
+    },
+  ]}
+/>
+
+**Next:** [Managing Local Users and Groups](./users-and-groups.mdx)

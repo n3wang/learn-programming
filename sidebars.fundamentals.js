@@ -31,6 +31,7 @@ function keptFolderSet() {
     return null;
   }
   const all = [
+    'administration',
     'algorithms',
     'artificial-intelligence',
     'computer-engineering',
@@ -68,6 +69,7 @@ const tutorialCategories = [
   {folder: 'artificial-intelligence', label: 'Artificial Intelligence'},
   {folder: 'computer-engineering', label: 'Computer Engineering'},
   {folder: 'network-ccna', label: 'Network CCNA'},
+  {folder: 'administration', label: 'Administration'},
   {folder: 'algorithms', label: 'Algorithms'},
   {folder: 'game-engine-development', label: 'Game Engine'},
   {folder: 'graphics', label: 'Graphics'},

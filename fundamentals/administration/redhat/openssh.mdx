@@ -1,0 +1,318 @@
+---
+sidebar_position: 9
+title: "Configuring and Securing SSH"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 9, Lauber, Sweany, Kastl & Hacker
+
+# Configuring and Securing SSH
+
+Servers have no screen and no keyboard. You reach them with **SSH**, the Secure Shell: an encrypted connection that gives you a shell on the remote machine. In this chapter you log in remotely, replace passwords with keys, and lock down the SSH server.
+
+## Logging in
+
+```bash
+ssh serverb                      # same user name as here
+ssh alice@serverb                # as alice
+ssh alice@serverb hostname       # run one command and come back
+ssh -p 2222 alice@serverb        # the server listens on another port
+exit                             # or Ctrl+D, to leave
+w                                # on the server: who is logged in, and from where
+```
+
+### Host keys: who is the server?
+
+Every SSH server has a **host key pair**. The first time you connect, the client shows the key's fingerprint and asks whether to trust it. If you say yes, the key goes into `~/.ssh/known_hosts`.
+
+If the key changes later, `ssh` refuses with a loud warning. That happens when the server was reinstalled, **or** when someone is pretending to be it. Check which, then remove the old entry:
+
+```bash
+ssh-keygen -R serverb
+```
+
+The server's own keys are in `/etc/ssh/ssh_host_*_key` (private, mode 600) and `ssh_host_*_key.pub`.
+
+## Key-based authentication
+
+A password can be guessed or stolen. A **key pair** is safer:
+
+- the **private key** stays on your machine, protected by a **passphrase**;
+- the **public key** is copied to the server, into `~/.ssh/authorized_keys` of the account.
+
+When you log in, the server sends a challenge that only the private key can answer. The private key never leaves your machine.
+
+```bash
+ssh-keygen -t ed25519                  # makes ~/.ssh/id_ed25519 and id_ed25519.pub
+ssh-copy-id alice@serverb              # appends the public key to authorized_keys
+ssh alice@serverb                      # asks for the passphrase, not the password
+```
+
+A passphrase you type at every login is tedious. **ssh-agent** keeps the unlocked key in memory for your session:
+
+```bash
+eval $(ssh-agent)
+ssh-add                                # type the passphrase once
+```
+
+GNOME starts an agent for you on the desktop.
+
+### Permissions matter
+
+`sshd` ignores `authorized_keys` if others could have changed it (*StrictModes*). Your home directory, `~/.ssh` and `~/.ssh/authorized_keys` must not be writable by group or other. Use:
+
+```bash
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/authorized_keys ~/.ssh/id_ed25519
+```
+
+## Configuring the server
+
+The server is `sshd`. Its configuration is `/etc/ssh/sshd_config`. On RHEL 9 that file starts with `Include /etc/ssh/sshd_config.d/*.conf`, so put your changes in a file there, such as `/etc/ssh/sshd_config.d/50-local.conf`.
+
+| Setting | Effect |
+|---|---|
+| `PermitRootLogin no` | root cannot log in directly; log in as yourself and use sudo |
+| `PermitRootLogin prohibit-password` | root may log in only with a key (RHEL 9 default) |
+| `PasswordAuthentication no` | Only keys are accepted |
+| `AllowUsers alice bob` | Only these users may log in |
+| `Port 2222` | Listen on another port (SELinux and the firewall must allow it too) |
+
+:::caution The first value wins
+For most settings, `sshd` uses the **first** value it reads and ignores later ones. Because the include line comes first, a setting in `sshd_config.d/` beats the same setting further down in `sshd_config`.
+:::
+
+After every change, test the file and reload:
+
+```bash
+sudo sshd -t                   # syntax check; silent if fine
+sudo systemctl reload sshd
+```
+
+:::danger Do not lock yourself out
+Keep your current SSH session open while you change the server. Open a **second** session to test. If the test fails, you can still fix it from the first one.
+:::
+
+<MultipleChoice
+  id="rh124-ssh-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order the steps to switch a server to key-only logins safely (top = first).",
+      items: [
+        "Create a key pair on your workstation with ssh-keygen",
+        "Copy the public key to the server with ssh-copy-id",
+        "Log in with the key to prove it works",
+        "Set PasswordAuthentication no and run sshd -t",
+        "Reload sshd and test in a second session",
+      ],
+      why: "You must have a working key before you turn passwords off, or nobody can get in. Check the syntax before you reload.",
+    },
+  ]}
+/>
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which value does sshd use?"
+    heading="Which value does sshd use?"
+    lang="python"
+    filename="main.py"
+    prompt={`effective(lines, keyword, default) returns the value sshd would use for keyword.
+
+lines are the configuration lines in the order sshd reads them (included files already put in place).
+
+- Keywords are case-insensitive; values keep their case.
+- Blank lines and lines that start with # are ignored, even with spaces in front.
+- A line is "Keyword value". Keyword and value may be separated by spaces or by "=".
+- The FIRST matching line wins.
+- If no line sets it, return default.`}
+    starter={`def effective(lines, keyword, default):
+    value = default
+    for line in lines:
+        parts = line.split()
+        if parts and parts[0] == keyword:
+            value = parts[1]
+    return value
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+keyword, default = lines[0].split()
+print(effective(lines[1:], keyword, default))
+`}
+    hint={`Strip each line; skip it if it is empty or starts with "#". Replace "=" with a space before splitting, then compare parts[0].lower().`}
+    solution={`def effective(lines, keyword, default):
+    want = keyword.lower()
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        parts = text.replace("=", " ", 1).split(None, 1)
+        if len(parts) == 2 and parts[0].lower() == want:
+            return parts[1].strip()
+    return default
+`}
+    tests={[
+      {name: "set once", stdin: "PermitRootLogin prohibit-password\nPort 22\nPermitRootLogin no", equals: "no"},
+      {name: "first wins", stdin: "PasswordAuthentication yes\nPasswordAuthentication no\nPasswordAuthentication yes", equals: "no"},
+      {name: "comments ignored", stdin: "Port 22\n  # Port 2222\nPort 2200", equals: "2200"},
+      {name: "case-insensitive keyword", stdin: "PermitRootLogin yes\npermitrootlogin no", equals: "no"},
+      {name: "equals sign", stdin: "Port 22\nPort=2222", equals: "2222"},
+      {name: "not set", stdin: "AllowUsers nobody\nPort 22", equals: "nobody"},
+    ]}
+  />
+  <CodeExercise
+    title="Will sshd accept authorized_keys?"
+    heading="Will sshd accept authorized_keys?"
+    lang="python"
+    filename="main.py"
+    prompt={`With StrictModes on, sshd refuses key logins if the user's home directory, ~/.ssh or ~/.ssh/authorized_keys can be written by group or other.
+
+check(home, ssh_dir, keys) gets the three modes as octal strings, such as "755", "700", "600".
+
+Return "ok", or the name of the FIRST path that is too open, checked in this order: "home", ".ssh", "authorized_keys".`}
+    starter={`def check(home, ssh_dir, keys):
+    if keys != "600":
+        return "authorized_keys"
+    return "ok"
+`}
+    wrapSuffix={`
+import sys
+print(check(*sys.stdin.read().split()))
+`}
+    hint={`Group write is 0o020 and other write is 0o002. Test (mode & 0o022) != 0 after int(mode, 8).`}
+    solution={`def check(home, ssh_dir, keys):
+    for name, mode in (("home", home), (".ssh", ssh_dir), ("authorized_keys", keys)):
+        if int(mode, 8) & 0o022:
+            return name
+    return "ok"
+`}
+    tests={[
+      {name: "the usual modes", stdin: "700 700 600", equals: "ok"},
+      {name: "readable is fine", stdin: "755 755 644", equals: "ok"},
+      {name: "group-writable keys", stdin: "700 700 664", equals: "authorized_keys"},
+      {name: "world-writable .ssh", stdin: "755 777 600", equals: ".ssh"},
+      {name: "home checked first", stdin: "775 777 666", equals: "home"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: configuring and securing SSH
+
+You need `servera` and `serverb` for this lab. Work from `servera` and change `serverb`.
+
+<GuidedLab id="rh124-lab-ssh" title="Guided lab: configuring and securing SSH">
+  <LabStep title="First connection">
+
+```bash
+ssh student@serverb
+w
+exit
+cat ~/.ssh/known_hosts
+ssh student@serverb 'hostname; uptime'
+```
+
+What fingerprint did `ssh` show the first time? Did it ask again the second time?
+
+  </LabStep>
+  <LabStep title="A changed host key">
+
+On `serverb`, make new host keys: `sudo rm /etc/ssh/ssh_host_ed25519_key*; sudo ssh-keygen -A; sudo systemctl restart sshd`. From `servera`, connect again. Copy the first lines of the warning. Then fix it with `ssh-keygen -R serverb` and connect.
+
+  </LabStep>
+  <LabStep title="Key-based login">
+
+```bash
+ssh-keygen -t ed25519            # set a passphrase
+ssh-copy-id student@serverb
+ssh student@serverb              # asks for the passphrase
+eval $(ssh-agent); ssh-add
+ssh student@serverb              # asks nothing
+```
+
+On `serverb`, run `ls -la ~/.ssh` and `cat ~/.ssh/authorized_keys`. Compare it with `~/.ssh/id_ed25519.pub` on `servera`.
+
+  </LabStep>
+  <LabStep title="Break and fix StrictModes">
+
+On `serverb`, run `chmod 666 ~/.ssh/authorized_keys`. From `servera`, try to log in. What happened? On `serverb` run `sudo journalctl -u sshd -n 5` and find the reason. Restore with `chmod 600`.
+
+  </LabStep>
+  <LabStep title="Harden the server">
+
+Keep one session to `serverb` open. In it:
+
+```bash
+sudo tee /etc/ssh/sshd_config.d/50-local.conf <<'EOF'
+PermitRootLogin no
+PasswordAuthentication no
+EOF
+sudo sshd -t && sudo systemctl reload sshd
+sudo sshd -T | grep -Ei 'permitrootlogin|passwordauthentication'
+```
+
+From `servera`, in a **new** terminal, test: `ssh root@serverb` (refused), `ssh -o PubkeyAuthentication=no student@serverb` (refused), `ssh student@serverb` (works with the key).
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `ssh user@host` gives a remote shell; `known_hosts` remembers each server's host key.
+- A changed host key means a reinstalled server **or** an attack. Check before you remove the old key.
+- Keys beat passwords: `ssh-keygen`, `ssh-copy-id`, and `ssh-agent` for convenience.
+- `~/.ssh` and `authorized_keys` must not be writable by others, or sshd ignores them.
+- Change sshd in `/etc/ssh/sshd_config.d/`, test with `sshd -t`, reload, and keep a session open.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-ssh-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Which file must the public key go into on the server?",
+      choices: ["~/.ssh/known_hosts", "~/.ssh/authorized_keys", "/etc/ssh/ssh_host_ed25519_key.pub", "~/.ssh/id_ed25519"],
+      answer: 1,
+      why: "authorized_keys lists the public keys that may log in to that account. known_hosts is the client's list of trusted servers.",
+    },
+    {
+      prompt: "Why protect the private key with a passphrase?",
+      choices: [
+        "The server requires it",
+        "A stolen key file is useless without the passphrase",
+        "It makes the key longer",
+        "It is needed by ssh-copy-id",
+      ],
+      answer: 1,
+      why: "The passphrase encrypts the private key on disk. ssh-agent spares you from typing it each time.",
+    },
+    {
+      prompt: "sshd_config.d/50-local.conf says PasswordAuthentication no. Further down, sshd_config says PasswordAuthentication yes. What is in effect?",
+      choices: ["yes, the last value wins", "no, the first value wins", "sshd refuses to start", "It depends on the client"],
+      answer: 1,
+      why: "The include line is at the top, so the drop-in is read first, and sshd keeps the first value.",
+    },
+    {
+      prompt: "What is the safest way to apply a change to sshd on a remote server?",
+      choices: [
+        "Edit, restart sshd, log out and log in again",
+        "Edit, run sshd -t, reload, and test in a second session while the first stays open",
+        "Edit and reboot the server",
+        "Edit and wait for sshd to notice the change",
+      ],
+      answer: 1,
+      why: "The open session is your way back if the new settings lock you out.",
+    },
+    {
+      prompt: "Which setting stops root from logging in over SSH at all?",
+      choices: ["AllowUsers root", "PermitRootLogin prohibit-password", "PermitRootLogin no", "PasswordAuthentication no"],
+      answer: 2,
+      why: "prohibit-password still lets root in with a key. PasswordAuthentication affects all users, not root alone.",
+    },
+  ]}
+/>
+
+**Next:** [Analyzing and Storing Logs](./logs.mdx)

@@ -1,0 +1,397 @@
+---
+sidebar_position: 14
+title: "Accessing Linux File Systems"
+---
+
+> **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 14, Lauber, Sweany, Kastl & Hacker
+
+# Accessing Linux File Systems
+
+Disks, partitions and USB sticks all join the single directory tree by being **mounted**. In this chapter you identify storage devices, check free space, mount and unmount file systems, give files more than one name with links, and search the system for files.
+
+## Devices and file systems
+
+A storage device appears as a special file in `/dev`:
+
+| Device | Name | Partitions |
+|---|---|---|
+| SATA, SAS, USB disks | `/dev/sda`, `/dev/sdb` | `/dev/sda1`, `/dev/sda2` |
+| Virtual disks (KVM virtio) | `/dev/vda` | `/dev/vda1` |
+| NVMe drives | `/dev/nvme0n1` | `/dev/nvme0n1p1` |
+| LVM logical volumes | `/dev/mapper/rhel-root` or `/dev/rhel/root` | — |
+
+A partition or logical volume holds a **file system** such as **XFS** (the RHEL default) or **ext4**. The file system is what gets mounted.
+
+```bash
+lsblk                 # devices, partitions and where they are mounted
+lsblk -fp             # with file system type, UUID and full paths
+blkid                 # UUIDs and types
+df -h                 # size, used and free space of mounted file systems
+du -sh /var/log       # space used by one directory
+du -h --max-depth=1 /var | sort -h
+```
+
+`df` reports per **file system**; `du` adds up the files under a **directory**.
+
+## Mounting and unmounting
+
+```bash
+sudo mkdir -p /mnt/data
+sudo mount /dev/vdb1 /mnt/data                       # by device name
+sudo mount UUID="7a20...e1" /mnt/data                # by UUID: stable
+findmnt /mnt/data                                    # what is mounted here?
+sudo umount /mnt/data
+```
+
+Device names can change when disks are added or removed; a **UUID** belongs to the file system and does not. Use UUIDs.
+
+A mount point should be an empty directory. Mounting over a directory with files **hides** them until you unmount.
+
+**target is busy:** `umount` fails while any process has a file open there or has its working directory inside. Find it with `lsof /mnt/data` or `fuser -vm /mnt/data`. Often it is your own shell: `cd` out first.
+
+To mount at every boot, add a line to `/etc/fstab` (covered in detail in RH134):
+
+```text
+UUID=7a20...e1   /mnt/data   xfs   defaults   0 0
+```
+
+Then `sudo systemctl daemon-reload; sudo mount -a`, and check that no error appears. A broken fstab line can stop the next boot.
+
+## Links
+
+| | Hard link | Symbolic (soft) link |
+|---|---|---|
+| Create | `ln file.txt copy.txt` | `ln -s /path/file.txt short.txt` |
+| What it is | A second **name** for the same inode (the same data) | A small file that holds a **path** |
+| After the original name is deleted | Data still there through the other name | Link is **dangling**: it points to nothing |
+| Across file systems | No | Yes |
+| To directories | No | Yes |
+| `ls -l` shows | Link count above 1 | `l` type and `-> target` |
+
+```bash
+ls -li file.txt copy.txt    # same inode number, link count 2
+ls -l short.txt             # lrwxrwxrwx ... short.txt -> /path/file.txt
+```
+
+The data of a file is freed only when its **link count** reaches 0 and no process has it open.
+
+## Finding files
+
+### locate: fast, from a database
+
+```bash
+sudo updatedb                 # rebuild the database (runs daily on its own)
+locate sshd_config
+locate -i readme              # ignore case
+```
+
+`locate` only knows what was there at the last `updatedb`, and only shows files you may see.
+
+### find: thorough, searches the live tree
+
+```bash
+find /etc -name 'host*'              # by name (quote the pattern!)
+find / -iname '*.log'                # ignore case
+find /home -user alice               # by owner
+find / -group developers
+find /var -size +100M                # bigger than 100 MiB
+find /etc -mmin -60                  # changed in the last 60 minutes
+find /tmp -type f -mtime +7          # files not changed for more than 7 days
+find / -perm -4000 -type f           # setuid files
+find /srv -type d -perm -0002        # world-writable directories
+find /home -nouser                   # files whose owner no longer exists
+find /tmp -name '*.tmp' -delete      # act on the results
+find /etc -name '*.conf' -exec ls -l {} \;
+```
+
+Tests that you list together must **all** match. Add `2>/dev/null` to hide "Permission denied".
+
+`find` rounds a file's size **up** to whole units before comparing, so `-size -1M` matches only empty files. Use a smaller unit, such as `-size -1024k`, when you mean "under 1 MiB".
+
+<MultipleChoice
+  id="rh124-fs-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "You delete the original file that a hard link points to. What happens to the data?",
+      choices: [
+        "It is deleted; the hard link is now broken",
+        "It stays, reachable through the hard link",
+        "It moves to the hard link's directory",
+        "It becomes a symbolic link",
+      ],
+      answer: 1,
+      why: "Both names point to the same inode. The data goes away only when the last name is removed.",
+    },
+  ]}
+/>
+
+## Practice
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which file system holds this path?"
+    heading="Which file system holds this path?"
+    lang="python"
+    filename="main.py"
+    prompt={`mounts is a list of "DEVICE MOUNTPOINT" lines, like the output of findmnt. "/" is always mounted.
+
+holder(mounts, path) returns the device whose mount point is the longest one that contains path.
+
+- A mount point contains a path only at a directory boundary: /home contains /home/alice but not /homework.
+- path is absolute and has no trailing slash.
+- Return "DEVICE MOUNTPOINT".`}
+    starter={`def holder(mounts, path):
+    for line in mounts:
+        dev, point = line.split()
+        if path.startswith(point):
+            return line
+    return ""
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+print(holder(lines[1:], lines[0].strip()))
+`}
+    hint={`A mount point m contains path if m == "/" or path == m or path.startswith(m + "/"). Keep the longest such m.`}
+    solution={`def holder(mounts, path):
+    best = None
+    for line in mounts:
+        dev, point = line.split()
+        if point == "/" or path == point or path.startswith(point + "/"):
+            if best is None or len(point) > len(best[1]):
+                best = (dev, point)
+    return best[0] + " " + best[1]
+`}
+    tests={[
+      {name: "in home", stdin: "/home/alice/notes.txt\n/dev/vda3 /\n/dev/vda1 /boot\n/dev/vdb1 /home", equals: "/dev/vdb1 /home"},
+      {name: "on the root", stdin: "/etc/hosts\n/dev/vda3 /\n/dev/vda1 /boot\n/dev/vdb1 /home", equals: "/dev/vda3 /"},
+      {name: "not a prefix match", stdin: "/homework/a.txt\n/dev/vda3 /\n/dev/vdb1 /home", equals: "/dev/vda3 /"},
+      {name: "nested mounts", stdin: "/srv/data/archive/x\n/dev/vda3 /\n/dev/vdc1 /srv\n/dev/vdd1 /srv/data", equals: "/dev/vdd1 /srv/data"},
+      {name: "the mount point itself", stdin: "/boot\n/dev/vda3 /\n/dev/vda1 /boot", equals: "/dev/vda1 /boot"},
+    ]}
+  />
+  <CodeExercise
+    title="A small find"
+    heading="A small find"
+    lang="python"
+    filename="main.py"
+    prompt={`find(files, tests) filters file records the way find does.
+
+Each file is "PATH TYPE SIZE OWNER" (TYPE is f or d, SIZE in bytes).
+
+tests is a list of words such as ["-name", "*.log", "-size", "+1M", "-user", "alice", "-type", "f"]. All tests must match.
+
+- -name GLOB: the last part of PATH matches GLOB (use fnmatch.fnmatchcase).
+- -type f or -type d.
+- -user NAME.
+- -size N with a unit k (1024), M (1024*1024) or c (bytes). +N means larger than N units, -N smaller than N units, plain N exactly N units. Compare in exact bytes. (Real find rounds sizes up to whole units first; this exercise does not.)
+
+Return the matching paths in input order, or "no match".`}
+    starter={`def find(files, tests):
+    return [f.split()[0] for f in files]
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+result = find(lines[1:], lines[0].split())
+print(" ".join(result) if result else "no match")
+`}
+    hint={`Walk through tests two words at a time. For -size, read the sign, the number and the unit, and multiply the number by the unit size.`}
+    solution={`import fnmatch
+
+UNITS = {"c": 1, "k": 1024, "M": 1024 * 1024}
+
+def size_ok(size, spec):
+    sign = spec[0] if spec[0] in "+-" else ""
+    body = spec[len(sign):]
+    limit = int(body[:-1]) * UNITS[body[-1]]
+    if sign == "+":
+        return size > limit
+    if sign == "-":
+        return size < limit
+    return size == limit
+
+def find(files, tests):
+    found = []
+    for line in files:
+        path, ftype, size, owner = line.split()
+        size = int(size)
+        ok = True
+        for i in range(0, len(tests), 2):
+            test, value = tests[i], tests[i + 1]
+            if test == "-name":
+                ok = fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], value)
+            elif test == "-type":
+                ok = ftype == value
+            elif test == "-user":
+                ok = owner == value
+            elif test == "-size":
+                ok = size_ok(size, value)
+            if not ok:
+                break
+        if ok:
+            found.append(path)
+    return found
+`}
+    tests={[
+      {name: "by name", stdin: "-name *.log\n/var/log/messages f 5000 root\n/var/log/dnf.log f 9000 root\n/home/alice/app.log f 100 alice", equals: "/var/log/dnf.log /home/alice/app.log"},
+      {name: "name and owner", stdin: "-name *.log -user alice\n/var/log/dnf.log f 9000 root\n/home/alice/app.log f 100 alice", equals: "/home/alice/app.log"},
+      {name: "larger than 1M", stdin: "-size +1M\n/srv/big.iso f 5242880 root\n/srv/one.bin f 1048576 root\n/srv/small f 10 root", equals: "/srv/big.iso"},
+      {name: "smaller than 1k", stdin: "-size -1k -type f\n/tmp/a f 1023 bob\n/tmp/b f 1024 bob\n/tmp/dir d 10 bob", equals: "/tmp/a"},
+      {name: "directories only", stdin: "-type d\n/etc f 0 root\n/etc/ssh d 4096 root", equals: "/etc/ssh"},
+      {name: "name matches last part only", stdin: "-name ssh*\n/etc/ssh/sshd_config f 3600 root\n/usr/bin/scp f 100 root", equals: "/etc/ssh/sshd_config"},
+      {name: "nothing", stdin: "-user zoe\n/etc/hosts f 100 root", equals: "no match"},
+    ]}
+  />
+</ExerciseSet>
+
+## Guided lab: accessing file systems
+
+For the mount steps, add a second virtual disk of 1 GB to `servera` in your hypervisor (it will appear as `/dev/vdb` or `/dev/sdb`). If you cannot, use the loop-device commands in step 2.
+
+<GuidedLab id="rh124-lab-file-systems" title="Guided lab: accessing Linux file systems">
+  <LabStep title="Identify storage">
+
+```bash
+lsblk -fp
+df -h
+sudo du -h --max-depth=1 /var 2>/dev/null | sort -h | tail -n 5
+```
+
+Which device holds `/`? What file system type is it, and how much is free? Which directory in `/var` is largest?
+
+  </LabStep>
+  <LabStep title="Prepare a file system">
+
+With a new disk (replace `vdb` with your name):
+
+```bash
+sudo mkfs.xfs /dev/vdb
+```
+
+Without a new disk, use a file as a disk:
+
+```bash
+sudo dd if=/dev/zero of=/root/disk.img bs=1M count=300
+sudo losetup -fP --show /root/disk.img     # prints e.g. /dev/loop0
+sudo mkfs.xfs /dev/loop0
+```
+
+Then run `lsblk -fp` and note the new UUID.
+
+  </LabStep>
+  <LabStep title="Mount, use, unmount">
+
+```bash
+sudo mkdir -p /mnt/data
+sudo mount UUID="PASTE-UUID" /mnt/data
+findmnt /mnt/data; df -h /mnt/data
+sudo touch /mnt/data/hello
+cd /mnt/data
+sudo umount /mnt/data        # fails: why?
+cd; sudo umount /mnt/data
+ls /mnt/data
+```
+
+Copy the error. Where did `hello` go after the unmount?
+
+  </LabStep>
+  <LabStep title="Hard and soft links">
+
+```bash
+cd ~; echo original > file.txt
+ln file.txt hard.txt; ln -s ~/file.txt soft.txt
+ls -li file.txt hard.txt soft.txt
+rm file.txt
+cat hard.txt; cat soft.txt
+ls -l soft.txt
+```
+
+Compare the inode numbers and link counts. What did each `cat` print after `rm`?
+
+  </LabStep>
+  <LabStep title="Find things">
+
+```bash
+sudo updatedb; locate -i sshd_config
+find /etc -name '*.repo' 2>/dev/null
+sudo find / -perm -4000 -type f 2>/dev/null
+sudo find /var/log -size +1M
+sudo find /etc -mmin -120
+find ~ -type f -name '*.txt' -exec ls -l {} \;
+```
+
+List three setuid programs. Which files in `/etc` changed in the last two hours, and why?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- Devices live in `/dev` (`sda`, `vda`, `nvme0n1`). `lsblk -fp` and `blkid` show them with UUIDs.
+- `df -h` shows free space per file system; `du -sh` the size of a directory.
+- `mount` attaches a file system to an empty directory; use UUIDs. `umount` fails while something uses it.
+- Hard links are extra names for the same data; soft links store a path and can dangle.
+- `locate` is fast but uses a database; `find` searches the live tree with tests that must all match.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rh124-fs-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "Why mount by UUID rather than /dev/sdb1?",
+      choices: [
+        "UUIDs are shorter",
+        "Device names can change when disks are added; the UUID stays with the file system",
+        "mount does not accept device names",
+        "UUIDs make the mount faster",
+      ],
+      answer: 1,
+      why: "Disk order can change between boots. A UUID always identifies the same file system.",
+    },
+    {
+      prompt: "umount /mnt/data says target is busy. What is the first thing to check?",
+      choices: [
+        "Whether the disk is full",
+        "Whether a process, maybe your shell, is using a file or directory there",
+        "Whether the file system is XFS",
+        "Whether /etc/fstab has an entry",
+      ],
+      answer: 1,
+      why: "An open file or a working directory inside keeps it busy. lsof or fuser shows which process.",
+    },
+    {
+      prompt: "Which kind of link can point to a directory on another file system?",
+      choices: ["A hard link", "A symbolic link", "Both", "Neither"],
+      answer: 1,
+      why: "Hard links only work within one file system and not for directories.",
+    },
+    {
+      prompt: "You created a file a minute ago, but locate does not find it. Why?",
+      choices: [
+        "locate only searches /usr",
+        "locate reads a database that is updated once a day or by updatedb",
+        "The file has the wrong permissions",
+        "locate is case-sensitive",
+      ],
+      answer: 1,
+      why: "Run sudo updatedb, or use find, which searches the live tree.",
+    },
+    {
+      prompt: "Which command lists regular files under /home bigger than 50 MiB?",
+      choices: [
+        "find /home -size 50M",
+        "find /home -type f -size +50M",
+        "find /home -size -50M -type f",
+        "locate --size +50M /home",
+      ],
+      answer: 1,
+      why: "+50M means more than 50 MiB; without + it means exactly that size, and - means less.",
+    },
+  ]}
+/>
+
+**Next:** [Using Virtualized Systems](./virtualization.mdx)
