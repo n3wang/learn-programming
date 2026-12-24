@@ -3,6 +3,9 @@ sidebar_position: 31
 title: Semaphores
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 31, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -174,7 +177,332 @@ Semaphores generalize locks+CVs — but Lampson: “Don’t generalize; generali
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Inits, PC lock order, and fork helpers.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Implement a semaphore"
+    heading="Implement a semaphore"
+    anchor="implement-a-semaphore-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Implement a semaphore with the definition from the lecture:
+
+- "w2": thread 2 calls sem_wait. Subtract 1 from the value. If the value is now negative, the thread sleeps: output "sleep2". Otherwise output "go2".
+- "p": sem_post. Add 1 to the value. If a thread is sleeping, wake the first one and output "wake" and its number. Otherwise output "post".
+
+At the end, add one last output: "value=" and the value.
+
+With this definition, a negative value is the number of sleeping threads.
+
+Example: semaphore_trace(1, {"w0", "w1", "p", "p"}) returns {"go0", "sleep1", "wake1", "post", "value=1"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> semaphore_trace(int initial, const vector<string>& events) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::words(labio::line());
+    auto result = semaphore_trace(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`After the decrement, value < 0 means sleep. After the increment, the queue tells you whether somebody has to wake up.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> semaphore_trace(int initial, const vector<string>& events) {
+    int value = initial;
+    queue<string> sleepers;
+    vector<string> out;
+    for (const string& event : events) {
+        if (event[0] == 'w') {
+            string id = event.substr(1);
+            value--;
+            if (value < 0) {
+                sleepers.push(id);
+                out.push_back("sleep" + id);
+            } else {
+                out.push_back("go" + id);
+            }
+        } else {
+            value++;
+            if (sleepers.empty()) {
+                out.push_back("post");
+            } else {
+                out.push_back("wake" + sleepers.front());
+                sleepers.pop();
+            }
+        }
+    }
+    out.push_back("value=" + to_string(value));
+    return out;
+}
+`}
+    tests={[
+      {name: "as a lock, initial value 1", stdin: "1\nw0 w1 p p", equals: "go0 sleep1 wake1 post value=1"},
+      {name: "parent waits for child, initial value 0", stdin: "0\nw0 p", equals: "sleep0 wake0 value=0"},
+      {name: "child finishes first", stdin: "0\np w0", equals: "post go0 value=0"},
+      {name: "value counts the sleepers", stdin: "1\nw0 w1 w2 w3", equals: "go0 sleep1 sleep2 sleep3 value=-3"},
+      {name: "throttle to two threads", stdin: "2\nw0 w1 w2 p p p", equals: "go0 go1 sleep2 wake2 post post value=2"},
+    ]}
+  />
+  <CodeExercise
+    title="Dining philosophers"
+    heading="Dining philosophers"
+    anchor="dining-philosophers-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`n philosophers sit around a table. Philosopher p has fork p on the left and fork (p + 1) % n on the right. Each eats once, in three steps:
+
+1. take the first fork
+2. take the second fork (and eat)
+3. put both forks down
+
+A step that needs a fork somebody else holds does nothing, and the philosopher tries again on the next turn.
+
+- order = "same": everybody takes the left fork first.
+- order = "last-swaps": philosopher n - 1 takes the right fork first. The others start with the left one.
+
+Run the schedule (skip philosophers who are done). Then keep giving turns to 0, 1, ..., n - 1 in rounds, until a full round changes nothing.
+
+Return "done" if everybody ate, otherwise "deadlock".
+
+Can there be a deadlock once somebody has finished eating?
+
+Example: dining(5, "same", {0, 1, 2, 3, 4}) returns "deadlock"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string dining(int n, const string& order, const vector<int>& schedule) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::line();
+    auto arg2 = labio::ints(labio::line());
+    cout << dining(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`Give each philosopher a step counter from 0 to 3, and each fork an owner (-1 = free). Let one function perform a turn and return whether anything changed.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string dining(int n, const string& order, const vector<int>& schedule) {
+    vector<int> step(n, 0), owner(n, -1);
+    auto turn = [&](int p) {
+        if (step[p] == 3) return false;
+        int first = p, second = (p + 1) % n;
+        if (order == "last-swaps" && p == n - 1) swap(first, second);
+        if (step[p] == 2) {
+            owner[first] = owner[second] = -1;
+        } else {
+            int fork = step[p] == 0 ? first : second;
+            if (owner[fork] != -1) return false;
+            owner[fork] = p;
+        }
+        step[p]++;
+        return true;
+    };
+    for (int p : schedule) turn(p);
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (int p = 0; p < n; p++)
+            if (turn(p)) changed = true;
+    }
+    return count(step.begin(), step.end(), 3) == n ? "done" : "deadlock";
+}
+`}
+    tests={[
+      {name: "everybody holds one fork", stdin: "5\nsame\n0 1 2 3 4", equals: "deadlock"},
+      {name: "one philosopher breaks the cycle", stdin: "5\nlast-swaps\n0 1 2 3 4", equals: "done"},
+      {name: "lucky schedule", stdin: "3\nsame\n0 0 0 1 1 1", equals: "done"},
+      {name: "one finished meal breaks the cycle", stdin: "3\nsame\n0 0 1 2 0", equals: "done"},
+      {name: "two philosophers", stdin: "2\nlast-swaps\n0 1 0 1", equals: "done"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Implement a semaphore"
+    heading="Implement a semaphore"
+    lang="python"
+    filename="main.py"
+    prompt={`Implement a semaphore with the definition from the lecture:
+
+- "w2": thread 2 calls sem_wait. Subtract 1 from the value. If the value is now negative, the thread sleeps: output "sleep2". Otherwise output "go2".
+- "p": sem_post. Add 1 to the value. If a thread is sleeping, wake the first one and output "wake" and its number. Otherwise output "post".
+
+At the end, add one last output: "value=" and the value.
+
+With this definition, a negative value is the number of sleeping threads.
+
+Example: semaphore_trace(1, ["w0", "w1", "p", "p"]) returns ["go0", "sleep1", "wake1", "post", "value=1"]`}
+    starter={`def semaphore_trace(initial, events):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = semaphore_trace(
+    int(_lines[0]),
+    _lines[1].split(),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`After the decrement, value < 0 means sleep. After the increment, the queue tells you whether somebody has to wake up.`}
+    solution={`def semaphore_trace(initial, events):
+    value, sleepers, out = initial, [], []
+    for event in events:
+        if event[0] == "w":
+            value -= 1
+            if value < 0:
+                sleepers.append(event[1:])
+                out.append("sleep" + event[1:])
+            else:
+                out.append("go" + event[1:])
+        else:
+            value += 1
+            out.append("wake" + sleepers.pop(0) if sleepers else "post")
+    out.append("value=" + str(value))
+    return out
+`}
+    tests={[
+      {name: "as a lock, initial value 1", stdin: "1\nw0 w1 p p", equals: "go0 sleep1 wake1 post value=1"},
+      {name: "parent waits for child, initial value 0", stdin: "0\nw0 p", equals: "sleep0 wake0 value=0"},
+      {name: "child finishes first", stdin: "0\np w0", equals: "post go0 value=0"},
+      {name: "value counts the sleepers", stdin: "1\nw0 w1 w2 w3", equals: "go0 sleep1 sleep2 sleep3 value=-3"},
+      {name: "throttle to two threads", stdin: "2\nw0 w1 w2 p p p", equals: "go0 go1 sleep2 wake2 post post value=2"},
+    ]}
+  />
+  <CodeExercise
+    title="Dining philosophers"
+    heading="Dining philosophers"
+    lang="python"
+    filename="main.py"
+    prompt={`n philosophers sit around a table. Philosopher p has fork p on the left and fork (p + 1) % n on the right. Each eats once, in three steps:
+
+1. take the first fork
+2. take the second fork (and eat)
+3. put both forks down
+
+A step that needs a fork somebody else holds does nothing, and the philosopher tries again on the next turn.
+
+- order = "same": everybody takes the left fork first.
+- order = "last-swaps": philosopher n - 1 takes the right fork first. The others start with the left one.
+
+Run the schedule (skip philosophers who are done). Then keep giving turns to 0, 1, ..., n - 1 in rounds, until a full round changes nothing.
+
+Return "done" if everybody ate, otherwise "deadlock".
+
+Can there be a deadlock once somebody has finished eating?
+
+Example: dining(5, "same", [0, 1, 2, 3, 4]) returns "deadlock"`}
+    starter={`def dining(n, order, schedule):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = dining(
+    int(_lines[0]),
+    _lines[1],
+    [int(x) for x in _lines[2].split()],
+)
+print(_result)
+`}
+    hint={`Give each philosopher a step counter from 0 to 3, and each fork an owner (-1 = free). Let one function perform a turn and return whether anything changed.`}
+    solution={`def dining(n, order, schedule):
+    step, owner = [0] * n, [-1] * n
+
+    def turn(p):
+        if step[p] == 3:
+            return False
+        first, second = p, (p + 1) % n
+        if order == "last-swaps" and p == n - 1:
+            first, second = second, first
+        if step[p] == 2:
+            owner[first] = owner[second] = -1
+        else:
+            fork = first if step[p] == 0 else second
+            if owner[fork] != -1:
+                return False
+            owner[fork] = p
+        step[p] += 1
+        return True
+
+    for p in schedule:
+        turn(p)
+    changed = True
+    while changed:
+        changed = False
+        for p in range(n):
+            if turn(p):
+                changed = True
+    return "done" if step.count(3) == n else "deadlock"
+`}
+    tests={[
+      {name: "everybody holds one fork", stdin: "5\nsame\n0 1 2 3 4", equals: "deadlock"},
+      {name: "one philosopher breaks the cycle", stdin: "5\nlast-swaps\n0 1 2 3 4", equals: "done"},
+      {name: "lucky schedule", stdin: "3\nsame\n0 0 0 1 1 1", equals: "done"},
+      {name: "one finished meal breaks the cycle", stdin: "3\nsame\n0 0 1 2 0", equals: "done"},
+      {name: "two philosophers", stdin: "2\nlast-swaps\n0 1 0 1", equals: "done"},
+    ]}
+  />
   <CodeExercise
     title="init for lock"
     heading="Challenge: init_for_mutex"
@@ -307,6 +635,9 @@ print(fork_ids(0))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: semaphore puzzles
 

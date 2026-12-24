@@ -3,6 +3,9 @@ sidebar_position: 48
 title: Distributed Systems
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 48, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -187,7 +190,288 @@ Only the **application ends** can truly guarantee some properties (e.g. correct 
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Messaging reliability and RPC roles.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Reliable messages over a lossy network"
+    heading="Reliable messages over a lossy network"
+    anchor="reliable-messages-over-a-lossy-network-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A sender delivers messages 1 to messages, one at a time, with acknowledgments, timeouts and a sequence counter.
+
+- The sender transmits the current message.
+- If it arrives and the receiver expects this number, the receiver delivers it to the application and expects the next number. If it is an old number, it is a duplicate and is not delivered again. In both cases the receiver sends an ack.
+- When the ack arrives, the sender goes on to the next message. If the message or the ack is lost, the sender times out and transmits the same message again.
+
+Every packet on the network, message or ack, has a number: 0, 1, 2, ... in the order in which they are sent. lost lists the packets that the network drops.
+
+Return "packets=P delivered=D duplicates=U".
+
+Example: stop_and_wait(3, {}) returns "packets=6 delivered=3 duplicates=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string stop_and_wait(int messages, const vector<int>& lost) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::ints(labio::line());
+    cout << stop_and_wait(arg0, arg1) << endl;
+}
+`}
+    hint={`One loop per transmission. Count a packet for the message. Only if it arrives, handle it and count a packet for the ack.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string stop_and_wait(int messages, const vector<int>& lost) {
+    set<int> dropped(lost.begin(), lost.end());
+    int packets = 0, delivered = 0, duplicates = 0;
+    int current = 1, expected = 1;
+    while (current <= messages) {
+        if (dropped.count(packets++)) continue;  // message lost, time out
+        if (current == expected) {
+            delivered++;
+            expected++;
+        } else {
+            duplicates++;
+        }
+        if (dropped.count(packets++)) continue;  // ack lost, time out
+        current++;
+    }
+    return "packets=" + to_string(packets) + " delivered=" + to_string(delivered) +
+           " duplicates=" + to_string(duplicates);
+}
+`}
+    tests={[
+      {name: "perfect network", stdin: "3\n", equals: "packets=6 delivered=3 duplicates=0"},
+      {name: "message lost", stdin: "2\n0", equals: "packets=5 delivered=2 duplicates=0"},
+      {name: "ack lost causes a duplicate", stdin: "2\n1", equals: "packets=6 delivered=2 duplicates=1"},
+      {name: "ack lost twice", stdin: "1\n1 3", equals: "packets=6 delivered=1 duplicates=2"},
+      {name: "mixed losses", stdin: "3\n0 2 5 8", equals: "packets=11 delivered=3 duplicates=1"},
+    ]}
+  />
+  <CodeExercise
+    title="Marshal RPC arguments"
+    heading="Marshal RPC arguments"
+    anchor="marshal-rpc-arguments-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`An RPC stub packs arguments into a byte message that both machines understand, whatever their own byte order is. Use a format like XDR:
+
+- "int N": 4 bytes, big-endian (most significant byte first). Negative numbers use two's complement.
+- "string S": the length as a 4-byte big-endian integer, then the characters, then zero bytes until the number of characters plus padding is a multiple of 4.
+
+Return the message as lowercase hex digits, two per byte. Strings contain no spaces or commas.
+
+Example: marshal({"int 258"}) returns "00000102"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string marshal(const vector<string>& args) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::parts(labio::line());
+    cout << marshal(arg0) << endl;
+}
+`}
+    hint={`Write a helper that appends one byte as two hex digits. Convert the integer to unsigned, then take the bytes with shifts of 24, 16, 8 and 0.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string marshal(const vector<string>& args) {
+    const string digits = "0123456789abcdef";
+    string out;
+    auto put_byte = [&](unsigned b) {
+        out += digits[(b >> 4) & 15];
+        out += digits[b & 15];
+    };
+    auto put_int = [&](unsigned v) {
+        for (int shift = 24; shift >= 0; shift -= 8) put_byte((v >> shift) & 255);
+    };
+    for (const string& arg : args) {
+        istringstream in(arg);
+        string type, value;
+        in >> type >> value;
+        if (type == "int") {
+            put_int((unsigned)stoi(value));
+        } else {
+            put_int((unsigned)value.size());
+            for (unsigned char c : value) put_byte(c);
+            for (size_t n = value.size(); n % 4 != 0; n++) put_byte(0);
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "big-endian integer", stdin: "int 258", equals: "00000102"},
+      {name: "negative integer", stdin: "int -2", equals: "fffffffe"},
+      {name: "string with padding", stdin: "string hello", equals: "0000000568656c6c6f000000"},
+      {name: "no padding needed", stdin: "string read", equals: "0000000472656164"},
+      {name: "several arguments", stdin: "int 7, string ab, int 1", equals: "00000007000000026162000000000001"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Reliable messages over a lossy network"
+    heading="Reliable messages over a lossy network"
+    lang="python"
+    filename="main.py"
+    prompt={`A sender delivers messages 1 to messages, one at a time, with acknowledgments, timeouts and a sequence counter.
+
+- The sender transmits the current message.
+- If it arrives and the receiver expects this number, the receiver delivers it to the application and expects the next number. If it is an old number, it is a duplicate and is not delivered again. In both cases the receiver sends an ack.
+- When the ack arrives, the sender goes on to the next message. If the message or the ack is lost, the sender times out and transmits the same message again.
+
+Every packet on the network, message or ack, has a number: 0, 1, 2, ... in the order in which they are sent. lost lists the packets that the network drops.
+
+Return "packets=P delivered=D duplicates=U".
+
+Example: stop_and_wait(3, []) returns "packets=6 delivered=3 duplicates=0"`}
+    starter={`def stop_and_wait(messages, lost):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = stop_and_wait(
+    int(_lines[0]),
+    [int(x) for x in _lines[1].split()],
+)
+print(_result)
+`}
+    hint={`One loop per transmission. Count a packet for the message. Only if it arrives, handle it and count a packet for the ack.`}
+    solution={`def stop_and_wait(messages, lost):
+    packets = delivered = duplicates = 0
+    current = expected = 1
+
+    def send():
+        nonlocal packets
+        packets += 1
+        return (packets - 1) not in lost
+
+    while current <= messages:
+        if not send():
+            continue  # message lost, time out
+        if current == expected:
+            delivered += 1
+            expected += 1
+        else:
+            duplicates += 1
+        if send():
+            current += 1
+    return "packets={} delivered={} duplicates={}".format(packets, delivered, duplicates)
+`}
+    tests={[
+      {name: "perfect network", stdin: "3\n", equals: "packets=6 delivered=3 duplicates=0"},
+      {name: "message lost", stdin: "2\n0", equals: "packets=5 delivered=2 duplicates=0"},
+      {name: "ack lost causes a duplicate", stdin: "2\n1", equals: "packets=6 delivered=2 duplicates=1"},
+      {name: "ack lost twice", stdin: "1\n1 3", equals: "packets=6 delivered=1 duplicates=2"},
+      {name: "mixed losses", stdin: "3\n0 2 5 8", equals: "packets=11 delivered=3 duplicates=1"},
+    ]}
+  />
+  <CodeExercise
+    title="Marshal RPC arguments"
+    heading="Marshal RPC arguments"
+    lang="python"
+    filename="main.py"
+    prompt={`An RPC stub packs arguments into a byte message that both machines understand, whatever their own byte order is. Use a format like XDR:
+
+- "int N": 4 bytes, big-endian (most significant byte first). Negative numbers use two's complement.
+- "string S": the length as a 4-byte big-endian integer, then the characters, then zero bytes until the number of characters plus padding is a multiple of 4.
+
+Return the message as lowercase hex digits, two per byte. Strings contain no spaces or commas.
+
+Example: marshal(["int 258"]) returns "00000102"`}
+    starter={`def marshal(args):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = marshal(
+    [x.strip() for x in _lines[0].split(",") if x.strip()],
+)
+print(_result)
+`}
+    hint={`Write a helper that appends one byte as two hex digits. Convert the integer to unsigned, then take the bytes with shifts of 24, 16, 8 and 0.`}
+    solution={`def marshal(args):
+    out = b""
+    for arg in args:
+        kind, value = arg.split()
+        if kind == "int":
+            out += int(value).to_bytes(4, "big", signed=True)
+        else:
+            data = value.encode()
+            out += len(data).to_bytes(4, "big") + data
+            out += bytes(-len(data) % 4)
+    return out.hex()
+`}
+    tests={[
+      {name: "big-endian integer", stdin: "int 258", equals: "00000102"},
+      {name: "negative integer", stdin: "int -2", equals: "fffffffe"},
+      {name: "string with padding", stdin: "string hello", equals: "0000000568656c6c6f000000"},
+      {name: "no padding needed", stdin: "string read", equals: "0000000472656164"},
+      {name: "several arguments", stdin: "int 7, string ab, int 1", equals: "00000007000000026162000000000001"},
+    ]}
+  />
   <CodeExercise
     title="should retry?"
     heading="Challenge: should_retry"
@@ -308,6 +592,9 @@ def rpc_role(name):
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: build a messaging library
 

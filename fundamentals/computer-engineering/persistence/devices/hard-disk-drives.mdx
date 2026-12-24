@@ -3,6 +3,9 @@ sidebar_position: 37
 title: Hard Disk Drives
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 37, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -171,7 +174,309 @@ Modern OS: pick a **window** of good requests, **merge** adjacent LBAs, let the 
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="RPM, I/O time, and scheduler picks.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Schedule disk requests"
+    heading="Schedule disk requests"
+    anchor="schedule-disk-requests-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`The disk head is on track head. All requests are waiting. Serve them all under a policy:
+
+- fcfs: in the given order.
+- sstf: always the request nearest to the head. On a tie take the lower track.
+- cscan: sweep upwards from the head to the highest request (including requests on the head's own track), jump to the lowest remaining request, and sweep upwards again.
+
+Return "order=T1,T2,... distance=D", where D is the total number of tracks the head moves. The jump in cscan counts too.
+
+Example: schedule_disk("fcfs", 50, {82, 10, 60, 45}) returns "order=82,10,60,45 distance=169"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string schedule_disk(const string& policy, int head, const vector<int>& tracks) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::line();
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::ints(labio::line());
+    cout << schedule_disk(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`Build the order first, then sum the distances in one common loop. For cscan, sort the tracks and rotate the list to the first track that is >= head.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string schedule_disk(const string& policy, int head, const vector<int>& tracks) {
+    vector<int> order = tracks;
+    if (policy == "cscan") {
+        sort(order.begin(), order.end());
+        rotate(order.begin(), lower_bound(order.begin(), order.end(), head), order.end());
+    } else if (policy == "sstf") {
+        int at = head;
+        for (size_t i = 0; i < order.size(); i++) {
+            auto best = min_element(order.begin() + i, order.end(), [&](int a, int b) {
+                return make_pair(abs(a - at), a) < make_pair(abs(b - at), b);
+            });
+            at = *best;
+            iter_swap(order.begin() + i, best);
+        }
+    }
+    string list;
+    int distance = 0, at = head;
+    for (int t : order) {
+        list += (list.empty() ? "" : ",") + to_string(t);
+        distance += abs(t - at);
+        at = t;
+    }
+    return "order=" + list + " distance=" + to_string(distance);
+}
+`}
+    tests={[
+      {name: "first come, first served", stdin: "fcfs\n50\n82 10 60 45", equals: "order=82,10,60,45 distance=169"},
+      {name: "nearest first", stdin: "sstf\n50\n82 10 60 45", equals: "order=45,60,82,10 distance=114"},
+      {name: "one-way elevator", stdin: "cscan\n50\n82 10 60 45", equals: "order=60,82,10,45 distance=139"},
+      {name: "tie goes to the lower track", stdin: "sstf\n50\n55 45 60", equals: "order=45,55,60 distance=20"},
+      {name: "request on the current track", stdin: "cscan\n20\n5 20 30", equals: "order=20,30,5 distance=35"},
+      {name: "SSTF leaves the far request for last", stdin: "sstf\n10\n100 11 12 13 14", equals: "order=11,12,13,14,100 distance=90"},
+    ]}
+  />
+  <CodeExercise
+    title="Include the rotation"
+    heading="Include the rotation"
+    anchor="include-the-rotation-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Seek distance is not the whole cost. This disk has the given number of sectors per track, numbered 0 to sectors - 1 in the direction in which they pass the head. Reading one sector takes 1 time unit, and at time t the head is at the start of sector t % sectors, on every track.
+
+The head starts on track 0 at time 0. A request is {track, sector}. To serve it: move to the track (seek time units per track), wait until the sector comes around, then read it for 1 unit.
+
+Use shortest positioning time first: always choose the request with the smallest seek + rotation time from now (lowest index on a tie).
+
+Return "order=I1,I2,... time=T" with the 0-based indexes of the requests and the finishing time.
+
+Example: sptf(12, 1, {{0, 11}, {2, 4}}) returns "order=1,0 time=12"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string sptf(int sectors, int seek, const vector<vector<int>>& requests) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::rows(labio::line());
+    cout << sptf(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`arrive = now + seek * distance. wait = (sector - arrive % sectors + sectors) % sectors. Compare seek time + wait.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string sptf(int sectors, int seek, const vector<vector<int>>& requests) {
+    vector<bool> served(requests.size(), false);
+    int now = 0, track = 0;
+    string order;
+    for (size_t k = 0; k < requests.size(); k++) {
+        int best = -1, best_cost = 0;
+        for (size_t i = 0; i < requests.size(); i++) {
+            if (served[i]) continue;
+            int move = seek * abs(requests[i][0] - track);
+            int wait = (requests[i][1] - (now + move) % sectors + sectors) % sectors;
+            if (best == -1 || move + wait < best_cost) {
+                best = i;
+                best_cost = move + wait;
+            }
+        }
+        served[best] = true;
+        track = requests[best][0];
+        now += best_cost + 1;
+        order += (order.empty() ? "" : ",") + to_string(best);
+    }
+    return "order=" + order + " time=" + to_string(now);
+}
+`}
+    tests={[
+      {name: "far track can be faster", stdin: "12\n1\n0 11, 2 4", equals: "order=1,0 time=12"},
+      {name: "slow seek prefers the same track", stdin: "12\n10\n0 11, 2 4", equals: "order=0,1 time=41"},
+      {name: "sequential read", stdin: "12\n1\n0 0, 0 1, 0 2", equals: "order=0,1,2 time=3"},
+      {name: "just missed the sector", stdin: "10\n2\n1 1", equals: "order=0 time=12"},
+      {name: "three requests", stdin: "8\n1\n1 5, 0 2, 2 0", equals: "order=1,0,2 time=9"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Schedule disk requests"
+    heading="Schedule disk requests"
+    lang="python"
+    filename="main.py"
+    prompt={`The disk head is on track head. All requests are waiting. Serve them all under a policy:
+
+- fcfs: in the given order.
+- sstf: always the request nearest to the head. On a tie take the lower track.
+- cscan: sweep upwards from the head to the highest request (including requests on the head's own track), jump to the lowest remaining request, and sweep upwards again.
+
+Return "order=T1,T2,... distance=D", where D is the total number of tracks the head moves. The jump in cscan counts too.
+
+Example: schedule_disk("fcfs", 50, [82, 10, 60, 45]) returns "order=82,10,60,45 distance=169"`}
+    starter={`def schedule_disk(policy, head, tracks):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = schedule_disk(
+    _lines[0],
+    int(_lines[1]),
+    [int(x) for x in _lines[2].split()],
+)
+print(_result)
+`}
+    hint={`Build the order first, then sum the distances in one common loop. For cscan, sort the tracks and rotate the list to the first track that is >= head.`}
+    solution={`def schedule_disk(policy, head, tracks):
+    order = list(tracks)
+    if policy == "cscan":
+        order = sorted(t for t in tracks if t >= head) + sorted(t for t in tracks if t < head)
+    elif policy == "sstf":
+        waiting, order, at = list(tracks), [], head
+        while waiting:
+            at = min(waiting, key=lambda t: (abs(t - at), t))
+            waiting.remove(at)
+            order.append(at)
+    distance, at = 0, head
+    for t in order:
+        distance += abs(t - at)
+        at = t
+    return "order=" + ",".join(map(str, order)) + " distance=" + str(distance)
+`}
+    tests={[
+      {name: "first come, first served", stdin: "fcfs\n50\n82 10 60 45", equals: "order=82,10,60,45 distance=169"},
+      {name: "nearest first", stdin: "sstf\n50\n82 10 60 45", equals: "order=45,60,82,10 distance=114"},
+      {name: "one-way elevator", stdin: "cscan\n50\n82 10 60 45", equals: "order=60,82,10,45 distance=139"},
+      {name: "tie goes to the lower track", stdin: "sstf\n50\n55 45 60", equals: "order=45,55,60 distance=20"},
+      {name: "request on the current track", stdin: "cscan\n20\n5 20 30", equals: "order=20,30,5 distance=35"},
+      {name: "SSTF leaves the far request for last", stdin: "sstf\n10\n100 11 12 13 14", equals: "order=11,12,13,14,100 distance=90"},
+    ]}
+  />
+  <CodeExercise
+    title="Include the rotation"
+    heading="Include the rotation"
+    lang="python"
+    filename="main.py"
+    prompt={`Seek distance is not the whole cost. This disk has the given number of sectors per track, numbered 0 to sectors - 1 in the direction in which they pass the head. Reading one sector takes 1 time unit, and at time t the head is at the start of sector t % sectors, on every track.
+
+The head starts on track 0 at time 0. A request is {track, sector}. To serve it: move to the track (seek time units per track), wait until the sector comes around, then read it for 1 unit.
+
+Use shortest positioning time first: always choose the request with the smallest seek + rotation time from now (lowest index on a tie).
+
+Return "order=I1,I2,... time=T" with the 0-based indexes of the requests and the finishing time.
+
+Example: sptf(12, 1, [[0, 11], [2, 4]]) returns "order=1,0 time=12"`}
+    starter={`def sptf(sectors, seek, requests):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = sptf(
+    int(_lines[0]),
+    int(_lines[1]),
+    [[int(x) for x in row.split()] for row in _lines[2].split(",") if row.strip()],
+)
+print(_result)
+`}
+    hint={`arrive = now + seek * distance. wait = (sector - arrive % sectors + sectors) % sectors. Compare seek time + wait.`}
+    solution={`def sptf(sectors, seek, requests):
+    waiting = list(range(len(requests)))
+    now, track, order = 0, 0, []
+
+    def cost(i):
+        move = seek * abs(requests[i][0] - track)
+        return move + (requests[i][1] - (now + move)) % sectors
+
+    while waiting:
+        best = min(waiting, key=lambda i: (cost(i), i))
+        now += cost(best) + 1
+        track = requests[best][0]
+        waiting.remove(best)
+        order.append(str(best))
+    return "order=" + ",".join(order) + " time=" + str(now)
+`}
+    tests={[
+      {name: "far track can be faster", stdin: "12\n1\n0 11, 2 4", equals: "order=1,0 time=12"},
+      {name: "slow seek prefers the same track", stdin: "12\n10\n0 11, 2 4", equals: "order=0,1 time=41"},
+      {name: "sequential read", stdin: "12\n1\n0 0, 0 1, 0 2", equals: "order=0,1,2 time=3"},
+      {name: "just missed the sector", stdin: "10\n2\n1 1", equals: "order=0 time=12"},
+      {name: "three requests", stdin: "8\n1\n1 5, 0 2, 2 0", equals: "order=1,0,2 time=9"},
+    ]}
+  />
   <CodeExercise
     title="ms per rotation"
     heading="Challenge: ms_per_rotation"
@@ -291,6 +596,9 @@ print(merge_adjacent([8, 33, 34]))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: disk.py
 

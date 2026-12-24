@@ -3,6 +3,9 @@ sidebar_position: 5
 title: Process API
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 5 (Interlude), Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -176,10 +179,207 @@ Step through the same story as OSTEP’s `p1`–`p4` examples.
 
 Piston cannot really `fork`/`exec` — these **C** drills classify return values the way your local homework will. Real `unistd.h` calls stay in the lab below.
 
-<ExerciseSet
-  title="Exercises"
-  description="fork return values, independent copies, wait ordering, exec."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Reap child processes"
+    heading="Reap child processes"
+    anchor="reap-child-processes-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Model fork, exit and wait. Process 1 (init) exists at the start. The calls are:
+
+- "fork P C": P creates child C. No output.
+- "exit P": P becomes a zombie. All its children, alive or zombie, get process 1 as their new parent. No output.
+- "wait P": output one word.
+  - the pid of P's zombie child, which is then gone (the smallest pid if there are several)
+  - "block" if P has children but none of them is a zombie
+  - "-1" if P has no children
+
+Return the outputs of the wait calls.
+
+Example: reap({"fork 1 2", "wait 1", "exit 2", "wait 1", "wait 1"}) returns {"block", "2", "-1"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> reap(const vector<string>& calls) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::parts(labio::line());
+    auto result = reap(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Two maps are enough: pid to parent, and pid to "is a zombie". Remove the child from both when it is reaped. An ordered map visits the smallest pid first.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> reap(const vector<string>& calls) {
+    map<int, int> parent;
+    set<int> zombie;
+    vector<string> out;
+    for (const string& call : calls) {
+        istringstream in(call);
+        string op;
+        int p = 0, c = 0;
+        in >> op >> p;
+        if (op == "fork") {
+            in >> c;
+            parent[c] = p;
+        } else if (op == "exit") {
+            zombie.insert(p);
+            for (auto& entry : parent)
+                if (entry.second == p) entry.second = 1;
+        } else {
+            bool has_child = false;
+            int found = -1;
+            for (const auto& entry : parent) {
+                if (entry.second != p) continue;
+                has_child = true;
+                if (found == -1 && zombie.count(entry.first)) found = entry.first;
+            }
+            if (found != -1) {
+                parent.erase(found);
+                zombie.erase(found);
+                out.push_back(to_string(found));
+            } else {
+                out.push_back(has_child ? "block" : "-1");
+            }
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "wait blocks, then reaps", stdin: "fork 1 2, wait 1, exit 2, wait 1, wait 1", equals: "block 2 -1"},
+      {name: "orphan goes to init", stdin: "fork 1 2, fork 2 3, exit 2, exit 3, wait 1, wait 1", equals: "2 3"},
+      {name: "no children", stdin: "wait 1", equals: "-1"},
+      {name: "only your own children", stdin: "fork 1 2, fork 2 3, exit 3, wait 1, wait 2", equals: "block 3"},
+      {name: "zombie child is inherited", stdin: "fork 1 5, fork 5 3, exit 3, exit 5, wait 1, wait 1, wait 1", equals: "3 5 -1"},
+    ]}
+  />
+  <CodeExercise
+    title="Redirect output with file descriptors"
+    heading="Redirect output with file descriptors"
+    anchor="redirect-output-with-file-descriptors-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A shell redirects output by changing file descriptors between fork and exec. Model the descriptor table. At the start 0, 1 and 2 all refer to "tty".
+
+- "open NAME": use the lowest free descriptor for NAME.
+- "close FD": free that descriptor.
+- "dup FD": the lowest free descriptor now refers to the same file as FD.
+- "write FD": output the name of the file that FD refers to, or "EBADF" if FD is not open.
+
+dup always receives an open descriptor. Return the outputs of the write calls.
+
+Example: redirect({"close 1", "open out.txt", "write 1", "write 2"}) returns {"out.txt", "tty"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> redirect(const vector<string>& calls) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::parts(labio::line());
+    auto result = redirect(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Use an ordered map from descriptor to name, and a small helper that counts up from 0 until it finds a free number.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> redirect(const vector<string>& calls) {
+    map<int, string> table = {{0, "tty"}, {1, "tty"}, {2, "tty"}};
+    auto lowest = [&]() {
+        int fd = 0;
+        while (table.count(fd)) fd++;
+        return fd;
+    };
+    vector<string> out;
+    for (const string& call : calls) {
+        istringstream in(call);
+        string op, arg;
+        in >> op >> arg;
+        if (op == "open") {
+            int fd = lowest();
+            table[fd] = arg;
+        } else if (op == "close") {
+            table.erase(stoi(arg));
+        } else if (op == "dup") {
+            string name = table[stoi(arg)];
+            int fd = lowest();
+            table[fd] = name;
+        } else {
+            auto it = table.find(stoi(arg));
+            out.push_back(it == table.end() ? "EBADF" : it->second);
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "wc > out.txt", stdin: "close 1, open out.txt, write 1, write 2", equals: "out.txt tty"},
+      {name: "without close, stdout stays", stdin: "open out.txt, write 1, write 3", equals: "tty out.txt"},
+      {name: "send errors to the same file", stdin: "close 1, open log, close 2, dup 1, write 1, write 2", equals: "log log"},
+      {name: "closed descriptor", stdin: "close 1, write 1", equals: "EBADF"},
+      {name: "restore stdout", stdin: "dup 1, close 1, open f, write 1, close 1, dup 3, write 1", equals: "f tty"},
+    ]}
+  />
   <CodeExercise
     title="fork return roles"
     heading="Challenge: who_am_i"
@@ -339,6 +539,136 @@ int main(void) {
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Reap child processes"
+    heading="Reap child processes"
+    lang="python"
+    filename="main.py"
+    prompt={`Model fork, exit and wait. Process 1 (init) exists at the start. The calls are:
+
+- "fork P C": P creates child C. No output.
+- "exit P": P becomes a zombie. All its children, alive or zombie, get process 1 as their new parent. No output.
+- "wait P": output one word.
+  - the pid of P's zombie child, which is then gone (the smallest pid if there are several)
+  - "block" if P has children but none of them is a zombie
+  - "-1" if P has no children
+
+Return the outputs of the wait calls.
+
+Example: reap(["fork 1 2", "wait 1", "exit 2", "wait 1", "wait 1"]) returns ["block", "2", "-1"]`}
+    starter={`def reap(calls):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = reap(
+    [x.strip() for x in _lines[0].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Two maps are enough: pid to parent, and pid to "is a zombie". Remove the child from both when it is reaped. An ordered map visits the smallest pid first.`}
+    solution={`def reap(calls):
+    parent, zombie, out = {}, set(), []
+    for call in calls:
+        op, *args = call.split()
+        p = int(args[0])
+        if op == "fork":
+            parent[int(args[1])] = p
+        elif op == "exit":
+            zombie.add(p)
+            for child in parent:
+                if parent[child] == p:
+                    parent[child] = 1
+        else:
+            children = sorted(c for c in parent if parent[c] == p)
+            dead = [c for c in children if c in zombie]
+            if dead:
+                del parent[dead[0]]
+                zombie.remove(dead[0])
+                out.append(str(dead[0]))
+            else:
+                out.append("block" if children else "-1")
+    return out
+`}
+    tests={[
+      {name: "wait blocks, then reaps", stdin: "fork 1 2, wait 1, exit 2, wait 1, wait 1", equals: "block 2 -1"},
+      {name: "orphan goes to init", stdin: "fork 1 2, fork 2 3, exit 2, exit 3, wait 1, wait 1", equals: "2 3"},
+      {name: "no children", stdin: "wait 1", equals: "-1"},
+      {name: "only your own children", stdin: "fork 1 2, fork 2 3, exit 3, wait 1, wait 2", equals: "block 3"},
+      {name: "zombie child is inherited", stdin: "fork 1 5, fork 5 3, exit 3, exit 5, wait 1, wait 1, wait 1", equals: "3 5 -1"},
+    ]}
+  />
+  <CodeExercise
+    title="Redirect output with file descriptors"
+    heading="Redirect output with file descriptors"
+    lang="python"
+    filename="main.py"
+    prompt={`A shell redirects output by changing file descriptors between fork and exec. Model the descriptor table. At the start 0, 1 and 2 all refer to "tty".
+
+- "open NAME": use the lowest free descriptor for NAME.
+- "close FD": free that descriptor.
+- "dup FD": the lowest free descriptor now refers to the same file as FD.
+- "write FD": output the name of the file that FD refers to, or "EBADF" if FD is not open.
+
+dup always receives an open descriptor. Return the outputs of the write calls.
+
+Example: redirect(["close 1", "open out.txt", "write 1", "write 2"]) returns ["out.txt", "tty"]`}
+    starter={`def redirect(calls):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = redirect(
+    [x.strip() for x in _lines[0].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Use an ordered map from descriptor to name, and a small helper that counts up from 0 until it finds a free number.`}
+    solution={`def redirect(calls):
+    table = {0: "tty", 1: "tty", 2: "tty"}
+
+    def lowest():
+        fd = 0
+        while fd in table:
+            fd += 1
+        return fd
+
+    out = []
+    for call in calls:
+        op, arg = call.split()
+        if op == "open":
+            table[lowest()] = arg
+        elif op == "close":
+            table.pop(int(arg), None)
+        elif op == "dup":
+            table[lowest()] = table[int(arg)]
+        else:
+            out.append(table.get(int(arg), "EBADF"))
+    return out
+`}
+    tests={[
+      {name: "wc > out.txt", stdin: "close 1, open out.txt, write 1, write 2", equals: "out.txt tty"},
+      {name: "without close, stdout stays", stdin: "open out.txt, write 1, write 3", equals: "tty out.txt"},
+      {name: "send errors to the same file", stdin: "close 1, open log, close 2, dup 1, write 1, write 2", equals: "log log"},
+      {name: "closed descriptor", stdin: "close 1, write 1", equals: "EBADF"},
+      {name: "restore stdout", stdin: "dup 1, close 1, open f, write 1, close 1, dup 3, write 1", equals: "f tty"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: Process API (C on your machine)
 

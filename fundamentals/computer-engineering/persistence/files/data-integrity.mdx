@@ -3,6 +3,9 @@ sidebar_position: 45
 title: Data Integrity
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 45, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -159,7 +162,290 @@ Cold data may never be read by apps → bit rot can kill every copy unnoticed. *
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Checksums and integrity checks.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Compare XOR and Fletcher checksums"
+    heading="Compare XOR and Fletcher checksums"
+    anchor="compare-xor-and-fletcher-checksums-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Compute two checksums over a list of bytes (0 to 255):
+
+- XOR: all bytes combined with XOR.
+- Fletcher: s1 and s2 start at 0. For each byte: s1 = (s1 + byte) % 255, then s2 = (s2 + s1) % 255.
+
+Return "xor=X fletcher=S1,S2".
+
+Then compare the first two tests. The bytes are the same in a different order. Which checksum notices?
+
+Example: checksums({1, 2, 3, 4}) returns "xor=4 fletcher=10,20"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string checksums(const vector<int>& data) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::ints(labio::line());
+    cout << checksums(arg0) << endl;
+}
+`}
+    hint={`s2 adds up the running values of s1, so it depends on the position of each byte.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string checksums(const vector<int>& data) {
+    int x = 0, s1 = 0, s2 = 0;
+    for (int byte_value : data) {
+        x ^= byte_value;
+        s1 = (s1 + byte_value) % 255;
+        s2 = (s2 + s1) % 255;
+    }
+    return "xor=" + to_string(x) + " fletcher=" + to_string(s1) + "," + to_string(s2);
+}
+`}
+    tests={[
+      {name: "original", stdin: "1 2 3 4", equals: "xor=4 fletcher=10,20"},
+      {name: "two bytes swapped", stdin: "2 1 3 4", equals: "xor=4 fletcher=10,21"},
+      {name: "same bit flipped twice", stdin: "9 10 3 4", equals: "xor=4 fletcher=26,76"},
+      {name: "wraps at 255", stdin: "200 100 50", equals: "xor=158 fletcher=95,85"},
+      {name: "zero and 255 look alike", stdin: "255 0", equals: "xor=255 fletcher=0,0"},
+    ]}
+  />
+  <CodeExercise
+    title="Verify and repair a mirror"
+    heading="Verify and repair a mirror"
+    anchor="verify-and-repair-a-mirror-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A scrubber checks a mirrored disk pair. Row b describes block b:
+
+{data0, sum0, id0, data1, sum1, id1}
+
+For each copy, the disk stores the data, a checksum and the block number it was written for (the physical ID). A copy is good only if both of these hold:
+
+- its checksum equals (data * 7 + 3) % 256. If not, the copy is corrupt.
+- its ID equals b. If not, it is a misdirected write: right checksum, wrong place.
+
+Return for each block:
+
+- "ok" if both copies are good and have the same data
+- "stale" if both copies are good but the data differs (a lost write)
+- "fix0" or "fix1" if only that copy is bad: it can be repaired from the other one
+- "lost" if both copies are bad
+
+Example: scrub({{5, 38, 0, 5, 38, 0}, {9, 66, 1, 9, 66, 1}}) returns {"ok", "ok"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> scrub(const vector<vector<int>>& mirror) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    auto result = scrub(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Write a helper good(row, copy, b), where copy 0 starts at column 0 and copy 1 at column 3.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> scrub(const vector<vector<int>>& mirror) {
+    vector<string> out;
+    for (int b = 0; b < (int)mirror.size(); b++) {
+        const vector<int>& row = mirror[b];
+        auto good = [&](int at) { return row[at + 1] == (row[at] * 7 + 3) % 256 && row[at + 2] == b; };
+        bool good0 = good(0), good1 = good(3);
+        if (good0 && good1) out.push_back(row[0] == row[3] ? "ok" : "stale");
+        else if (good1) out.push_back("fix0");
+        else if (good0) out.push_back("fix1");
+        else out.push_back("lost");
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "healthy", stdin: "5 38 0 5 38 0, 9 66 1 9 66 1", equals: "ok ok"},
+      {name: "corrupt data", stdin: "6 38 0 5 38 0, 9 66 1 8 66 1", equals: "fix0 fix1"},
+      {name: "misdirected write", stdin: "5 38 1 5 38 0", equals: "fix0"},
+      {name: "lost write needs a comparison", stdin: "5 38 0 9 66 0", equals: "stale"},
+      {name: "both copies bad", stdin: "6 38 0 5 38 4", equals: "lost"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Compare XOR and Fletcher checksums"
+    heading="Compare XOR and Fletcher checksums"
+    lang="python"
+    filename="main.py"
+    prompt={`Compute two checksums over a list of bytes (0 to 255):
+
+- XOR: all bytes combined with XOR.
+- Fletcher: s1 and s2 start at 0. For each byte: s1 = (s1 + byte) % 255, then s2 = (s2 + s1) % 255.
+
+Return "xor=X fletcher=S1,S2".
+
+Then compare the first two tests. The bytes are the same in a different order. Which checksum notices?
+
+Example: checksums([1, 2, 3, 4]) returns "xor=4 fletcher=10,20"`}
+    starter={`def checksums(data):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = checksums(
+    [int(x) for x in _lines[0].split()],
+)
+print(_result)
+`}
+    hint={`s2 adds up the running values of s1, so it depends on the position of each byte.`}
+    solution={`def checksums(data):
+    x = s1 = s2 = 0
+    for byte in data:
+        x ^= byte
+        s1 = (s1 + byte) % 255
+        s2 = (s2 + s1) % 255
+    return "xor={} fletcher={},{}".format(x, s1, s2)
+`}
+    tests={[
+      {name: "original", stdin: "1 2 3 4", equals: "xor=4 fletcher=10,20"},
+      {name: "two bytes swapped", stdin: "2 1 3 4", equals: "xor=4 fletcher=10,21"},
+      {name: "same bit flipped twice", stdin: "9 10 3 4", equals: "xor=4 fletcher=26,76"},
+      {name: "wraps at 255", stdin: "200 100 50", equals: "xor=158 fletcher=95,85"},
+      {name: "zero and 255 look alike", stdin: "255 0", equals: "xor=255 fletcher=0,0"},
+    ]}
+  />
+  <CodeExercise
+    title="Verify and repair a mirror"
+    heading="Verify and repair a mirror"
+    lang="python"
+    filename="main.py"
+    prompt={`A scrubber checks a mirrored disk pair. Row b describes block b:
+
+{data0, sum0, id0, data1, sum1, id1}
+
+For each copy, the disk stores the data, a checksum and the block number it was written for (the physical ID). A copy is good only if both of these hold:
+
+- its checksum equals (data * 7 + 3) % 256. If not, the copy is corrupt.
+- its ID equals b. If not, it is a misdirected write: right checksum, wrong place.
+
+Return for each block:
+
+- "ok" if both copies are good and have the same data
+- "stale" if both copies are good but the data differs (a lost write)
+- "fix0" or "fix1" if only that copy is bad: it can be repaired from the other one
+- "lost" if both copies are bad
+
+Example: scrub([[5, 38, 0, 5, 38, 0], [9, 66, 1, 9, 66, 1]]) returns ["ok", "ok"]`}
+    starter={`def scrub(mirror):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = scrub(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Write a helper good(row, copy, b), where copy 0 starts at column 0 and copy 1 at column 3.`}
+    solution={`def scrub(mirror):
+    out = []
+    for b, row in enumerate(mirror):
+        def good(at):
+            data, checksum, block_id = row[at:at + 3]
+            return checksum == (data * 7 + 3) % 256 and block_id == b
+
+        good0, good1 = good(0), good(3)
+        if good0 and good1:
+            out.append("ok" if row[0] == row[3] else "stale")
+        elif good1:
+            out.append("fix0")
+        elif good0:
+            out.append("fix1")
+        else:
+            out.append("lost")
+    return out
+`}
+    tests={[
+      {name: "healthy", stdin: "5 38 0 5 38 0, 9 66 1 9 66 1", equals: "ok ok"},
+      {name: "corrupt data", stdin: "6 38 0 5 38 0, 9 66 1 8 66 1", equals: "fix0 fix1"},
+      {name: "misdirected write", stdin: "5 38 1 5 38 0", equals: "fix0"},
+      {name: "lost write needs a comparison", stdin: "5 38 0 9 66 0", equals: "stale"},
+      {name: "both copies bad", stdin: "6 38 0 5 38 4", equals: "lost"},
+    ]}
+  />
   <CodeExercise
     title="XOR checksum"
     heading="Challenge: xor_checksum"
@@ -271,6 +557,9 @@ print(phys_id_ok(10, 4, 10, 5))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: checksums
 

@@ -3,6 +3,9 @@ sidebar_position: 14
 title: Address Translation
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 15, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -239,10 +242,337 @@ In Figure 15.2 the process uses **32–48 KB** but code+stack may use far less �
 
 **Python** mirrors `relocation.py` — bounds check, then add base.
 
-<ExerciseSet
-  title="Exercises"
-  description="Translate, validate, and size slots."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Base and bounds on every access"
+    heading="Base and bounds on every access"
+    anchor="base-and-bounds-on-every-access-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`The MMU has one base register and one bounds register. Process p has {base, bounds} in processes[p]. The operations are:
+
+- "sP": context switch to process P. The OS loads its two registers. No output.
+- "aV": the running process accesses virtual address V. Output base + V, or "fault" if V is negative or not less than bounds.
+
+Process 0 runs first. After a fault the OS kills that process: every later access while it is the running process outputs "dead".
+
+Example: mmu({{32768, 16384}, {49152, 4096}}, {"a128", "s1", "a128"}) returns {"32896", "49280"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> mmu(const vector<vector<int>>& processes, const vector<string>& ops) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    auto arg1 = labio::words(labio::line());
+    auto result = mmu(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Copy the two values into base and bounds variables on a switch, as the OS does. Keep a set of dead processes.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> mmu(const vector<vector<int>>& processes, const vector<string>& ops) {
+    int cur = 0, base = processes[0][0], bounds = processes[0][1];
+    set<int> dead;
+    vector<string> out;
+    for (const string& op : ops) {
+        int n = stoi(op.substr(1));
+        if (op[0] == 's') {
+            cur = n;
+            base = processes[cur][0];
+            bounds = processes[cur][1];
+        } else if (dead.count(cur)) {
+            out.push_back("dead");
+        } else if (n < 0 || n >= bounds) {
+            out.push_back("fault");
+            dead.insert(cur);
+        } else {
+            out.push_back(to_string(base + n));
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "same address, two processes", stdin: "32768 16384, 49152 4096\na128 s1 a128", equals: "32896 49280"},
+      {name: "bounds is the first bad address", stdin: "32768 100\na99 a100", equals: "32867 fault"},
+      {name: "killed after a fault", stdin: "1000 10, 2000 10\na50 a5 s1 a5 s0 a5", equals: "fault dead 2005 dead"},
+      {name: "negative address", stdin: "1000 10\na-1", equals: "fault"},
+    ]}
+  />
+  <CodeExercise
+    title="Place processes in fixed slots"
+    heading="Place processes in fixed slots"
+    anchor="place-processes-in-fixed-slots-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Physical memory is divided into slots of slot_kb KB. Slot 0 belongs to the OS. The operations are:
+
+- "start P KB": put process P in the lowest free slot. It fails if the process needs more than slot_kb or no slot is free.
+- "exit P": free P's slot, if it has one.
+
+At the end, return "bases=... waste=W failed=F":
+
+- bases lists P:BASE for each running process in order of slot, joined with commas, or none. BASE is in KB.
+- waste is the internal fragmentation: the unused KB inside the occupied slots, without the OS slot.
+- failed counts the starts that failed.
+
+Example: place(4, 16, {"start A 16", "start B 10"}) returns "bases=A:16,B:32 waste=6 failed=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string place(int slots, int slot_kb, const vector<string>& ops) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::parts(labio::line());
+    cout << place(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`An array with the process and its size per slot does it. The base of slot s is s * slot_kb.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string place(int slots, int slot_kb, const vector<string>& ops) {
+    vector<string> owner(slots, "");
+    vector<int> used(slots, 0);
+    owner[0] = "OS";
+    int failed = 0;
+    for (const string& line : ops) {
+        istringstream in(line);
+        string op, p;
+        int kb = 0;
+        in >> op >> p >> kb;
+        if (op == "exit") {
+            for (int s = 1; s < slots; s++)
+                if (owner[s] == p) owner[s] = "";
+            continue;
+        }
+        int s = 1;
+        while (s < slots && !owner[s].empty()) s++;
+        if (s == slots || kb > slot_kb) {
+            failed++;
+        } else {
+            owner[s] = p;
+            used[s] = kb;
+        }
+    }
+    string bases;
+    int waste = 0;
+    for (int s = 1; s < slots; s++) {
+        if (owner[s].empty()) continue;
+        if (!bases.empty()) bases += ",";
+        bases += owner[s] + ":" + to_string(s * slot_kb);
+        waste += slot_kb - used[s];
+    }
+    if (bases.empty()) bases = "none";
+    return "bases=" + bases + " waste=" + to_string(waste) + " failed=" + to_string(failed);
+}
+`}
+    tests={[
+      {name: "two processes", stdin: "4\n16\nstart A 16, start B 10", equals: "bases=A:16,B:32 waste=6 failed=0"},
+      {name: "slot is reused", stdin: "4\n16\nstart A 8, start B 8, exit A, start C 4", equals: "bases=C:16,B:32 waste=20 failed=0"},
+      {name: "memory is full", stdin: "3\n16\nstart A 1, start B 1, start C 1", equals: "bases=A:16,B:32 waste=30 failed=1"},
+      {name: "too big for a slot", stdin: "4\n16\nstart A 17", equals: "bases=none waste=0 failed=1"},
+      {name: "everyone exits", stdin: "3\n16\nstart A 5, exit A", equals: "bases=none waste=0 failed=0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Base and bounds on every access"
+    heading="Base and bounds on every access"
+    lang="python"
+    filename="main.py"
+    prompt={`The MMU has one base register and one bounds register. Process p has {base, bounds} in processes[p]. The operations are:
+
+- "sP": context switch to process P. The OS loads its two registers. No output.
+- "aV": the running process accesses virtual address V. Output base + V, or "fault" if V is negative or not less than bounds.
+
+Process 0 runs first. After a fault the OS kills that process: every later access while it is the running process outputs "dead".
+
+Example: mmu([[32768, 16384], [49152, 4096]], ["a128", "s1", "a128"]) returns ["32896", "49280"]`}
+    starter={`def mmu(processes, ops):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = mmu(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+    _lines[1].split(),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Copy the two values into base and bounds variables on a switch, as the OS does. Keep a set of dead processes.`}
+    solution={`def mmu(processes, ops):
+    cur = 0
+    base, bounds = processes[0]
+    dead, out = set(), []
+    for op in ops:
+        n = int(op[1:])
+        if op[0] == "s":
+            cur = n
+            base, bounds = processes[cur]
+        elif cur in dead:
+            out.append("dead")
+        elif n < 0 or n >= bounds:
+            out.append("fault")
+            dead.add(cur)
+        else:
+            out.append(str(base + n))
+    return out
+`}
+    tests={[
+      {name: "same address, two processes", stdin: "32768 16384, 49152 4096\na128 s1 a128", equals: "32896 49280"},
+      {name: "bounds is the first bad address", stdin: "32768 100\na99 a100", equals: "32867 fault"},
+      {name: "killed after a fault", stdin: "1000 10, 2000 10\na50 a5 s1 a5 s0 a5", equals: "fault dead 2005 dead"},
+      {name: "negative address", stdin: "1000 10\na-1", equals: "fault"},
+    ]}
+  />
+  <CodeExercise
+    title="Place processes in fixed slots"
+    heading="Place processes in fixed slots"
+    lang="python"
+    filename="main.py"
+    prompt={`Physical memory is divided into slots of slot_kb KB. Slot 0 belongs to the OS. The operations are:
+
+- "start P KB": put process P in the lowest free slot. It fails if the process needs more than slot_kb or no slot is free.
+- "exit P": free P's slot, if it has one.
+
+At the end, return "bases=... waste=W failed=F":
+
+- bases lists P:BASE for each running process in order of slot, joined with commas, or none. BASE is in KB.
+- waste is the internal fragmentation: the unused KB inside the occupied slots, without the OS slot.
+- failed counts the starts that failed.
+
+Example: place(4, 16, ["start A 16", "start B 10"]) returns "bases=A:16,B:32 waste=6 failed=0"`}
+    starter={`def place(slots, slot_kb, ops):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = place(
+    int(_lines[0]),
+    int(_lines[1]),
+    [x.strip() for x in _lines[2].split(",") if x.strip()],
+)
+print(_result)
+`}
+    hint={`An array with the process and its size per slot does it. The base of slot s is s * slot_kb.`}
+    solution={`def place(slots, slot_kb, ops):
+    owner = [None] * slots  # (process, KB) or None
+    owner[0] = ("OS", slot_kb)
+    failed = 0
+    for line in ops:
+        op, p, *rest = line.split()
+        if op == "exit":
+            for s in range(1, slots):
+                if owner[s] and owner[s][0] == p:
+                    owner[s] = None
+            continue
+        kb = int(rest[0])
+        if None not in owner or kb > slot_kb:
+            failed += 1
+        else:
+            owner[owner.index(None)] = (p, kb)
+    running = [(s, owner[s]) for s in range(1, slots) if owner[s]]
+    bases = ",".join(p + ":" + str(s * slot_kb) for s, (p, _) in running) or "none"
+    waste = sum(slot_kb - kb for _, (_, kb) in running)
+    return "bases={} waste={} failed={}".format(bases, waste, failed)
+`}
+    tests={[
+      {name: "two processes", stdin: "4\n16\nstart A 16, start B 10", equals: "bases=A:16,B:32 waste=6 failed=0"},
+      {name: "slot is reused", stdin: "4\n16\nstart A 8, start B 8, exit A, start C 4", equals: "bases=C:16,B:32 waste=20 failed=0"},
+      {name: "memory is full", stdin: "3\n16\nstart A 1, start B 1, start C 1", equals: "bases=A:16,B:32 waste=30 failed=1"},
+      {name: "too big for a slot", stdin: "4\n16\nstart A 17", equals: "bases=none waste=0 failed=1"},
+      {name: "everyone exits", stdin: "3\n16\nstart A 5, exit A", equals: "bases=none waste=0 failed=0"},
+    ]}
+  />
   <CodeExercise
     title="translate"
     heading="Challenge: translate"
@@ -354,6 +684,9 @@ print(internal_frag(16384, 4096))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `relocation.py`
 

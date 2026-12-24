@@ -3,6 +3,9 @@ sidebar_position: 3
 title: Branch Prediction
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 
 # Branch Prediction
 
@@ -160,6 +163,252 @@ This proved that branch predictor state is observable from userspace. Modern CPU
     },
   ]}
 />
+
+## Coding challenges
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="One-bit versus two-bit predictor"
+    heading="One-bit versus two-bit predictor"
+    anchor="one-bit-versus-two-bit-predictor-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Count the mispredictions of two predictors on one branch. outcomes is a string of T (taken) and N (not taken).
+
+- 1-bit: predict whatever happened last time. It starts by predicting N.
+- 2-bit saturating counter: values 0 to 3, starting at 1. Predict T when the counter is 2 or 3. After each branch add 1 for T or subtract 1 for N, staying within 0 to 3.
+
+Return "one=X two=Y".
+
+Example: compare_predictors("TTTNTTTNTTTN") returns "one=6 two=4"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string compare_predictors(const string& outcomes) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::line();
+    cout << compare_predictors(arg0) << endl;
+}
+`}
+    hint={`Predict first, compare with the outcome, then update. Clamp the counter with min and max.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string compare_predictors(const string& outcomes) {
+    char last = 'N';
+    int counter = 1, one = 0, two = 0;
+    for (char actual : outcomes) {
+        if (last != actual) one++;
+        last = actual;
+        char guess = counter >= 2 ? 'T' : 'N';
+        if (guess != actual) two++;
+        counter = actual == 'T' ? min(3, counter + 1) : max(0, counter - 1);
+    }
+    return "one=" + to_string(one) + " two=" + to_string(two);
+}
+`}
+    tests={[
+      {name: "loop run three times", stdin: "TTTNTTTNTTTN", equals: "one=6 two=4"},
+      {name: "always taken", stdin: "TTTTTTTT", equals: "one=1 two=1"},
+      {name: "alternating", stdin: "TNTNTNTN", equals: "one=8 two=8"},
+      {name: "never taken", stdin: "NNNN", equals: "one=0 two=0"},
+      {name: "change of phase", stdin: "TTTTNNNN", equals: "one=2 two=3"},
+    ]}
+  />
+  <CodeExercise
+    title="Predict with global history"
+    heading="Predict with global history"
+    anchor="predict-with-global-history-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Build a predictor that learns patterns. Keep a global history of the last history_bits outcomes as a number (T = 1, N = 0, newest outcome in the lowest bit), starting at 0.
+
+The history selects one 2-bit counter from a table of 2^history_bits counters, all starting at 1. Predict T when that counter is 2 or 3.
+
+After each branch, update the counter you used (stay within 0 to 3), then shift the outcome into the history and keep only history_bits bits.
+
+Return the number of mispredictions.
+
+Example: history_mispredicts(1, "TNTNTNTNTN") returns 1`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+int history_mispredicts(int history_bits, const string& outcomes) {
+    // TODO
+    return 0;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::line();
+    cout << history_mispredicts(arg0, arg1) << endl;
+}
+`}
+    hint={`history = ((history << 1) | taken) & (size - 1). Update the counter before you change the history.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+int history_mispredicts(int history_bits, const string& outcomes) {
+    int size = 1 << history_bits;
+    vector<int> table(size, 1);
+    int history = 0, wrong = 0;
+    for (char c : outcomes) {
+        bool taken = c == 'T';
+        int& counter = table[history];
+        if ((counter >= 2) != taken) wrong++;
+        counter = taken ? min(3, counter + 1) : max(0, counter - 1);
+        history = ((history << 1) | (taken ? 1 : 0)) & (size - 1);
+    }
+    return wrong;
+}
+`}
+    tests={[
+      {name: "learns an alternating branch", stdin: "1\nTNTNTNTNTN", equals: "1"},
+      {name: "no history cannot learn it", stdin: "0\nTNTNTNTNTN", equals: "10"},
+      {name: "two bits for a short loop", stdin: "2\nTTNTTNTTNTTN", equals: "3"},
+      {name: "one bit is not enough", stdin: "1\nTTNTTNTTNTTN", equals: "9"},
+      {name: "always taken", stdin: "2\nTTTTTTTT", equals: "3"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="One-bit versus two-bit predictor"
+    heading="One-bit versus two-bit predictor"
+    lang="python"
+    filename="main.py"
+    prompt={`Count the mispredictions of two predictors on one branch. outcomes is a string of T (taken) and N (not taken).
+
+- 1-bit: predict whatever happened last time. It starts by predicting N.
+- 2-bit saturating counter: values 0 to 3, starting at 1. Predict T when the counter is 2 or 3. After each branch add 1 for T or subtract 1 for N, staying within 0 to 3.
+
+Return "one=X two=Y".
+
+Example: compare_predictors("TTTNTTTNTTTN") returns "one=6 two=4"`}
+    starter={`def compare_predictors(outcomes):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = compare_predictors(
+    _lines[0],
+)
+print(_result)
+`}
+    hint={`Predict first, compare with the outcome, then update. Clamp the counter with min and max.`}
+    solution={`def compare_predictors(outcomes):
+    last = "N"
+    counter, one, two = 1, 0, 0
+    for actual in outcomes:
+        if last != actual:
+            one += 1
+        last = actual
+        guess = "T" if counter >= 2 else "N"
+        if guess != actual:
+            two += 1
+        counter = min(3, counter + 1) if actual == "T" else max(0, counter - 1)
+    return "one=" + str(one) + " two=" + str(two)
+`}
+    tests={[
+      {name: "loop run three times", stdin: "TTTNTTTNTTTN", equals: "one=6 two=4"},
+      {name: "always taken", stdin: "TTTTTTTT", equals: "one=1 two=1"},
+      {name: "alternating", stdin: "TNTNTNTN", equals: "one=8 two=8"},
+      {name: "never taken", stdin: "NNNN", equals: "one=0 two=0"},
+      {name: "change of phase", stdin: "TTTTNNNN", equals: "one=2 two=3"},
+    ]}
+  />
+  <CodeExercise
+    title="Predict with global history"
+    heading="Predict with global history"
+    lang="python"
+    filename="main.py"
+    prompt={`Build a predictor that learns patterns. Keep a global history of the last history_bits outcomes as a number (T = 1, N = 0, newest outcome in the lowest bit), starting at 0.
+
+The history selects one 2-bit counter from a table of 2^history_bits counters, all starting at 1. Predict T when that counter is 2 or 3.
+
+After each branch, update the counter you used (stay within 0 to 3), then shift the outcome into the history and keep only history_bits bits.
+
+Return the number of mispredictions.
+
+Example: history_mispredicts(1, "TNTNTNTNTN") returns 1`}
+    starter={`def history_mispredicts(history_bits, outcomes):
+    # TODO
+    return 0
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = history_mispredicts(
+    int(_lines[0]),
+    _lines[1],
+)
+print(_result)
+`}
+    hint={`history = ((history << 1) | taken) & (size - 1). Update the counter before you change the history.`}
+    solution={`def history_mispredicts(history_bits, outcomes):
+    size = 1 << history_bits
+    table = [1] * size
+    history, wrong = 0, 0
+    for c in outcomes:
+        taken = c == "T"
+        if (table[history] >= 2) != taken:
+            wrong += 1
+        if taken:
+            table[history] = min(3, table[history] + 1)
+        else:
+            table[history] = max(0, table[history] - 1)
+        history = ((history << 1) | int(taken)) & (size - 1)
+    return wrong
+`}
+    tests={[
+      {name: "learns an alternating branch", stdin: "1\nTNTNTNTNTN", equals: "1"},
+      {name: "no history cannot learn it", stdin: "0\nTNTNTNTNTN", equals: "10"},
+      {name: "two bits for a short loop", stdin: "2\nTTNTTNTTNTTN", equals: "3"},
+      {name: "one bit is not enough", stdin: "1\nTTNTTNTTNTTN", equals: "9"},
+      {name: "always taken", stdin: "2\nTTTTTTTT", equals: "3"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Summary
 

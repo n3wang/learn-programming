@@ -3,6 +3,9 @@ sidebar_position: 2
 title: Cache Hierarchy
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 
 # Cache Hierarchy
 
@@ -122,6 +125,293 @@ for (int i = 0; i < N; i++)
 
 For a 1024×1024 double matrix, the row-major loop runs **~5× faster** on a modern CPU due to L1 hit rate alone.
 :::
+
+## Coding challenges
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Set-associative LRU cache"
+    heading="Set-associative LRU cache"
+    anchor="set-associative-lru-cache-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Simulate a cache with the given number of sets, ways per set and bytes per line. It starts empty.
+
+For each byte address:
+
+- line = address / line_bytes
+- set = line % sets
+- it is a hit if that line is already in its set. On a miss, load it, evicting the least recently used line of that set if the set is full.
+
+Return one letter per access: H for a hit, M for a miss.
+
+Example: simulate_cache(4, 1, 16, {0, 4, 8, 12, 16, 20}) returns "MHHHMH"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string simulate_cache(int sets, int ways, int line_bytes, const vector<int>& addrs) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    auto arg3 = labio::ints(labio::line());
+    cout << simulate_cache(arg0, arg1, arg2, arg3) << endl;
+}
+`}
+    hint={`Keep one list per set, ordered from least to most recently used. On a hit, move the line to the back.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string simulate_cache(int sets, int ways, int line_bytes, const vector<int>& addrs) {
+    vector<list<int>> cache(sets);
+    string out;
+    for (int addr : addrs) {
+        int line = addr / line_bytes;
+        list<int>& set = cache[line % sets];
+        auto it = find(set.begin(), set.end(), line);
+        if (it != set.end()) {
+            out += 'H';
+            set.erase(it);
+        } else {
+            out += 'M';
+            if ((int)set.size() == ways) set.pop_front();
+        }
+        set.push_back(line);
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "spatial locality", stdin: "4\n1\n16\n0 4 8 12 16 20", equals: "MHHHMH"},
+      {name: "direct-mapped conflict", stdin: "4\n1\n16\n0 64 0 64", equals: "MMMM"},
+      {name: "two ways remove the conflict", stdin: "2\n2\n16\n0 64 0 64", equals: "MMHH"},
+      {name: "LRU not FIFO", stdin: "1\n2\n16\n0 16 0 32 0 16", equals: "MMHMHM"},
+      {name: "fully associative", stdin: "1\n4\n8\n0 8 16 24 0 32 8", equals: "MMMMHMM"},
+    ]}
+  />
+  <CodeExercise
+    title="Row-major versus column-major"
+    heading="Row-major versus column-major"
+    anchor="row-major-versus-column-major-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A rows x cols matrix is stored row by row, starting at address 0. The cache is direct-mapped with num_lines lines (index = line % num_lines) and starts empty for each traversal.
+
+Count the misses when you visit every element once:
+
+- row order: the inner loop runs over the columns
+- column order: the inner loop runs over the rows
+
+Return "row=R col=C".
+
+Example: traversal_misses(8, 8, 4, 16, 4) returns "row=16 col=64"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string traversal_misses(int rows, int cols, int elem_bytes, int line_bytes, int num_lines) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    auto arg3 = stoi(labio::line());
+    auto arg4 = stoi(labio::line());
+    cout << traversal_misses(arg0, arg1, arg2, arg3, arg4) << endl;
+}
+`}
+    hint={`Write one miss counter that takes a list of addresses, or one that swaps the loops with a flag. The address of [r][c] is (r * cols + c) * elem_bytes.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string traversal_misses(int rows, int cols, int elem_bytes, int line_bytes, int num_lines) {
+    auto count = [&](bool by_row) {
+        vector<int> cache(num_lines, -1);
+        int misses = 0;
+        int outer = by_row ? rows : cols, inner = by_row ? cols : rows;
+        for (int i = 0; i < outer; i++) {
+            for (int j = 0; j < inner; j++) {
+                int r = by_row ? i : j, c = by_row ? j : i;
+                int line = (r * cols + c) * elem_bytes / line_bytes;
+                if (cache[line % num_lines] != line) {
+                    cache[line % num_lines] = line;
+                    misses++;
+                }
+            }
+        }
+        return misses;
+    };
+    return "row=" + to_string(count(true)) + " col=" + to_string(count(false));
+}
+`}
+    tests={[
+      {name: "column order thrashes", stdin: "8\n8\n4\n16\n4", equals: "row=16 col=64"},
+      {name: "matrix fits in the cache", stdin: "4\n4\n4\n16\n4", equals: "row=4 col=4"},
+      {name: "one element per line", stdin: "4\n4\n16\n16\n4", equals: "row=16 col=16"},
+      {name: "wide matrix", stdin: "2\n32\n4\n64\n2", equals: "row=4 col=64"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Set-associative LRU cache"
+    heading="Set-associative LRU cache"
+    lang="python"
+    filename="main.py"
+    prompt={`Simulate a cache with the given number of sets, ways per set and bytes per line. It starts empty.
+
+For each byte address:
+
+- line = address / line_bytes
+- set = line % sets
+- it is a hit if that line is already in its set. On a miss, load it, evicting the least recently used line of that set if the set is full.
+
+Return one letter per access: H for a hit, M for a miss.
+
+Example: simulate_cache(4, 1, 16, [0, 4, 8, 12, 16, 20]) returns "MHHHMH"`}
+    starter={`def simulate_cache(sets, ways, line_bytes, addrs):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = simulate_cache(
+    int(_lines[0]),
+    int(_lines[1]),
+    int(_lines[2]),
+    [int(x) for x in _lines[3].split()],
+)
+print(_result)
+`}
+    hint={`Keep one list per set, ordered from least to most recently used. On a hit, move the line to the back.`}
+    solution={`def simulate_cache(sets, ways, line_bytes, addrs):
+    cache = [[] for _ in range(sets)]
+    out = ""
+    for addr in addrs:
+        line = addr // line_bytes
+        lines = cache[line % sets]
+        if line in lines:
+            out += "H"
+            lines.remove(line)
+        else:
+            out += "M"
+            if len(lines) == ways:
+                lines.pop(0)
+        lines.append(line)
+    return out
+`}
+    tests={[
+      {name: "spatial locality", stdin: "4\n1\n16\n0 4 8 12 16 20", equals: "MHHHMH"},
+      {name: "direct-mapped conflict", stdin: "4\n1\n16\n0 64 0 64", equals: "MMMM"},
+      {name: "two ways remove the conflict", stdin: "2\n2\n16\n0 64 0 64", equals: "MMHH"},
+      {name: "LRU not FIFO", stdin: "1\n2\n16\n0 16 0 32 0 16", equals: "MMHMHM"},
+      {name: "fully associative", stdin: "1\n4\n8\n0 8 16 24 0 32 8", equals: "MMMMHMM"},
+    ]}
+  />
+  <CodeExercise
+    title="Row-major versus column-major"
+    heading="Row-major versus column-major"
+    lang="python"
+    filename="main.py"
+    prompt={`A rows x cols matrix is stored row by row, starting at address 0. The cache is direct-mapped with num_lines lines (index = line % num_lines) and starts empty for each traversal.
+
+Count the misses when you visit every element once:
+
+- row order: the inner loop runs over the columns
+- column order: the inner loop runs over the rows
+
+Return "row=R col=C".
+
+Example: traversal_misses(8, 8, 4, 16, 4) returns "row=16 col=64"`}
+    starter={`def traversal_misses(rows, cols, elem_bytes, line_bytes, num_lines):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = traversal_misses(
+    int(_lines[0]),
+    int(_lines[1]),
+    int(_lines[2]),
+    int(_lines[3]),
+    int(_lines[4]),
+)
+print(_result)
+`}
+    hint={`Write one miss counter that takes a list of addresses, or one that swaps the loops with a flag. The address of [r][c] is (r * cols + c) * elem_bytes.`}
+    solution={`def traversal_misses(rows, cols, elem_bytes, line_bytes, num_lines):
+    def count(by_row):
+        cache = [-1] * num_lines
+        misses = 0
+        outer, inner = (rows, cols) if by_row else (cols, rows)
+        for i in range(outer):
+            for j in range(inner):
+                r, c = (i, j) if by_row else (j, i)
+                line = (r * cols + c) * elem_bytes // line_bytes
+                if cache[line % num_lines] != line:
+                    cache[line % num_lines] = line
+                    misses += 1
+        return misses
+
+    return "row=" + str(count(True)) + " col=" + str(count(False))
+`}
+    tests={[
+      {name: "column order thrashes", stdin: "8\n8\n4\n16\n4", equals: "row=16 col=64"},
+      {name: "matrix fits in the cache", stdin: "4\n4\n4\n16\n4", equals: "row=4 col=4"},
+      {name: "one element per line", stdin: "4\n4\n16\n16\n4", equals: "row=16 col=16"},
+      {name: "wide matrix", stdin: "2\n32\n4\n64\n2", equals: "row=4 col=64"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Further Reading
 

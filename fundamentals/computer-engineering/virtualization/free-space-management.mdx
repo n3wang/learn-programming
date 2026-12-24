@@ -3,6 +3,9 @@ sidebar_position: 17
 title: Free-Space Management
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 17, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -248,7 +251,350 @@ If a thousand policies exist, none is universally great. Know the workload — o
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Split, coalesce, policies, and headers.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="A malloc with splitting and coalescing"
+    heading="A malloc with splitting and coalescing"
+    anchor="a-malloc-with-splitting-and-coalescing-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Manage a heap of the given size with a free list in address order. At first there is one free chunk that covers the whole heap. There are no headers.
+
+- "aN": allocate N bytes with first fit. Split the chunk and use its beginning. Allocations are numbered 0, 1, 2, ... in order, and a failed one also gets a number.
+- "fK": free allocation K and coalesce it with free neighbours on both sides. Ignore it if allocation K failed or is already free.
+
+Return "allocs=A0,A1,... free=START:LEN,...". Print -1 for a failed allocation, and none for an empty free list.
+
+Example: heap_sim(100, {"a10", "a20"}) returns "allocs=0,10 free=30:70"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string heap_sim(int size, const vector<string>& ops) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::words(labio::line());
+    cout << heap_sim(arg0, arg1) << endl;
+}
+`}
+    hint={`map<int, int> from start to length keeps the free list sorted. When you free, look at the next entry and the previous entry and merge if they touch.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string heap_sim(int size, const vector<string>& ops) {
+    map<int, int> free_list = {{0, size}};
+    vector<int> start, length;
+    vector<bool> live;
+    for (const string& op : ops) {
+        int n = stoi(op.substr(1));
+        if (op[0] == 'a') {
+            auto it = free_list.begin();
+            while (it != free_list.end() && it->second < n) ++it;
+            bool found = it != free_list.end();
+            start.push_back(found ? it->first : -1);
+            length.push_back(n);
+            live.push_back(found);
+            if (found) {
+                int rest = it->second - n, rest_start = it->first + n;
+                free_list.erase(it);
+                if (rest > 0) free_list[rest_start] = rest;
+            }
+        } else if (live[n]) {
+            live[n] = false;
+            auto it = free_list.emplace(start[n], length[n]).first;
+            auto after = std::next(it);
+            if (after != free_list.end() && it->first + it->second == after->first) {
+                it->second += after->second;
+                free_list.erase(after);
+            }
+            if (it != free_list.begin()) {
+                auto before = std::prev(it);
+                if (before->first + before->second == it->first) {
+                    before->second += it->second;
+                    free_list.erase(it);
+                }
+            }
+        }
+    }
+    string allocs, chunks;
+    for (int s : start) allocs += (allocs.empty() ? "" : ",") + to_string(s);
+    for (const auto& c : free_list)
+        chunks += (chunks.empty() ? "" : ",") + to_string(c.first) + ":" + to_string(c.second);
+    return "allocs=" + (allocs.empty() ? string("none") : allocs) +
+           " free=" + (chunks.empty() ? string("none") : chunks);
+}
+`}
+    tests={[
+      {name: "split the first chunk", stdin: "100\na10 a20", equals: "allocs=0,10 free=30:70"},
+      {name: "free in the middle leaves a hole", stdin: "100\na10 a10 a10 f1", equals: "allocs=0,10,20 free=10:10,30:70"},
+      {name: "coalesce both sides", stdin: "30\na10 a10 a10 f0 f2 f1", equals: "allocs=0,10,20 free=0:30"},
+      {name: "external fragmentation", stdin: "30\na10 a10 a10 f0 f2 a20", equals: "allocs=0,10,20,-1 free=0:10,20:10"},
+      {name: "first fit reuses the hole", stdin: "100\na30 a10 f0 a5", equals: "allocs=0,30,0 free=5:25,40:60"},
+      {name: "double free is ignored", stdin: "20\na5 f0 f0 a25 f1", equals: "allocs=0,-1 free=0:20"},
+    ]}
+  />
+  <CodeExercise
+    title="Buddy allocation"
+    heading="Buddy allocation"
+    anchor="buddy-allocation-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Write a binary buddy allocator for a memory of size bytes (a power of two).
+
+- "aN": round N up to a power of two. Take the free block with the smallest sufficient size (lowest address on a tie). Split it in half until it has the right size, and always keep the lower half. Output the address, or -1 if no block is large enough.
+- "fA": free the block at address A. While its buddy (address XOR block size) is free and has the same size, merge the two.
+
+Return the outputs of the allocations joined with commas, then the free blocks in address order: "allocs=... free=START:LEN,...". Print none for an empty list.
+
+Example: buddy(64, {"a7"}) returns "allocs=0 free=8:8,16:16,32:32"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string buddy(int size, const vector<string>& ops) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::words(labio::line());
+    cout << buddy(arg0, arg1) << endl;
+}
+`}
+    hint={`Keep free blocks in map<int, int> from address to size, and allocated blocks in another one. A buddy counts only if it is in the free map with exactly the same size.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string buddy(int size, const vector<string>& ops) {
+    map<int, int> free_blocks = {{0, size}}, used;
+    string allocs;
+    for (const string& op : ops) {
+        int n = stoi(op.substr(1));
+        if (op[0] == 'a') {
+            int need = 1;
+            while (need < n) need *= 2;
+            int addr = -1;
+            for (const auto& block : free_blocks)
+                if (block.second >= need && (addr == -1 || block.second < free_blocks[addr])) addr = block.first;
+            if (addr != -1) {
+                int len = free_blocks[addr];
+                free_blocks.erase(addr);
+                while (len > need) {
+                    len /= 2;
+                    free_blocks[addr + len] = len;
+                }
+                used[addr] = need;
+            }
+            allocs += (allocs.empty() ? "" : ",") + to_string(addr);
+        } else {
+            int len = used[n];
+            used.erase(n);
+            while (len < size) {
+                auto it = free_blocks.find(n ^ len);
+                if (it == free_blocks.end() || it->second != len) break;
+                free_blocks.erase(it);
+                n = min(n, n ^ len);
+                len *= 2;
+            }
+            free_blocks[n] = len;
+        }
+    }
+    string chunks;
+    for (const auto& block : free_blocks)
+        chunks += (chunks.empty() ? "" : ",") + to_string(block.first) + ":" + to_string(block.second);
+    return "allocs=" + (allocs.empty() ? string("none") : allocs) +
+           " free=" + (chunks.empty() ? string("none") : chunks);
+}
+`}
+    tests={[
+      {name: "7 KB from 64 KB", stdin: "64\na7", equals: "allocs=0 free=8:8,16:16,32:32"},
+      {name: "merge all the way up", stdin: "64\na7 f0", equals: "allocs=0 free=0:64"},
+      {name: "buddy still in use", stdin: "64\na8 a8 f0", equals: "allocs=0,8 free=0:8,16:16,32:32"},
+      {name: "neighbours that are not buddies", stdin: "64\na16 a16 a16 a16 f16 f32", equals: "allocs=0,16,32,48 free=16:16,32:16"},
+      {name: "smallest block that fits", stdin: "64\na8 a16 a8", equals: "allocs=0,16,8 free=32:32"},
+      {name: "too large", stdin: "16\na10 a4", equals: "allocs=0,-1 free=none"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="A malloc with splitting and coalescing"
+    heading="A malloc with splitting and coalescing"
+    lang="python"
+    filename="main.py"
+    prompt={`Manage a heap of the given size with a free list in address order. At first there is one free chunk that covers the whole heap. There are no headers.
+
+- "aN": allocate N bytes with first fit. Split the chunk and use its beginning. Allocations are numbered 0, 1, 2, ... in order, and a failed one also gets a number.
+- "fK": free allocation K and coalesce it with free neighbours on both sides. Ignore it if allocation K failed or is already free.
+
+Return "allocs=A0,A1,... free=START:LEN,...". Print -1 for a failed allocation, and none for an empty free list.
+
+Example: heap_sim(100, ["a10", "a20"]) returns "allocs=0,10 free=30:70"`}
+    starter={`def heap_sim(size, ops):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = heap_sim(
+    int(_lines[0]),
+    _lines[1].split(),
+)
+print(_result)
+`}
+    hint={`map<int, int> from start to length keeps the free list sorted. When you free, look at the next entry and the previous entry and merge if they touch.`}
+    solution={`def heap_sim(size, ops):
+    free_list = [[0, size]]
+    allocs, live = [], {}
+    for op in ops:
+        n = int(op[1:])
+        if op[0] == "a":
+            chunk = next((c for c in free_list if c[1] >= n), None)
+            if chunk is None:
+                allocs.append(-1)
+                continue
+            live[len(allocs)] = [chunk[0], n]
+            allocs.append(chunk[0])
+            chunk[0] += n
+            chunk[1] -= n
+            if chunk[1] == 0:
+                free_list.remove(chunk)
+        elif n in live:
+            free_list.append(live.pop(n))
+            free_list.sort()
+            merged = []
+            for start, length in free_list:
+                if merged and merged[-1][0] + merged[-1][1] == start:
+                    merged[-1][1] += length
+                else:
+                    merged.append([start, length])
+            free_list = merged
+    chunks = ",".join("{}:{}".format(s, n) for s, n in free_list) or "none"
+    return "allocs=" + (",".join(map(str, allocs)) or "none") + " free=" + chunks
+`}
+    tests={[
+      {name: "split the first chunk", stdin: "100\na10 a20", equals: "allocs=0,10 free=30:70"},
+      {name: "free in the middle leaves a hole", stdin: "100\na10 a10 a10 f1", equals: "allocs=0,10,20 free=10:10,30:70"},
+      {name: "coalesce both sides", stdin: "30\na10 a10 a10 f0 f2 f1", equals: "allocs=0,10,20 free=0:30"},
+      {name: "external fragmentation", stdin: "30\na10 a10 a10 f0 f2 a20", equals: "allocs=0,10,20,-1 free=0:10,20:10"},
+      {name: "first fit reuses the hole", stdin: "100\na30 a10 f0 a5", equals: "allocs=0,30,0 free=5:25,40:60"},
+      {name: "double free is ignored", stdin: "20\na5 f0 f0 a25 f1", equals: "allocs=0,-1 free=0:20"},
+    ]}
+  />
+  <CodeExercise
+    title="Buddy allocation"
+    heading="Buddy allocation"
+    lang="python"
+    filename="main.py"
+    prompt={`Write a binary buddy allocator for a memory of size bytes (a power of two).
+
+- "aN": round N up to a power of two. Take the free block with the smallest sufficient size (lowest address on a tie). Split it in half until it has the right size, and always keep the lower half. Output the address, or -1 if no block is large enough.
+- "fA": free the block at address A. While its buddy (address XOR block size) is free and has the same size, merge the two.
+
+Return the outputs of the allocations joined with commas, then the free blocks in address order: "allocs=... free=START:LEN,...". Print none for an empty list.
+
+Example: buddy(64, ["a7"]) returns "allocs=0 free=8:8,16:16,32:32"`}
+    starter={`def buddy(size, ops):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = buddy(
+    int(_lines[0]),
+    _lines[1].split(),
+)
+print(_result)
+`}
+    hint={`Keep free blocks in map<int, int> from address to size, and allocated blocks in another one. A buddy counts only if it is in the free map with exactly the same size.`}
+    solution={`def buddy(size, ops):
+    free_blocks, used, allocs = {0: size}, {}, []
+    for op in ops:
+        n = int(op[1:])
+        if op[0] == "a":
+            need = 1
+            while need < n:
+                need *= 2
+            fits = [(length, a) for a, length in free_blocks.items() if length >= need]
+            if not fits:
+                allocs.append(-1)
+                continue
+            length, addr = min(fits)
+            del free_blocks[addr]
+            while length > need:
+                length //= 2
+                free_blocks[addr + length] = length
+            used[addr] = need
+            allocs.append(addr)
+        else:
+            length = used.pop(n)
+            while length < size and free_blocks.get(n ^ length) == length:
+                del free_blocks[n ^ length]
+                n = min(n, n ^ length)
+                length *= 2
+            free_blocks[n] = length
+    chunks = ",".join("{}:{}".format(a, free_blocks[a]) for a in sorted(free_blocks)) or "none"
+    return "allocs=" + (",".join(map(str, allocs)) or "none") + " free=" + chunks
+`}
+    tests={[
+      {name: "7 KB from 64 KB", stdin: "64\na7", equals: "allocs=0 free=8:8,16:16,32:32"},
+      {name: "merge all the way up", stdin: "64\na7 f0", equals: "allocs=0 free=0:64"},
+      {name: "buddy still in use", stdin: "64\na8 a8 f0", equals: "allocs=0,8 free=0:8,16:16,32:32"},
+      {name: "neighbours that are not buddies", stdin: "64\na16 a16 a16 a16 f16 f32", equals: "allocs=0,16,32,48 free=16:16,32:16"},
+      {name: "smallest block that fits", stdin: "64\na8 a16 a8", equals: "allocs=0,16,8 free=32:32"},
+      {name: "too large", stdin: "16\na10 a4", equals: "allocs=0,-1 free=none"},
+    ]}
+  />
   <CodeExercise
     title="split"
     heading="Challenge: split_chunk"
@@ -413,6 +759,9 @@ print(alloc_size(100, 8))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `malloc.py`
 

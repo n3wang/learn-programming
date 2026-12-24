@@ -3,6 +3,9 @@ sidebar_position: 26
 title: Concurrency — An Introduction
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 26, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -167,7 +170,295 @@ The OS was the first concurrent program. Interrupts mid-`write()` updating bitma
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Expected totals, lost updates, and classifying shared vs thread-local.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Replay a thread interleaving"
+    heading="Replay a thread interleaving"
+    anchor="replay-a-thread-interleaving-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Several threads run counter++ on a shared counter, loops times each. counter++ is three instructions:
+
+1. load: copy counter into the thread's own register
+2. add: add 1 to the register
+3. store: copy the register back to counter
+
+schedule lists which thread runs its next instruction. Skip an entry if that thread has finished. When the schedule ends, the remaining threads run to completion, one after the other, from thread 0 up.
+
+Return the final value of counter. It starts at 0.
+
+Example: replay(2, 1, {0, 0, 0, 1, 1, 1}) returns 2`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+int replay(int threads, int loops, const vector<int>& schedule) {
+    // TODO
+    return 0;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::ints(labio::line());
+    cout << replay(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`Give each thread a register and an instruction counter pc. pc % 3 tells you which instruction is next, and the thread ends at pc == 3 * loops.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+int replay(int threads, int loops, const vector<int>& schedule) {
+    vector<int> pc(threads, 0), reg(threads, 0);
+    int counter = 0;
+    auto step = [&](int t) {
+        if (pc[t] == 3 * loops) return;
+        int instruction = pc[t]++ % 3;
+        if (instruction == 0) reg[t] = counter;
+        else if (instruction == 1) reg[t]++;
+        else counter = reg[t];
+    };
+    for (int t : schedule) step(t);
+    for (int t = 0; t < threads; t++)
+        while (pc[t] < 3 * loops) step(t);
+    return counter;
+}
+`}
+    tests={[
+      {name: "no interleaving", stdin: "2\n1\n0 0 0 1 1 1", equals: "2"},
+      {name: "lost update", stdin: "2\n1\n0 0 1 1 1 0", equals: "1"},
+      {name: "both load first", stdin: "2\n1\n0 1 0 1 0 1", equals: "1"},
+      {name: "one stale store wipes many", stdin: "2\n3\n0 0 1 1 1 1 1 1 1 1 1 0", equals: "3"},
+      {name: "three threads", stdin: "3\n1\n0 1 2", equals: "1"},
+      {name: "schedule is empty", stdin: "2\n2\n", equals: "4"},
+    ]}
+  />
+  <CodeExercise
+    title="Find every possible result"
+    heading="Find every possible result"
+    anchor="find-every-possible-result-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Two threads each run counter++ loops times. counter++ is load, add, store, as in the previous problem, and the scheduler can switch between any two instructions.
+
+Return every final value of counter that some schedule can produce, in increasing order. loops is at most 3.
+
+Before you run it, guess the smallest result for loops = 3.
+
+Example: possible_results(1) returns {1, 2}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> possible_results(int loops) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto result = possible_results(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Search recursively. The state is the instruction counter and register of both threads, plus counter. At each step, try to run either thread. A set of visited states keeps it fast.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> possible_results(int loops) {
+    set<vector<int>> seen;
+    set<int> results;
+    // state = {pc0, reg0, pc1, reg1, counter}
+    function<void(vector<int>)> explore = [&](vector<int> state) {
+        if (!seen.insert(state).second) return;
+        bool finished = true;
+        for (int t = 0; t < 2; t++) {
+            if (state[2 * t] == 3 * loops) continue;
+            finished = false;
+            vector<int> after = state;
+            int& pc = after[2 * t];
+            int& reg = after[2 * t + 1];
+            if (pc % 3 == 0) reg = after[4];
+            else if (pc % 3 == 1) reg++;
+            else after[4] = reg;
+            pc++;
+            explore(after);
+        }
+        if (finished) results.insert(state[4]);
+    };
+    explore({0, 0, 0, 0, 0});
+    return vector<int>(results.begin(), results.end());
+}
+`}
+    tests={[
+      {name: "one increment each", stdin: "1", equals: "1 2"},
+      {name: "two increments each", stdin: "2", equals: "2 3 4"},
+      {name: "three increments each", stdin: "3", equals: "2 3 4 5 6"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Replay a thread interleaving"
+    heading="Replay a thread interleaving"
+    lang="python"
+    filename="main.py"
+    prompt={`Several threads run counter++ on a shared counter, loops times each. counter++ is three instructions:
+
+1. load: copy counter into the thread's own register
+2. add: add 1 to the register
+3. store: copy the register back to counter
+
+schedule lists which thread runs its next instruction. Skip an entry if that thread has finished. When the schedule ends, the remaining threads run to completion, one after the other, from thread 0 up.
+
+Return the final value of counter. It starts at 0.
+
+Example: replay(2, 1, [0, 0, 0, 1, 1, 1]) returns 2`}
+    starter={`def replay(threads, loops, schedule):
+    # TODO
+    return 0
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = replay(
+    int(_lines[0]),
+    int(_lines[1]),
+    [int(x) for x in _lines[2].split()],
+)
+print(_result)
+`}
+    hint={`Give each thread a register and an instruction counter pc. pc % 3 tells you which instruction is next, and the thread ends at pc == 3 * loops.`}
+    solution={`def replay(threads, loops, schedule):
+    pc, reg = [0] * threads, [0] * threads
+    counter = 0
+
+    def step(t):
+        nonlocal counter
+        if pc[t] == 3 * loops:
+            return
+        instruction = pc[t] % 3
+        pc[t] += 1
+        if instruction == 0:
+            reg[t] = counter
+        elif instruction == 1:
+            reg[t] += 1
+        else:
+            counter = reg[t]
+
+    for t in schedule:
+        step(t)
+    for t in range(threads):
+        while pc[t] < 3 * loops:
+            step(t)
+    return counter
+`}
+    tests={[
+      {name: "no interleaving", stdin: "2\n1\n0 0 0 1 1 1", equals: "2"},
+      {name: "lost update", stdin: "2\n1\n0 0 1 1 1 0", equals: "1"},
+      {name: "both load first", stdin: "2\n1\n0 1 0 1 0 1", equals: "1"},
+      {name: "one stale store wipes many", stdin: "2\n3\n0 0 1 1 1 1 1 1 1 1 1 0", equals: "3"},
+      {name: "three threads", stdin: "3\n1\n0 1 2", equals: "1"},
+      {name: "schedule is empty", stdin: "2\n2\n", equals: "4"},
+    ]}
+  />
+  <CodeExercise
+    title="Find every possible result"
+    heading="Find every possible result"
+    lang="python"
+    filename="main.py"
+    prompt={`Two threads each run counter++ loops times. counter++ is load, add, store, as in the previous problem, and the scheduler can switch between any two instructions.
+
+Return every final value of counter that some schedule can produce, in increasing order. loops is at most 3.
+
+Before you run it, guess the smallest result for loops = 3.
+
+Example: possible_results(1) returns [1, 2]`}
+    starter={`def possible_results(loops):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = possible_results(
+    int(_lines[0]),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Search recursively. The state is the instruction counter and register of both threads, plus counter. At each step, try to run either thread. A set of visited states keeps it fast.`}
+    solution={`def possible_results(loops):
+    seen, results = set(), set()
+
+    def explore(state):  # (pc0, reg0, pc1, reg1, counter)
+        if state in seen:
+            return
+        seen.add(state)
+        finished = True
+        for t in range(2):
+            pc, reg = state[2 * t], state[2 * t + 1]
+            if pc == 3 * loops:
+                continue
+            finished = False
+            after = list(state)
+            if pc % 3 == 0:
+                after[2 * t + 1] = state[4]
+            elif pc % 3 == 1:
+                after[2 * t + 1] = reg + 1
+            else:
+                after[4] = reg
+            after[2 * t] = pc + 1
+            explore(tuple(after))
+        if finished:
+            results.add(state[4])
+
+    explore((0, 0, 0, 0, 0))
+    return sorted(results)
+`}
+    tests={[
+      {name: "one increment each", stdin: "1", equals: "1 2"},
+      {name: "two increments each", stdin: "2", equals: "2 3 4"},
+      {name: "three increments each", stdin: "3", equals: "2 3 4 5 6"},
+    ]}
+  />
   <CodeExercise
     title="expected total"
     heading="Challenge: expected_counter"
@@ -307,6 +598,9 @@ print(needs_mutex(False, 8))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `x86.py`
 

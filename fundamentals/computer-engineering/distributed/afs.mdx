@@ -3,6 +3,9 @@ sidebar_position: 50
 title: The Andrew File System
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 50, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -187,7 +190,303 @@ True **global namespace**, serious **security**, flexible **ACLs**, admin tools 
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Callbacks, close visibility, and last closer.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Callbacks instead of polling"
+    heading="Callbacks instead of polling"
+    anchor="callbacks-instead-of-polling-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`AFS clients cache whole files. When a client fetches the file, the server promises to call back if the file changes. Simulate one file:
+
+- "r2": client 2 opens the file, reads it and closes it.
+- "w2": client 2 opens the file, writes it and closes it.
+- "x2": client 2 crashes and reboots. It must treat its cache as suspect: its copy is no longer valid. The server is not told.
+
+On every open, a client with a valid copy uses it without contacting the server. Otherwise it sends a fetch, and the server records a callback for it.
+
+When a client closes the file after a write, it stores the file on the server. The server then breaks the callback of every other client that it has on record, one message each. Those copies become invalid. The writer keeps a valid copy and its callback.
+
+Return "fetches=F stores=S breaks=B".
+
+Example: afs_callbacks({"r1", "r1", "r1", "r1"}) returns "fetches=1 stores=0 breaks=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string afs_callbacks(const vector<string>& events) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::words(labio::line());
+    cout << afs_callbacks(arg0) << endl;
+}
+`}
+    hint={`Keep two sets: the clients with a valid copy, and the clients with a callback on record at the server. A reboot changes only the first one.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string afs_callbacks(const vector<string>& events) {
+    set<string> valid, callbacks;
+    int fetches = 0, stores = 0, breaks = 0;
+    for (const string& event : events) {
+        string client = event.substr(1);
+        if (event[0] == 'x') {
+            valid.erase(client);
+            continue;
+        }
+        if (!valid.count(client)) {
+            fetches++;
+            valid.insert(client);
+            callbacks.insert(client);
+        }
+        if (event[0] == 'w') {
+            stores++;
+            breaks += callbacks.size() - 1;
+            callbacks = {client};
+            valid = {client};
+        }
+    }
+    return "fetches=" + to_string(fetches) + " stores=" + to_string(stores) + " breaks=" + to_string(breaks);
+}
+`}
+    tests={[
+      {name: "repeated reads are free", stdin: "r1 r1 r1 r1", equals: "fetches=1 stores=0 breaks=0"},
+      {name: "write breaks a callback", stdin: "r1 r2 w1 r2", equals: "fetches=3 stores=1 breaks=1"},
+      {name: "writer keeps its copy", stdin: "w1 r1 w1", equals: "fetches=1 stores=2 breaks=0"},
+      {name: "reboot forces a new fetch", stdin: "r1 x1 r1", equals: "fetches=2 stores=0 breaks=0"},
+      {name: "callback to a rebooted client", stdin: "r1 r2 x2 w1 r2", equals: "fetches=3 stores=1 breaks=1"},
+      {name: "ping-pong writers", stdin: "w1 w2 w1 w2", equals: "fetches=4 stores=4 breaks=3"},
+    ]}
+  />
+  <CodeExercise
+    title="Last closer wins"
+    heading="Last closer wins"
+    anchor="last-closer-wins-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`AFS updates become visible when a file is closed. Each client works on its own copy of the whole file:
+
+- "open C": client C gets a copy of the server's current file.
+- "add C TEXT": client C adds TEXT to the end of its own copy.
+- "close C": if client C changed its copy, the whole copy replaces the file on the server. Otherwise nothing happens. The client's copy is gone.
+
+Return the file on the server after all events.
+
+Compare the result with what you would expect if both clients had edited the same file on one machine.
+
+Example: last_closer("base", {"open A", "open B", "add A -a", "add B -b", "close A", "close B"}) returns "base-b"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string last_closer(const string& file, const vector<string>& events) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::line();
+    auto arg1 = labio::parts(labio::line());
+    cout << last_closer(arg0, arg1) << endl;
+}
+`}
+    hint={`Keep a map from client to its copy, and a set of clients with changes. The store replaces everything, including changes that another client stored in the meantime.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string last_closer(const string& file, const vector<string>& events) {
+    string server = file;
+    map<string, string> copies;
+    set<string> dirty;
+    for (const string& event : events) {
+        istringstream in(event);
+        string op, client, text;
+        in >> op >> client >> text;
+        if (op == "open") {
+            copies[client] = server;
+        } else if (op == "add") {
+            copies[client] += text;
+            dirty.insert(client);
+        } else {
+            if (dirty.erase(client)) server = copies[client];
+            copies.erase(client);
+        }
+    }
+    return server;
+}
+`}
+    tests={[
+      {name: "one update is lost", stdin: "base\nopen A, open B, add A -a, add B -b, close A, close B", equals: "base-b"},
+      {name: "the other one closes last", stdin: "base\nopen A, open B, add A -a, add B -b, close B, close A", equals: "base-a"},
+      {name: "one after the other", stdin: "base\nopen A, add A -a, close A, open B, add B -b, close B", equals: "base-a-b"},
+      {name: "reader changes nothing", stdin: "base\nopen A, open B, add A -a, close A, close B", equals: "base-a"},
+      {name: "not closed yet", stdin: "base\nopen A, add A -a", equals: "base"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Callbacks instead of polling"
+    heading="Callbacks instead of polling"
+    lang="python"
+    filename="main.py"
+    prompt={`AFS clients cache whole files. When a client fetches the file, the server promises to call back if the file changes. Simulate one file:
+
+- "r2": client 2 opens the file, reads it and closes it.
+- "w2": client 2 opens the file, writes it and closes it.
+- "x2": client 2 crashes and reboots. It must treat its cache as suspect: its copy is no longer valid. The server is not told.
+
+On every open, a client with a valid copy uses it without contacting the server. Otherwise it sends a fetch, and the server records a callback for it.
+
+When a client closes the file after a write, it stores the file on the server. The server then breaks the callback of every other client that it has on record, one message each. Those copies become invalid. The writer keeps a valid copy and its callback.
+
+Return "fetches=F stores=S breaks=B".
+
+Example: afs_callbacks(["r1", "r1", "r1", "r1"]) returns "fetches=1 stores=0 breaks=0"`}
+    starter={`def afs_callbacks(events):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = afs_callbacks(
+    _lines[0].split(),
+)
+print(_result)
+`}
+    hint={`Keep two sets: the clients with a valid copy, and the clients with a callback on record at the server. A reboot changes only the first one.`}
+    solution={`def afs_callbacks(events):
+    valid, callbacks = set(), set()
+    fetches = stores = breaks = 0
+    for event in events:
+        client = event[1:]
+        if event[0] == "x":
+            valid.discard(client)
+            continue
+        if client not in valid:
+            fetches += 1
+            valid.add(client)
+            callbacks.add(client)
+        if event[0] == "w":
+            stores += 1
+            breaks += len(callbacks) - 1
+            callbacks = {client}
+            valid = {client}
+    return "fetches={} stores={} breaks={}".format(fetches, stores, breaks)
+`}
+    tests={[
+      {name: "repeated reads are free", stdin: "r1 r1 r1 r1", equals: "fetches=1 stores=0 breaks=0"},
+      {name: "write breaks a callback", stdin: "r1 r2 w1 r2", equals: "fetches=3 stores=1 breaks=1"},
+      {name: "writer keeps its copy", stdin: "w1 r1 w1", equals: "fetches=1 stores=2 breaks=0"},
+      {name: "reboot forces a new fetch", stdin: "r1 x1 r1", equals: "fetches=2 stores=0 breaks=0"},
+      {name: "callback to a rebooted client", stdin: "r1 r2 x2 w1 r2", equals: "fetches=3 stores=1 breaks=1"},
+      {name: "ping-pong writers", stdin: "w1 w2 w1 w2", equals: "fetches=4 stores=4 breaks=3"},
+    ]}
+  />
+  <CodeExercise
+    title="Last closer wins"
+    heading="Last closer wins"
+    lang="python"
+    filename="main.py"
+    prompt={`AFS updates become visible when a file is closed. Each client works on its own copy of the whole file:
+
+- "open C": client C gets a copy of the server's current file.
+- "add C TEXT": client C adds TEXT to the end of its own copy.
+- "close C": if client C changed its copy, the whole copy replaces the file on the server. Otherwise nothing happens. The client's copy is gone.
+
+Return the file on the server after all events.
+
+Compare the result with what you would expect if both clients had edited the same file on one machine.
+
+Example: last_closer("base", ["open A", "open B", "add A -a", "add B -b", "close A", "close B"]) returns "base-b"`}
+    starter={`def last_closer(file, events):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = last_closer(
+    _lines[0],
+    [x.strip() for x in _lines[1].split(",") if x.strip()],
+)
+print(_result)
+`}
+    hint={`Keep a map from client to its copy, and a set of clients with changes. The store replaces everything, including changes that another client stored in the meantime.`}
+    solution={`def last_closer(file, events):
+    server, copies, dirty = file, {}, set()
+    for event in events:
+        op, client, *rest = event.split()
+        if op == "open":
+            copies[client] = server
+        elif op == "add":
+            copies[client] += rest[0]
+            dirty.add(client)
+        else:
+            if client in dirty:
+                server = copies[client]
+                dirty.remove(client)
+            del copies[client]
+    return server
+`}
+    tests={[
+      {name: "one update is lost", stdin: "base\nopen A, open B, add A -a, add B -b, close A, close B", equals: "base-b"},
+      {name: "the other one closes last", stdin: "base\nopen A, open B, add A -a, add B -b, close B, close A", equals: "base-a"},
+      {name: "one after the other", stdin: "base\nopen A, add A -a, close A, open B, add B -b, close B", equals: "base-a-b"},
+      {name: "reader changes nothing", stdin: "base\nopen A, open B, add A -a, close A, close B", equals: "base-a"},
+      {name: "not closed yet", stdin: "base\nopen A, add A -a", equals: "base"},
+    ]}
+  />
   <CodeExercise
     title="use local cache?"
     heading="Challenge: use_local_copy"
@@ -299,6 +598,9 @@ print(treat_cache_suspect(False, False))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: afs.py
 

@@ -3,6 +3,9 @@ sidebar_position: 41
 title: Fast File System
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 41, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -141,7 +144,279 @@ Adoption often rides on small UX wins as much as seek math.
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Locality metrics and amortization.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Keep related files together"
+    heading="Keep related files together"
+    anchor="keep-related-files-together-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Place inodes in cylinder groups like FFS. The root directory "/" already uses one inode in group 0.
+
+- "dir PATH": put the new directory in the group with the fewest directories (lowest number on a tie). Consider only groups with a free inode.
+- "file PATH": put the new file in the group of its parent directory. If that group is full, try the next groups in order, wrapping around after the last one.
+
+Parents always exist and there is always a free inode somewhere. Return the group chosen for each operation.
+
+Example: ffs_place(4, 10, {"dir /a", "dir /b", "file /a/c", "file /a/d", "file /b/f"}) returns {"1", "2", "1", "1", "2"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> ffs_place(int groups, int inodes_per_group, const vector<string>& ops) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::parts(labio::line());
+    auto result = ffs_place(arg0, arg1, arg2);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`The parent is everything before the last '/', or "/" if nothing is left. Track the used inodes and the number of directories per group.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> ffs_place(int groups, int inodes_per_group, const vector<string>& ops) {
+    vector<int> used(groups, 0), dirs(groups, 0);
+    map<string, int> group_of = {{"/", 0}};
+    used[0] = dirs[0] = 1;
+    vector<string> out;
+    for (const string& line : ops) {
+        istringstream in(line);
+        string op, path;
+        in >> op >> path;
+        int g = -1;
+        if (op == "dir") {
+            for (int i = 0; i < groups; i++)
+                if (used[i] < inodes_per_group && (g == -1 || dirs[i] < dirs[g])) g = i;
+            dirs[g]++;
+            group_of[path] = g;
+        } else {
+            string parent = path.substr(0, path.rfind('/'));
+            g = group_of[parent.empty() ? "/" : parent];
+            while (used[g] == inodes_per_group) g = (g + 1) % groups;
+        }
+        used[g]++;
+        out.push_back(to_string(g));
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "files follow their directory", stdin: "4\n10\ndir /a, dir /b, file /a/c, file /a/d, file /b/f", equals: "1 2 1 1 2"},
+      {name: "directories spread out", stdin: "3\n10\ndir /a, dir /b, dir /c, dir /d", equals: "1 2 0 1"},
+      {name: "group is full", stdin: "3\n2\ndir /a, file /a/x, file /a/y, file /a/z", equals: "1 1 2 2"},
+      {name: "file in the root", stdin: "3\n10\nfile /x, dir /a, file /y", equals: "0 1 0"},
+      {name: "full group gets no directory", stdin: "2\n2\nfile /x, dir /a, dir /b", equals: "0 1 1"},
+    ]}
+  />
+  <CodeExercise
+    title="Spread out a large file"
+    heading="Spread out a large file"
+    anchor="spread-out-a-large-file-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A large file would fill its whole cylinder group and push out related files. So FFS spreads it:
+
+- The first direct blocks stay in the home group.
+- Every following chunk of up to chunk blocks goes to the next group, wrapping around after the last one. The home group is used again when its turn comes.
+
+Return the number of blocks of the file in each group, from group 0 up.
+
+Example: large_file(4, 1, 12, 1024, 10) returns {0, 10, 0, 0}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> large_file(int groups, int home, int direct, int chunk, int blocks) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    auto arg3 = stoi(labio::line());
+    auto arg4 = stoi(labio::line());
+    auto result = large_file(arg0, arg1, arg2, arg3, arg4);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`After the direct blocks, loop: move to the next group and place min(chunk, blocks left) there.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> large_file(int groups, int home, int direct, int chunk, int blocks) {
+    vector<int> count(groups, 0);
+    int g = home, now = min(direct, blocks);
+    while (now > 0) {
+        count[g] += now;
+        blocks -= now;
+        g = (g + 1) % groups;
+        now = min(chunk, blocks);
+    }
+    return count;
+}
+`}
+    tests={[
+      {name: "small file stays together", stdin: "4\n1\n12\n1024\n10", equals: "0 10 0 0"},
+      {name: "large file is spread", stdin: "4\n1\n12\n20\n50", equals: "0 12 20 18"},
+      {name: "wraps around to the home group", stdin: "3\n2\n5\n5\n23", equals: "8 5 10"},
+      {name: "exactly the direct blocks", stdin: "3\n0\n12\n8\n12", equals: "12 0 0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Keep related files together"
+    heading="Keep related files together"
+    lang="python"
+    filename="main.py"
+    prompt={`Place inodes in cylinder groups like FFS. The root directory "/" already uses one inode in group 0.
+
+- "dir PATH": put the new directory in the group with the fewest directories (lowest number on a tie). Consider only groups with a free inode.
+- "file PATH": put the new file in the group of its parent directory. If that group is full, try the next groups in order, wrapping around after the last one.
+
+Parents always exist and there is always a free inode somewhere. Return the group chosen for each operation.
+
+Example: ffs_place(4, 10, ["dir /a", "dir /b", "file /a/c", "file /a/d", "file /b/f"]) returns ["1", "2", "1", "1", "2"]`}
+    starter={`def ffs_place(groups, inodes_per_group, ops):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = ffs_place(
+    int(_lines[0]),
+    int(_lines[1]),
+    [x.strip() for x in _lines[2].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`The parent is everything before the last '/', or "/" if nothing is left. Track the used inodes and the number of directories per group.`}
+    solution={`def ffs_place(groups, inodes_per_group, ops):
+    used, dirs = [0] * groups, [0] * groups
+    used[0] = dirs[0] = 1
+    group_of, out = {"/": 0}, []
+    for line in ops:
+        op, path = line.split()
+        if op == "dir":
+            free = [g for g in range(groups) if used[g] < inodes_per_group]
+            g = min(free, key=lambda i: (dirs[i], i))
+            dirs[g] += 1
+            group_of[path] = g
+        else:
+            g = group_of[path.rsplit("/", 1)[0] or "/"]
+            while used[g] == inodes_per_group:
+                g = (g + 1) % groups
+        used[g] += 1
+        out.append(str(g))
+    return out
+`}
+    tests={[
+      {name: "files follow their directory", stdin: "4\n10\ndir /a, dir /b, file /a/c, file /a/d, file /b/f", equals: "1 2 1 1 2"},
+      {name: "directories spread out", stdin: "3\n10\ndir /a, dir /b, dir /c, dir /d", equals: "1 2 0 1"},
+      {name: "group is full", stdin: "3\n2\ndir /a, file /a/x, file /a/y, file /a/z", equals: "1 1 2 2"},
+      {name: "file in the root", stdin: "3\n10\nfile /x, dir /a, file /y", equals: "0 1 0"},
+      {name: "full group gets no directory", stdin: "2\n2\nfile /x, dir /a, dir /b", equals: "0 1 1"},
+    ]}
+  />
+  <CodeExercise
+    title="Spread out a large file"
+    heading="Spread out a large file"
+    lang="python"
+    filename="main.py"
+    prompt={`A large file would fill its whole cylinder group and push out related files. So FFS spreads it:
+
+- The first direct blocks stay in the home group.
+- Every following chunk of up to chunk blocks goes to the next group, wrapping around after the last one. The home group is used again when its turn comes.
+
+Return the number of blocks of the file in each group, from group 0 up.
+
+Example: large_file(4, 1, 12, 1024, 10) returns [0, 10, 0, 0]`}
+    starter={`def large_file(groups, home, direct, chunk, blocks):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = large_file(
+    int(_lines[0]),
+    int(_lines[1]),
+    int(_lines[2]),
+    int(_lines[3]),
+    int(_lines[4]),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`After the direct blocks, loop: move to the next group and place min(chunk, blocks left) there.`}
+    solution={`def large_file(groups, home, direct, chunk, blocks):
+    count = [0] * groups
+    g, now = home, min(direct, blocks)
+    while now > 0:
+        count[g] += now
+        blocks -= now
+        g = (g + 1) % groups
+        now = min(chunk, blocks)
+    return count
+`}
+    tests={[
+      {name: "small file stays together", stdin: "4\n1\n12\n1024\n10", equals: "0 10 0 0"},
+      {name: "large file is spread", stdin: "4\n1\n12\n20\n50", equals: "0 12 20 18"},
+      {name: "wraps around to the home group", stdin: "3\n2\n5\n5\n23", equals: "8 5 10"},
+      {name: "exactly the direct blocks", stdin: "3\n0\n12\n8\n12", equals: "12 0 0"},
+    ]}
+  />
   <CodeExercise
     title="path distance"
     heading="Challenge: path_distance"
@@ -258,6 +533,9 @@ print(filespan([10, 11, 12, 40]))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: ffs.py
 

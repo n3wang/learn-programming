@@ -3,6 +3,9 @@ sidebar_position: 1
 title: CPU Pipeline Stages
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 
 # CPU Pipeline Stages
 
@@ -115,6 +118,180 @@ BEQ R1, R0, target    # branch result known at end of EX
 :::note Key Insight
 The pipeline is a throughput optimization, not a latency one. Each instruction still takes 5 cycles; you just get *one completing per cycle* at steady state. Hazards break this ideal and are the reason CPU microarchitecture is complex.
 :::
+
+## Coding challenges
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Count pipeline cycles"
+    heading="Count pipeline cycles"
+    anchor="count-pipeline-cycles-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Count the cycles a classic 5-stage pipeline (IF ID EX MEM WB) needs to run a list of instructions.
+
+Each instruction is {dest, src1, src2, isLoad}. Register 0 means "no register".
+
+One instruction enters ID per cycle at best. The first one is in ID at cycle 2 and in WB at cycle 5. An instruction waits in ID until every source is available from its most recent writer:
+
+- forwarding = 0: it can be in ID no earlier than the cycle the writer is in WB (written in the first half of the cycle, read in the second half).
+- forwarding = 1: an ALU result causes no delay. A load result arrives one cycle later, so an instruction right after the load stalls once.
+
+Return the cycle in which the last instruction finishes WB, or 0 for an empty program.
+
+Example: pipeline_cycles({{1, 2, 3, 0}, {4, 1, 5, 0}}, 0) returns 8`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+int pipeline_cycles(const vector<vector<int>>& instrs, int forwarding) {
+    // TODO
+    return 0;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    auto arg1 = stoi(labio::line());
+    cout << pipeline_cycles(arg0, arg1) << endl;
+}
+`}
+    hint={`Track only the ID cycle. WB is ID + 3. For each source, find the last writer and turn the rule into "my ID >= writer's ID + 1, 2 or 3".`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+int pipeline_cycles(const vector<vector<int>>& instrs, int forwarding) {
+    map<int, pair<int, bool>> writer;  // register -> {ID cycle, is load}
+    int id = 1;
+    for (const auto& in : instrs) {
+        int now = id + 1;
+        for (int s : {in[1], in[2]}) {
+            if (s == 0 || !writer.count(s)) continue;
+            int gap = !forwarding ? 3 : writer[s].second ? 2 : 1;
+            now = max(now, writer[s].first + gap);
+        }
+        id = now;
+        if (in[0] != 0) writer[in[0]] = {id, in[3] == 1};
+    }
+    return instrs.empty() ? 0 : id + 3;
+}
+`}
+    tests={[
+      {name: "RAW hazard without forwarding", stdin: "1 2 3 0, 4 1 5 0\n0", equals: "8"},
+      {name: "RAW hazard with forwarding", stdin: "1 2 3 0, 4 1 5 0\n1", equals: "6"},
+      {name: "one instruction", stdin: "1 2 3 0\n0", equals: "5"},
+      {name: "load-use stalls once", stdin: "1 2 0 1, 4 1 5 0\n1", equals: "7"},
+      {name: "gap hides the load delay", stdin: "1 2 0 1, 6 7 8 0, 4 1 5 0\n1", equals: "7"},
+      {name: "distance two still stalls", stdin: "1 2 3 0, 6 7 8 0, 4 1 5 0\n0", equals: "8"},
+      {name: "latest writer wins", stdin: "1 2 0 1, 1 6 7 0, 4 1 1 0\n1", equals: "7"},
+      {name: "chain of dependencies", stdin: "1 2 3 0, 2 1 1 0, 3 2 2 0, 4 3 3 0\n0", equals: "14"},
+      {name: "empty program", stdin: "\n1", equals: "0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Count pipeline cycles"
+    heading="Count pipeline cycles"
+    lang="python"
+    filename="main.py"
+    prompt={`Count the cycles a classic 5-stage pipeline (IF ID EX MEM WB) needs to run a list of instructions.
+
+Each instruction is {dest, src1, src2, isLoad}. Register 0 means "no register".
+
+One instruction enters ID per cycle at best. The first one is in ID at cycle 2 and in WB at cycle 5. An instruction waits in ID until every source is available from its most recent writer:
+
+- forwarding = 0: it can be in ID no earlier than the cycle the writer is in WB (written in the first half of the cycle, read in the second half).
+- forwarding = 1: an ALU result causes no delay. A load result arrives one cycle later, so an instruction right after the load stalls once.
+
+Return the cycle in which the last instruction finishes WB, or 0 for an empty program.
+
+Example: pipeline_cycles([[1, 2, 3, 0], [4, 1, 5, 0]], 0) returns 8`}
+    starter={`def pipeline_cycles(instrs, forwarding):
+    # TODO
+    return 0
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = pipeline_cycles(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+    int(_lines[1]),
+)
+print(_result)
+`}
+    hint={`Track only the ID cycle. WB is ID + 3. For each source, find the last writer and turn the rule into "my ID >= writer's ID + 1, 2 or 3".`}
+    solution={`def pipeline_cycles(instrs, forwarding):
+    writer = {}  # register -> (ID cycle, is load)
+    id_cycle = 1
+    for dest, src1, src2, is_load in instrs:
+        now = id_cycle + 1
+        for s in (src1, src2):
+            if s == 0 or s not in writer:
+                continue
+            when, load = writer[s]
+            gap = 3 if not forwarding else 2 if load else 1
+            now = max(now, when + gap)
+        id_cycle = now
+        if dest != 0:
+            writer[dest] = (id_cycle, is_load == 1)
+    return id_cycle + 3 if instrs else 0
+`}
+    tests={[
+      {name: "RAW hazard without forwarding", stdin: "1 2 3 0, 4 1 5 0\n0", equals: "8"},
+      {name: "RAW hazard with forwarding", stdin: "1 2 3 0, 4 1 5 0\n1", equals: "6"},
+      {name: "one instruction", stdin: "1 2 3 0\n0", equals: "5"},
+      {name: "load-use stalls once", stdin: "1 2 0 1, 4 1 5 0\n1", equals: "7"},
+      {name: "gap hides the load delay", stdin: "1 2 0 1, 6 7 8 0, 4 1 5 0\n1", equals: "7"},
+      {name: "distance two still stalls", stdin: "1 2 3 0, 6 7 8 0, 4 1 5 0\n0", equals: "8"},
+      {name: "latest writer wins", stdin: "1 2 0 1, 1 6 7 0, 4 1 1 0\n1", equals: "7"},
+      {name: "chain of dependencies", stdin: "1 2 3 0, 2 1 1 0, 3 2 2 0, 4 3 3 0\n0", equals: "14"},
+      {name: "empty program", stdin: "\n1", equals: "0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Further Reading
 

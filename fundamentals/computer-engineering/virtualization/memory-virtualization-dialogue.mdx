@@ -3,6 +3,9 @@ sidebar_position: 12
 title: Memory Virtualization Dialogue
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 12, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -169,10 +172,151 @@ We build up piece by piece until a real OS VM manager makes sense.
 
 Warm-up **Python** before base/bounds math in the next lessons.
 
-<ExerciseSet
-  title="Exercise"
-  description="Classify addresses and preview a bounds check."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Give every process its own memory"
+    heading="Give every process its own memory"
+    anchor="give-every-process-its-own-memory-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Every process believes it has a private memory with addresses 0 to size - 1, all holding 0 at first. Run the operations:
+
+- "store PID ADDR VALUE": write VALUE in that process's memory. No output unless it faults.
+- "load PID ADDR": output the value.
+
+Any address outside the range outputs "fault" and changes nothing. The same address in two processes must refer to different data.
+
+Return all outputs.
+
+Example: private_memory(64, {"store 1 20 7", "store 2 20 9", "load 1 20", "load 2 20"}) returns {"7", "9"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> private_memory(int size, const vector<string>& ops) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::parts(labio::line());
+    auto result = private_memory(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Use a map whose key is the pair (pid, address). A missing key means 0.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> private_memory(int size, const vector<string>& ops) {
+    map<pair<int, int>, int> memory;
+    vector<string> out;
+    for (const string& line : ops) {
+        istringstream in(line);
+        string op;
+        int pid, addr, value;
+        in >> op >> pid >> addr;
+        if (addr < 0 || addr >= size) {
+            out.push_back("fault");
+        } else if (op == "store") {
+            in >> value;
+            memory[{pid, addr}] = value;
+        } else {
+            out.push_back(to_string(memory[{pid, addr}]));
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "same address, different data", stdin: "64\nstore 1 20 7, store 2 20 9, load 1 20, load 2 20", equals: "7 9"},
+      {name: "memory starts at zero", stdin: "64\nload 1 0", equals: "0"},
+      {name: "last valid address", stdin: "64\nstore 1 63 5, load 1 63, load 1 64", equals: "5 fault"},
+      {name: "bad store changes nothing", stdin: "16\nstore 1 16 5, store 1 -1 5, load 1 0", equals: "fault fault 0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Give every process its own memory"
+    heading="Give every process its own memory"
+    lang="python"
+    filename="main.py"
+    prompt={`Every process believes it has a private memory with addresses 0 to size - 1, all holding 0 at first. Run the operations:
+
+- "store PID ADDR VALUE": write VALUE in that process's memory. No output unless it faults.
+- "load PID ADDR": output the value.
+
+Any address outside the range outputs "fault" and changes nothing. The same address in two processes must refer to different data.
+
+Return all outputs.
+
+Example: private_memory(64, ["store 1 20 7", "store 2 20 9", "load 1 20", "load 2 20"]) returns ["7", "9"]`}
+    starter={`def private_memory(size, ops):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = private_memory(
+    int(_lines[0]),
+    [x.strip() for x in _lines[1].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Use a map whose key is the pair (pid, address). A missing key means 0.`}
+    solution={`def private_memory(size, ops):
+    memory, out = {}, []
+    for line in ops:
+        op, pid, addr, *rest = line.split()
+        addr = int(addr)
+        if addr < 0 or addr >= size:
+            out.append("fault")
+        elif op == "store":
+            memory[(pid, addr)] = int(rest[0])
+        else:
+            out.append(str(memory.get((pid, addr), 0)))
+    return out
+`}
+    tests={[
+      {name: "same address, different data", stdin: "64\nstore 1 20 7, store 2 20 9, load 1 20, load 2 20", equals: "7 9"},
+      {name: "memory starts at zero", stdin: "64\nload 1 0", equals: "0"},
+      {name: "last valid address", stdin: "64\nstore 1 63 5, load 1 63, load 1 64", equals: "5 fault"},
+      {name: "bad store changes nothing", stdin: "16\nstore 1 16 5, store 1 -1 5, load 1 0", equals: "fault fault 0"},
+    ]}
+  />
   <CodeExercise
     title="address kind"
     heading="Challenge: addr_kind"
@@ -274,6 +418,9 @@ print(translate_or_none(0x1000, 0x100, 0x2000))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Where you’ve been — CPU virtualization
 

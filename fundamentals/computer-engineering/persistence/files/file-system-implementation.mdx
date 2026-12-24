@@ -3,6 +3,9 @@ sidebar_position: 40
 title: File System Implementation
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 40, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -155,7 +158,293 @@ Reads can be filtered entirely by cache. Writes must eventually hit disk for dur
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Layout math and I/O accounting.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Find a block through the inode"
+    heading="Find a block through the inode"
+    anchor="find-a-block-through-the-inode-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`An inode has a number of direct pointers, then one single-indirect pointer, then one double-indirect pointer. An indirect block holds per_block pointers.
+
+For each file block number, starting at 0, return how to reach it:
+
+- "direct:I": direct pointer I
+- "single:I": entry I of the single-indirect block
+- "double:I:J": entry I of the double-indirect block, then entry J of the block it points to
+- "too-big": beyond the maximum file size
+
+Example: block_path(12, 1024, {0, 11, 12, 1035, 1036}) returns {"direct:0", "direct:11", "single:0", "single:1023", "double:0:0"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> block_path(int direct, int per_block, const vector<int>& blocks) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::ints(labio::line());
+    auto result = block_path(arg0, arg1, arg2);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Subtract as you go: first the direct blocks, then per_block. What is left is an index into the double-indirect tree.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> block_path(int direct, int per_block, const vector<int>& blocks) {
+    vector<string> out;
+    for (int b : blocks) {
+        if (b < direct) {
+            out.push_back("direct:" + to_string(b));
+            continue;
+        }
+        b -= direct;
+        if (b < per_block) {
+            out.push_back("single:" + to_string(b));
+            continue;
+        }
+        b -= per_block;
+        if (b < per_block * per_block)
+            out.push_back("double:" + to_string(b / per_block) + ":" + to_string(b % per_block));
+        else
+            out.push_back("too-big");
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "4 KB blocks, 4-byte pointers", stdin: "12\n1024\n0 11 12 1035 1036", equals: "direct:0 direct:11 single:0 single:1023 double:0:0"},
+      {name: "inside the double-indirect tree", stdin: "12\n1024\n2060 5000", equals: "double:1:0 double:3:892"},
+      {name: "last block of the file", stdin: "12\n1024\n1049611 1049612", equals: "double:1023:1023 too-big"},
+      {name: "tiny file system", stdin: "2\n4\n1 2 6 21 22", equals: "direct:1 single:0 double:0:0 double:3:3 too-big"},
+    ]}
+  />
+  <CodeExercise
+    title="Count the I/Os of open, create, read and write"
+    heading="Count the I/Os of open, create, read and write"
+    anchor="count-the-i-os-of-open-create-read-and-write-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Count the disk I/Os in the very simple file system of the lecture, with no caching. depth is the number of names in the path: /foo/bar has depth 2.
+
+Opening an existing file: read the inode and the data block of the root and of every directory on the path, then read the inode of the file.
+
+Creating a file:
+- read the inode and the data block of the root and of every directory on the path
+- read and write the inode bitmap
+- write the data block of the parent directory (the new entry)
+- read and write the new inode
+- write the inode of the parent directory
+
+After that, for every block:
+- read: read the inode, read the data block, write the inode (access time)
+- write: read the inode, read and write the data bitmap, write the data block, write the inode
+
+op "read" opens an existing file and reads the given number of blocks. op "write" creates a file and writes that many blocks.
+
+Return "reads=R writes=W".
+
+Example: count_ios("read", 2, 3) returns "reads=11 writes=3"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string count_ios(const string& op, int depth, int blocks) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::line();
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    cout << count_ios(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`A path of depth d passes through d directories, counting the root. Find the cost of the path first, then the cost per block.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string count_ios(const string& op, int depth, int blocks) {
+    int reads = 2 * depth, writes = 0;
+    if (op == "read") {
+        reads += 1;            // inode of the file
+        reads += 2 * blocks;   // inode + data
+        writes += blocks;      // access time
+    } else {
+        reads += 2;            // inode bitmap, new inode
+        writes += 4;           // inode bitmap, directory data, new inode, directory inode
+        reads += 2 * blocks;   // inode + data bitmap
+        writes += 3 * blocks;  // data bitmap, data, inode
+    }
+    return "reads=" + to_string(reads) + " writes=" + to_string(writes);
+}
+`}
+    tests={[
+      {name: "open /foo/bar and read 3 blocks", stdin: "read\n2\n3", equals: "reads=11 writes=3"},
+      {name: "only open", stdin: "read\n2\n0", equals: "reads=5 writes=0"},
+      {name: "create /foo/bar", stdin: "write\n2\n0", equals: "reads=6 writes=4"},
+      {name: "create and write 3 blocks", stdin: "write\n2\n3", equals: "reads=12 writes=13"},
+      {name: "longer paths cost more", stdin: "read\n6\n1", equals: "reads=15 writes=1"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Find a block through the inode"
+    heading="Find a block through the inode"
+    lang="python"
+    filename="main.py"
+    prompt={`An inode has a number of direct pointers, then one single-indirect pointer, then one double-indirect pointer. An indirect block holds per_block pointers.
+
+For each file block number, starting at 0, return how to reach it:
+
+- "direct:I": direct pointer I
+- "single:I": entry I of the single-indirect block
+- "double:I:J": entry I of the double-indirect block, then entry J of the block it points to
+- "too-big": beyond the maximum file size
+
+Example: block_path(12, 1024, [0, 11, 12, 1035, 1036]) returns ["direct:0", "direct:11", "single:0", "single:1023", "double:0:0"]`}
+    starter={`def block_path(direct, per_block, blocks):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = block_path(
+    int(_lines[0]),
+    int(_lines[1]),
+    [int(x) for x in _lines[2].split()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Subtract as you go: first the direct blocks, then per_block. What is left is an index into the double-indirect tree.`}
+    solution={`def block_path(direct, per_block, blocks):
+    out = []
+    for b in blocks:
+        if b < direct:
+            out.append("direct:" + str(b))
+            continue
+        b -= direct
+        if b < per_block:
+            out.append("single:" + str(b))
+            continue
+        b -= per_block
+        if b < per_block * per_block:
+            out.append("double:{}:{}".format(b // per_block, b % per_block))
+        else:
+            out.append("too-big")
+    return out
+`}
+    tests={[
+      {name: "4 KB blocks, 4-byte pointers", stdin: "12\n1024\n0 11 12 1035 1036", equals: "direct:0 direct:11 single:0 single:1023 double:0:0"},
+      {name: "inside the double-indirect tree", stdin: "12\n1024\n2060 5000", equals: "double:1:0 double:3:892"},
+      {name: "last block of the file", stdin: "12\n1024\n1049611 1049612", equals: "double:1023:1023 too-big"},
+      {name: "tiny file system", stdin: "2\n4\n1 2 6 21 22", equals: "direct:1 single:0 double:0:0 double:3:3 too-big"},
+    ]}
+  />
+  <CodeExercise
+    title="Count the I/Os of open, create, read and write"
+    heading="Count the I/Os of open, create, read and write"
+    lang="python"
+    filename="main.py"
+    prompt={`Count the disk I/Os in the very simple file system of the lecture, with no caching. depth is the number of names in the path: /foo/bar has depth 2.
+
+Opening an existing file: read the inode and the data block of the root and of every directory on the path, then read the inode of the file.
+
+Creating a file:
+- read the inode and the data block of the root and of every directory on the path
+- read and write the inode bitmap
+- write the data block of the parent directory (the new entry)
+- read and write the new inode
+- write the inode of the parent directory
+
+After that, for every block:
+- read: read the inode, read the data block, write the inode (access time)
+- write: read the inode, read and write the data bitmap, write the data block, write the inode
+
+op "read" opens an existing file and reads the given number of blocks. op "write" creates a file and writes that many blocks.
+
+Return "reads=R writes=W".
+
+Example: count_ios("read", 2, 3) returns "reads=11 writes=3"`}
+    starter={`def count_ios(op, depth, blocks):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = count_ios(
+    _lines[0],
+    int(_lines[1]),
+    int(_lines[2]),
+)
+print(_result)
+`}
+    hint={`A path of depth d passes through d directories, counting the root. Find the cost of the path first, then the cost per block.`}
+    solution={`def count_ios(op, depth, blocks):
+    reads, writes = 2 * depth, 0
+    if op == "read":
+        reads += 1 + 2 * blocks  # inode of the file, then inode + data per block
+        writes += blocks  # access time
+    else:
+        reads += 2 + 2 * blocks  # inode bitmap, new inode, then inode + data bitmap
+        writes += 4 + 3 * blocks  # bitmap, entry, two inodes, then bitmap, data, inode
+    return "reads=" + str(reads) + " writes=" + str(writes)
+`}
+    tests={[
+      {name: "open /foo/bar and read 3 blocks", stdin: "read\n2\n3", equals: "reads=11 writes=3"},
+      {name: "only open", stdin: "read\n2\n0", equals: "reads=5 writes=0"},
+      {name: "create /foo/bar", stdin: "write\n2\n0", equals: "reads=6 writes=4"},
+      {name: "create and write 3 blocks", stdin: "write\n2\n3", equals: "reads=12 writes=13"},
+      {name: "longer paths cost more", stdin: "read\n6\n1", equals: "reads=15 writes=1"},
+    ]}
+  />
   <CodeExercise
     title="inodes per block"
     heading="Challenge: inodes_per_block"
@@ -258,6 +547,9 @@ print(alloc_write_ios())
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: vsfs.py
 

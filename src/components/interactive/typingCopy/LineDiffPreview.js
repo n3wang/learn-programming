@@ -9,7 +9,7 @@ function tokenize(line, byChar) {
   return text.replace(/\s+$/, '').match(/\s+|\S+/g) || [];
 }
 
-function diffTokens(expected, typed, byChar) {
+export function diffTokens(expected, typed, byChar) {
   const a = tokenize(expected, byChar);
   const b = tokenize(typed, byChar);
   const n = a.length;

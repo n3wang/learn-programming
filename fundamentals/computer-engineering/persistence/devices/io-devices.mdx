@@ -3,6 +3,9 @@ sidebar_position: 36
 title: I/O Devices
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 36, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -181,7 +184,254 @@ xv6: `ide_rw` queues and sleeps; `ide_start_request` uses `outb`/`outsl`; `ide_i
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Protocol steps and efficiency choices.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Poll, interrupt or both"
+    heading="Poll, interrupt or both"
+    anchor="poll-interrupt-or-both-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A process does one I/O on each device in the list. devices[i] is how long that I/O takes in microseconds. Compare the CPU time lost to waiting:
+
+- poll: the CPU spins for the whole I/O.
+- interrupt: the CPU does other work, but pays two context switches (away and back), each switch_us.
+- hybrid: spin for at most spin_us. If the I/O is complete by then, only the spin time is lost. Otherwise switch to interrupts and pay the two context switches on top of spin_us.
+
+Return the totals as "poll=P interrupt=I hybrid=H".
+
+Example: io_cost(5, 10, {8000}) returns "poll=8000 interrupt=10 hybrid=20"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string io_cost(int switch_us, int spin_us, const vector<int>& devices) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::ints(labio::line());
+    cout << io_cost(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`For the hybrid, compare the device time with spin_us. Finishing exactly at spin_us counts as done.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string io_cost(int switch_us, int spin_us, const vector<int>& devices) {
+    int poll = 0, interrupt = 0, hybrid = 0;
+    for (int us : devices) {
+        poll += us;
+        interrupt += 2 * switch_us;
+        hybrid += us <= spin_us ? us : spin_us + 2 * switch_us;
+    }
+    return "poll=" + to_string(poll) + " interrupt=" + to_string(interrupt) + " hybrid=" + to_string(hybrid);
+}
+`}
+    tests={[
+      {name: "slow disk", stdin: "5\n10\n8000", equals: "poll=8000 interrupt=10 hybrid=20"},
+      {name: "fast SSD", stdin: "5\n10\n4 4 4", equals: "poll=12 interrupt=30 hybrid=12"},
+      {name: "mixed devices", stdin: "5\n10\n4 8000 10 11", equals: "poll=8025 interrupt=40 hybrid=54"},
+      {name: "no spinning", stdin: "5\n0\n20 20", equals: "poll=40 interrupt=20 hybrid=20"},
+    ]}
+  />
+  <CodeExercise
+    title="Coalesce interrupts"
+    heading="Coalesce interrupts"
+    anchor="coalesce-interrupts-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A device can combine several completions into one interrupt. completions is a list of times in increasing order.
+
+- The first completion of a batch starts a timer.
+- The interrupt is raised window time units later, for all completions up to and including that moment.
+- If the batch reaches max_batch completions first, the interrupt is raised immediately, at the time of that last completion.
+
+Return "interrupts=N delay=D", where delay is the sum of (interrupt time - completion time) over all completions.
+
+Example: coalesce(10, 8, {100, 102, 105}) returns "interrupts=1 delay=23"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string coalesce(int window, int max_batch, const vector<int>& completions) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::ints(labio::line());
+    cout << coalesce(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`Take a batch start, then extend it while the next completion is within the window and the batch is not full. The interrupt time depends on why the batch ended.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string coalesce(int window, int max_batch, const vector<int>& completions) {
+    int interrupts = 0, delay = 0;
+    size_t i = 0;
+    while (i < completions.size()) {
+        size_t start = i;
+        int fire = completions[start] + window;
+        while (i < completions.size() && completions[i] <= fire && (int)(i - start) < max_batch) i++;
+        if ((int)(i - start) == max_batch) fire = completions[i - 1];
+        for (size_t k = start; k < i; k++) delay += fire - completions[k];
+        interrupts++;
+    }
+    return "interrupts=" + to_string(interrupts) + " delay=" + to_string(delay);
+}
+`}
+    tests={[
+      {name: "burst becomes one interrupt", stdin: "10\n8\n100 102 105", equals: "interrupts=1 delay=23"},
+      {name: "batch is full", stdin: "10\n2\n100 102 105 106", equals: "interrupts=2 delay=3"},
+      {name: "no coalescing", stdin: "0\n8\n1 2 3", equals: "interrupts=3 delay=0"},
+      {name: "completion at the end of the window", stdin: "10\n8\n0 10 11", equals: "interrupts=2 delay=20"},
+      {name: "nothing to do", stdin: "10\n4\n", equals: "interrupts=0 delay=0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Poll, interrupt or both"
+    heading="Poll, interrupt or both"
+    lang="python"
+    filename="main.py"
+    prompt={`A process does one I/O on each device in the list. devices[i] is how long that I/O takes in microseconds. Compare the CPU time lost to waiting:
+
+- poll: the CPU spins for the whole I/O.
+- interrupt: the CPU does other work, but pays two context switches (away and back), each switch_us.
+- hybrid: spin for at most spin_us. If the I/O is complete by then, only the spin time is lost. Otherwise switch to interrupts and pay the two context switches on top of spin_us.
+
+Return the totals as "poll=P interrupt=I hybrid=H".
+
+Example: io_cost(5, 10, [8000]) returns "poll=8000 interrupt=10 hybrid=20"`}
+    starter={`def io_cost(switch_us, spin_us, devices):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = io_cost(
+    int(_lines[0]),
+    int(_lines[1]),
+    [int(x) for x in _lines[2].split()],
+)
+print(_result)
+`}
+    hint={`For the hybrid, compare the device time with spin_us. Finishing exactly at spin_us counts as done.`}
+    solution={`def io_cost(switch_us, spin_us, devices):
+    poll = sum(devices)
+    interrupt = 2 * switch_us * len(devices)
+    hybrid = sum(us if us <= spin_us else spin_us + 2 * switch_us for us in devices)
+    return "poll={} interrupt={} hybrid={}".format(poll, interrupt, hybrid)
+`}
+    tests={[
+      {name: "slow disk", stdin: "5\n10\n8000", equals: "poll=8000 interrupt=10 hybrid=20"},
+      {name: "fast SSD", stdin: "5\n10\n4 4 4", equals: "poll=12 interrupt=30 hybrid=12"},
+      {name: "mixed devices", stdin: "5\n10\n4 8000 10 11", equals: "poll=8025 interrupt=40 hybrid=54"},
+      {name: "no spinning", stdin: "5\n0\n20 20", equals: "poll=40 interrupt=20 hybrid=20"},
+    ]}
+  />
+  <CodeExercise
+    title="Coalesce interrupts"
+    heading="Coalesce interrupts"
+    lang="python"
+    filename="main.py"
+    prompt={`A device can combine several completions into one interrupt. completions is a list of times in increasing order.
+
+- The first completion of a batch starts a timer.
+- The interrupt is raised window time units later, for all completions up to and including that moment.
+- If the batch reaches max_batch completions first, the interrupt is raised immediately, at the time of that last completion.
+
+Return "interrupts=N delay=D", where delay is the sum of (interrupt time - completion time) over all completions.
+
+Example: coalesce(10, 8, [100, 102, 105]) returns "interrupts=1 delay=23"`}
+    starter={`def coalesce(window, max_batch, completions):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = coalesce(
+    int(_lines[0]),
+    int(_lines[1]),
+    [int(x) for x in _lines[2].split()],
+)
+print(_result)
+`}
+    hint={`Take a batch start, then extend it while the next completion is within the window and the batch is not full. The interrupt time depends on why the batch ended.`}
+    solution={`def coalesce(window, max_batch, completions):
+    interrupts = delay = 0
+    i = 0
+    while i < len(completions):
+        start = i
+        fire = completions[start] + window
+        while i < len(completions) and completions[i] <= fire and i - start < max_batch:
+            i += 1
+        if i - start == max_batch:
+            fire = completions[i - 1]
+        delay += sum(fire - t for t in completions[start:i])
+        interrupts += 1
+    return "interrupts=" + str(interrupts) + " delay=" + str(delay)
+`}
+    tests={[
+      {name: "burst becomes one interrupt", stdin: "10\n8\n100 102 105", equals: "interrupts=1 delay=23"},
+      {name: "batch is full", stdin: "10\n2\n100 102 105 106", equals: "interrupts=2 delay=3"},
+      {name: "no coalescing", stdin: "0\n8\n1 2 3", equals: "interrupts=3 delay=0"},
+      {name: "completion at the end of the window", stdin: "10\n8\n0 10 11", equals: "interrupts=2 delay=20"},
+      {name: "nothing to do", stdin: "10\n4\n", equals: "interrupts=0 delay=0"},
+    ]}
+  />
   <CodeExercise
     title="protocol steps"
     heading="Challenge: next_protocol_step"
@@ -293,6 +543,9 @@ print(below_fs())
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: peek at a real driver
 

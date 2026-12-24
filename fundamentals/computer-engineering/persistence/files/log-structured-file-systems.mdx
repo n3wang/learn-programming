@@ -3,6 +3,9 @@ sidebar_position: 43
 title: Log-structured File Systems
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 43, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -163,7 +166,292 @@ Old versions left behind are **garbage**. Cleaning runs **segment-by-segment**: 
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Buffering math, liveness, and lookup.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Write and read through the inode map"
+    heading="Write and read through the inode map"
+    anchor="write-and-read-through-the-inode-map-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`In LFS every write goes to the end of the log, one block per address, starting at address 0. Writing one data block appends three blocks:
+
+1. the data block
+2. a new version of the file's inode
+3. the piece of the inode map that points to that inode
+
+- "write I B": write block B of the file with inode I. No output.
+- "read I B": follow the inode map to the newest inode of file I. Output the log address of block B, or "none" if it was never written.
+
+A new inode keeps the pointers to the older blocks of the file.
+
+At the end, add "dead=N": the number of blocks in the log that are garbage. Old data blocks, old inodes and old inode map pieces are garbage once a newer version exists. Each inode has its own map piece.
+
+Example: lfs({"write 1 0", "read 1 0", "write 1 0", "read 1 0"}) returns {"0", "3", "dead=3"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> lfs(const vector<string>& ops) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::parts(labio::line());
+    auto result = lfs(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Keep the latest inode of each file as a map from block to address. Garbage: every write to a known file kills 2 blocks, and overwriting a block kills 1 more.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> lfs(const vector<string>& ops) {
+    map<int, map<int, int>> inodes;  // inode number -> block -> log address
+    int log_end = 0, dead = 0;
+    vector<string> out;
+    for (const string& line : ops) {
+        istringstream in(line);
+        string op;
+        int i = 0, b = 0;
+        in >> op >> i >> b;
+        if (op == "write") {
+            if (inodes.count(i)) dead += 2;
+            if (inodes[i].count(b)) dead++;
+            inodes[i][b] = log_end;
+            log_end += 3;
+        } else {
+            bool found = inodes.count(i) && inodes[i].count(b);
+            out.push_back(found ? to_string(inodes[i][b]) : "none");
+        }
+    }
+    out.push_back("dead=" + to_string(dead));
+    return out;
+}
+`}
+    tests={[
+      {name: "overwrite moves the block", stdin: "write 1 0, read 1 0, write 1 0, read 1 0", equals: "0 3 dead=3"},
+      {name: "other blocks keep their address", stdin: "write 1 0, write 1 1, read 1 0, read 1 1", equals: "0 3 dead=2"},
+      {name: "two files", stdin: "write 1 0, write 2 0, read 2 0", equals: "3 dead=0"},
+      {name: "never written", stdin: "read 5 0, write 5 0, read 5 1", equals: "none none dead=0"},
+    ]}
+  />
+  <CodeExercise
+    title="Clean a segment"
+    heading="Clean a segment"
+    anchor="clean-a-segment-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`The cleaner must know which blocks of a segment are still in use. The segment summary has a row {address, inode, block} for each data block: when it was written, it was that block of that file.
+
+pointers has a row {inode, block, address} for each current pointer in the newest inodes. A file that was deleted has no rows.
+
+A block is live only if the current pointer for its (inode, block) still holds its address.
+
+Return the addresses of the live blocks in the order of the summary. These are the blocks that the cleaner copies to the end of the log.
+
+Example: live_blocks({{100, 1, 0}, {101, 1, 1}}, {{1, 0, 100}, {1, 1, 205}}) returns {100}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> live_blocks(const vector<vector<int>>& summary, const vector<vector<int>>& pointers) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    auto arg1 = labio::rows(labio::line());
+    auto result = live_blocks(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Put pointers in a map from (inode, block) to address, then test each row of the summary.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> live_blocks(const vector<vector<int>>& summary, const vector<vector<int>>& pointers) {
+    map<pair<int, int>, int> current;
+    for (const auto& p : pointers) current[{p[0], p[1]}] = p[2];
+    vector<int> live;
+    for (const auto& s : summary) {
+        auto it = current.find({s[1], s[2]});
+        if (it != current.end() && it->second == s[0]) live.push_back(s[0]);
+    }
+    return live;
+}
+`}
+    tests={[
+      {name: "overwritten block is dead", stdin: "100 1 0, 101 1 1\n1 0 100, 1 1 205", equals: "100"},
+      {name: "deleted file", stdin: "100 1 0, 101 2 0\n2 0 101", equals: "101"},
+      {name: "same block twice in a segment", stdin: "100 1 0, 101 1 0, 102 1 0\n1 0 102", equals: "102"},
+      {name: "nothing is live", stdin: "100 1 0\n1 0 300", equals: "(empty)"},
+      {name: "everything is live", stdin: "100 1 0, 101 1 1, 102 3 7\n1 0 100, 1 1 101, 3 7 102", equals: "100 101 102"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Write and read through the inode map"
+    heading="Write and read through the inode map"
+    lang="python"
+    filename="main.py"
+    prompt={`In LFS every write goes to the end of the log, one block per address, starting at address 0. Writing one data block appends three blocks:
+
+1. the data block
+2. a new version of the file's inode
+3. the piece of the inode map that points to that inode
+
+- "write I B": write block B of the file with inode I. No output.
+- "read I B": follow the inode map to the newest inode of file I. Output the log address of block B, or "none" if it was never written.
+
+A new inode keeps the pointers to the older blocks of the file.
+
+At the end, add "dead=N": the number of blocks in the log that are garbage. Old data blocks, old inodes and old inode map pieces are garbage once a newer version exists. Each inode has its own map piece.
+
+Example: lfs(["write 1 0", "read 1 0", "write 1 0", "read 1 0"]) returns ["0", "3", "dead=3"]`}
+    starter={`def lfs(ops):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = lfs(
+    [x.strip() for x in _lines[0].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Keep the latest inode of each file as a map from block to address. Garbage: every write to a known file kills 2 blocks, and overwriting a block kills 1 more.`}
+    solution={`def lfs(ops):
+    inodes, log_end, dead, out = {}, 0, 0, []
+    for line in ops:
+        op, i, b = line.split()
+        if op == "write":
+            if i in inodes:
+                dead += 2
+                if b in inodes[i]:
+                    dead += 1
+            inodes.setdefault(i, {})[b] = log_end
+            log_end += 3
+        else:
+            out.append(str(inodes.get(i, {}).get(b, "none")))
+    out.append("dead=" + str(dead))
+    return out
+`}
+    tests={[
+      {name: "overwrite moves the block", stdin: "write 1 0, read 1 0, write 1 0, read 1 0", equals: "0 3 dead=3"},
+      {name: "other blocks keep their address", stdin: "write 1 0, write 1 1, read 1 0, read 1 1", equals: "0 3 dead=2"},
+      {name: "two files", stdin: "write 1 0, write 2 0, read 2 0", equals: "3 dead=0"},
+      {name: "never written", stdin: "read 5 0, write 5 0, read 5 1", equals: "none none dead=0"},
+    ]}
+  />
+  <CodeExercise
+    title="Clean a segment"
+    heading="Clean a segment"
+    lang="python"
+    filename="main.py"
+    prompt={`The cleaner must know which blocks of a segment are still in use. The segment summary has a row {address, inode, block} for each data block: when it was written, it was that block of that file.
+
+pointers has a row {inode, block, address} for each current pointer in the newest inodes. A file that was deleted has no rows.
+
+A block is live only if the current pointer for its (inode, block) still holds its address.
+
+Return the addresses of the live blocks in the order of the summary. These are the blocks that the cleaner copies to the end of the log.
+
+Example: live_blocks([[100, 1, 0], [101, 1, 1]], [[1, 0, 100], [1, 1, 205]]) returns [100]`}
+    starter={`def live_blocks(summary, pointers):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = live_blocks(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+    [[int(x) for x in row.split()] for row in _lines[1].split(",") if row.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Put pointers in a map from (inode, block) to address, then test each row of the summary.`}
+    solution={`def live_blocks(summary, pointers):
+    current = {(inode, block): address for inode, block, address in pointers}
+    return [address for address, inode, block in summary if current.get((inode, block)) == address]
+`}
+    tests={[
+      {name: "overwritten block is dead", stdin: "100 1 0, 101 1 1\n1 0 100, 1 1 205", equals: "100"},
+      {name: "deleted file", stdin: "100 1 0, 101 2 0\n2 0 101", equals: "101"},
+      {name: "same block twice in a segment", stdin: "100 1 0, 101 1 0, 102 1 0\n1 0 102", equals: "102"},
+      {name: "nothing is live", stdin: "100 1 0\n1 0 300", equals: "(empty)"},
+      {name: "everything is live", stdin: "100 1 0, 101 1 1, 102 3 7\n1 0 100, 1 1 101, 3 7 102", equals: "100 101 102"},
+    ]}
+  />
   <CodeExercise
     title="buffer size"
     heading="Challenge: buffer_mb"
@@ -268,6 +556,9 @@ print(segments_freed(4, 1))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: lfs.py
 

@@ -3,6 +3,9 @@ sidebar_position: 9
 title: Proportional Share
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 9, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -155,10 +158,257 @@ A job that slept a long time would otherwise wake with tiny vruntime and hog the
 
 **Python** — same language as `lottery.py`.
 
-<ExerciseSet
-  title="Exercises"
-  description="Lottery winner, stride update, CFS slice, unfairness."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Stride scheduling"
+    heading="Stride scheduling"
+    anchor="stride-scheduling-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Implement stride scheduling. Job 0 is A, job 1 is B, and so on. Each job has stride = 10000 / tickets (integer division) and a pass value that starts at 0.
+
+For each time slice, run the job with the lowest pass value (lowest index on a tie), then add its stride to its pass value.
+
+Return the jobs that ran as a string of letters.
+
+Example: stride_schedule({100, 50, 250}, 8) returns "ABCCCACC"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string stride_schedule(const vector<int>& tickets, int slices) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::ints(labio::line());
+    auto arg1 = stoi(labio::line());
+    cout << stride_schedule(arg0, arg1) << endl;
+}
+`}
+    hint={`Scan for the smallest pass with a strict < so that the lower index wins ties.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string stride_schedule(const vector<int>& tickets, int slices) {
+    vector<long long> pass(tickets.size(), 0);
+    string out;
+    for (int s = 0; s < slices; s++) {
+        size_t best = 0;
+        for (size_t i = 1; i < pass.size(); i++)
+            if (pass[i] < pass[best]) best = i;
+        out += char('A' + best);
+        pass[best] += 10000 / tickets[best];
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "100, 50 and 250 tickets", stdin: "100 50 250\n8", equals: "ABCCCACC"},
+      {name: "equal tickets", stdin: "10 10\n6", equals: "ABABAB"},
+      {name: "three to one", stdin: "75 25\n8", equals: "ABAAABAA"},
+      {name: "one job", stdin: "5\n3", equals: "AAA"},
+    ]}
+  />
+  <CodeExercise
+    title="CFS with weights"
+    heading="CFS with weights"
+    anchor="cfs-with-weights-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Simulate the Completely Fair Scheduler. Job 0 is A, job 1 is B, and so on. All jobs stay runnable and all vruntimes start at 0.
+
+For each slice:
+
+1. Pick the job with the lowest vruntime (lowest index on a tie).
+2. Its time slice is latency * weight / (sum of all weights), but at least min_granularity.
+3. Add slice * 1024 / weight to its vruntime.
+
+Use integer division. Return one word per slice: the job letter followed by the slice length, such as "A36".
+
+Example: cfs({3121, 1024}, 48, 6, 6) returns {"A36", "B11", "A36", "B11", "A36", "B11"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> cfs(const vector<int>& weights, int latency, int min_granularity, int slices) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::ints(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    auto arg3 = stoi(labio::line());
+    auto result = cfs(arg0, arg1, arg2, arg3);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Compute the total weight once. Multiply before you divide, or integer division loses precision.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> cfs(const vector<int>& weights, int latency, int min_granularity, int slices) {
+    long long total = accumulate(weights.begin(), weights.end(), 0LL);
+    vector<long long> vruntime(weights.size(), 0);
+    vector<string> out;
+    for (int s = 0; s < slices; s++) {
+        size_t j = min_element(vruntime.begin(), vruntime.end()) - vruntime.begin();
+        long long slice = max<long long>(min_granularity, (long long)latency * weights[j] / total);
+        vruntime[j] += slice * 1024 / weights[j];
+        out.push_back(string(1, char('A' + j)) + to_string(slice));
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "nice -5 versus nice 0", stdin: "3121 1024\n48\n6\n6", equals: "A36 B11 A36 B11 A36 B11"},
+      {name: "equal weights", stdin: "1024 1024 1024 1024\n48\n6\n5", equals: "A12 B12 C12 D12 A12"},
+      {name: "minimum granularity applies", stdin: "1024 1024 1024 1024 1024 1024 1024 1024 1024 1024\n48\n6\n11", equals: "A6 B6 C6 D6 E6 F6 G6 H6 I6 J6 A6"},
+      {name: "one job", stdin: "1024\n48\n6\n2", equals: "A48 A48"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Stride scheduling"
+    heading="Stride scheduling"
+    lang="python"
+    filename="main.py"
+    prompt={`Implement stride scheduling. Job 0 is A, job 1 is B, and so on. Each job has stride = 10000 / tickets (integer division) and a pass value that starts at 0.
+
+For each time slice, run the job with the lowest pass value (lowest index on a tie), then add its stride to its pass value.
+
+Return the jobs that ran as a string of letters.
+
+Example: stride_schedule([100, 50, 250], 8) returns "ABCCCACC"`}
+    starter={`def stride_schedule(tickets, slices):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = stride_schedule(
+    [int(x) for x in _lines[0].split()],
+    int(_lines[1]),
+)
+print(_result)
+`}
+    hint={`Scan for the smallest pass with a strict < so that the lower index wins ties.`}
+    solution={`def stride_schedule(tickets, slices):
+    passes = [0] * len(tickets)
+    out = ""
+    for _ in range(slices):
+        best = passes.index(min(passes))
+        out += chr(ord("A") + best)
+        passes[best] += 10000 // tickets[best]
+    return out
+`}
+    tests={[
+      {name: "100, 50 and 250 tickets", stdin: "100 50 250\n8", equals: "ABCCCACC"},
+      {name: "equal tickets", stdin: "10 10\n6", equals: "ABABAB"},
+      {name: "three to one", stdin: "75 25\n8", equals: "ABAAABAA"},
+      {name: "one job", stdin: "5\n3", equals: "AAA"},
+    ]}
+  />
+  <CodeExercise
+    title="CFS with weights"
+    heading="CFS with weights"
+    lang="python"
+    filename="main.py"
+    prompt={`Simulate the Completely Fair Scheduler. Job 0 is A, job 1 is B, and so on. All jobs stay runnable and all vruntimes start at 0.
+
+For each slice:
+
+1. Pick the job with the lowest vruntime (lowest index on a tie).
+2. Its time slice is latency * weight / (sum of all weights), but at least min_granularity.
+3. Add slice * 1024 / weight to its vruntime.
+
+Use integer division. Return one word per slice: the job letter followed by the slice length, such as "A36".
+
+Example: cfs([3121, 1024], 48, 6, 6) returns ["A36", "B11", "A36", "B11", "A36", "B11"]`}
+    starter={`def cfs(weights, latency, min_granularity, slices):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = cfs(
+    [int(x) for x in _lines[0].split()],
+    int(_lines[1]),
+    int(_lines[2]),
+    int(_lines[3]),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Compute the total weight once. Multiply before you divide, or integer division loses precision.`}
+    solution={`def cfs(weights, latency, min_granularity, slices):
+    total = sum(weights)
+    vruntime = [0] * len(weights)
+    out = []
+    for _ in range(slices):
+        j = vruntime.index(min(vruntime))
+        length = max(min_granularity, latency * weights[j] // total)
+        vruntime[j] += length * 1024 // weights[j]
+        out.append(chr(ord("A") + j) + str(length))
+    return out
+`}
+    tests={[
+      {name: "nice -5 versus nice 0", stdin: "3121 1024\n48\n6\n6", equals: "A36 B11 A36 B11 A36 B11"},
+      {name: "equal weights", stdin: "1024 1024 1024 1024\n48\n6\n5", equals: "A12 B12 C12 D12 A12"},
+      {name: "minimum granularity applies", stdin: "1024 1024 1024 1024 1024 1024 1024 1024 1024 1024\n48\n6\n11", equals: "A6 B6 C6 D6 E6 F6 G6 H6 I6 J6 A6"},
+      {name: "one job", stdin: "1024\n48\n6\n2", equals: "A48 A48"},
+    ]}
+  />
   <CodeExercise
     title="lottery winner"
     heading="Challenge: lottery_winner"
@@ -274,6 +524,9 @@ print(unfairness(20, 20))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `lottery.py`
 

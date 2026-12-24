@@ -3,6 +3,9 @@ sidebar_position: 8
 title: Multi-Level Feedback Queue
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 8, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -167,10 +170,294 @@ Hard in practice — defaults + admin knobs are common. Prefer learning paramete
 
 **Python** helpers that mirror how you reason about `mlfq.py`.
 
-<ExerciseSet
-  title="Exercises"
-  description="Priority pick, demotion, boost, and allotment."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Simulate an MLFQ"
+    heading="Simulate an MLFQ"
+    anchor="simulate-an-mlfq-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`All jobs arrive at time 0 and only use the CPU. Job 0 is A, job 1 is B, and so on. They start in queue 0 (the top) in order.
+
+Every tick:
+
+1. If boost > 0, time > 0 and time is a multiple of boost: move all jobs to the top queue (queue 0 first, then 1, and so on, keeping the order inside each queue) and reset every job's used time to 0.
+2. Run the job at the front of the highest non-empty queue for one tick.
+3. If it finished, remove it. Otherwise, if it has now used its whole allotment at this level, move it to the back of the next queue down (or the back of the same queue if it is already at the bottom) and reset its used time.
+
+Return the timeline as a string of job letters.
+
+Example: mlfq({8, 2}, 3, 2, 0) returns "AABBAAAAAA"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string mlfq(const vector<int>& lengths, int levels, int allotment, int boost) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::ints(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    auto arg3 = stoi(labio::line());
+    cout << mlfq(arg0, arg1, arg2, arg3) << endl;
+}
+`}
+    hint={`Use a vector of deques plus the arrays left and used. The running job stays at the front of its queue until its allotment is used up.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string mlfq(const vector<int>& lengths, int levels, int allotment, int boost) {
+    vector<deque<int>> q(levels);
+    vector<int> left = lengths, used(lengths.size(), 0);
+    int total = 0;
+    for (size_t i = 0; i < lengths.size(); i++) {
+        q[0].push_back(i);
+        total += lengths[i];
+    }
+    string out;
+    for (int now = 0; now < total; now++) {
+        if (boost > 0 && now > 0 && now % boost == 0) {
+            for (int l = 1; l < levels; l++) {
+                q[0].insert(q[0].end(), q[l].begin(), q[l].end());
+                q[l].clear();
+            }
+            fill(used.begin(), used.end(), 0);
+        }
+        int l = 0;
+        while (q[l].empty()) l++;
+        int j = q[l].front();
+        out += char('A' + j);
+        left[j]--;
+        used[j]++;
+        if (left[j] == 0) {
+            q[l].pop_front();
+        } else if (used[j] == allotment) {
+            q[l].pop_front();
+            q[min(l + 1, levels - 1)].push_back(j);
+            used[j] = 0;
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "short job finishes early", stdin: "8 2\n3\n2\n0", equals: "AABBAAAAAA"},
+      {name: "round robin at the bottom", stdin: "5 5\n2\n1\n0", equals: "ABABABABAB"},
+      {name: "boost lifts everyone", stdin: "6 6\n3\n2\n5", equals: "AABBAAABBABB"},
+      {name: "one queue is round robin", stdin: "3 3 3\n1\n1\n0", equals: "ABCABCABC"},
+      {name: "one job", stdin: "4\n3\n1\n2", equals: "AAAA"},
+    ]}
+  />
+  <CodeExercise
+    title="Stop a job from gaming the scheduler"
+    heading="Stop a job from gaming the scheduler"
+    anchor="stop-a-job-from-gaming-the-scheduler-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A job runs a series of CPU bursts and does an I/O after each one. It starts at level 0 (the top). Compare the two versions of the demotion rule:
+
+- old rule: time used is forgotten at every I/O. The job drops one level for each full allotment used inside a single burst.
+- new rule: time used is added up across bursts. The job drops one level each time the running total reaches another full allotment.
+
+A job never drops below level levels - 1.
+
+Return the final levels as "old=X new=Y".
+
+Example: gaming({99, 99, 99}, 3, 100) returns "old=0 new=2"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string gaming(const vector<int>& bursts, int levels, int allotment) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::ints(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    cout << gaming(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`Integer division counts the full allotments. For the new rule, keep one total that is not reset.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string gaming(const vector<int>& bursts, int levels, int allotment) {
+    int old_level = 0, total = 0;
+    for (int b : bursts) {
+        old_level += b / allotment;
+        total += b;
+    }
+    int bottom = levels - 1;
+    return "old=" + to_string(min(old_level, bottom)) +
+           " new=" + to_string(min(total / allotment, bottom));
+}
+`}
+    tests={[
+      {name: "gives up the CPU at 99 percent", stdin: "99 99 99\n3\n100", equals: "old=0 new=2"},
+      {name: "honest CPU-bound job", stdin: "250\n4\n100", equals: "old=2 new=2"},
+      {name: "really interactive", stdin: "1 1 1 1\n3\n100", equals: "old=0 new=0"},
+      {name: "mixed bursts", stdin: "60 120 60\n4\n100", equals: "old=1 new=2"},
+      {name: "stays at the bottom", stdin: "500\n3\n100", equals: "old=2 new=2"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Simulate an MLFQ"
+    heading="Simulate an MLFQ"
+    lang="python"
+    filename="main.py"
+    prompt={`All jobs arrive at time 0 and only use the CPU. Job 0 is A, job 1 is B, and so on. They start in queue 0 (the top) in order.
+
+Every tick:
+
+1. If boost > 0, time > 0 and time is a multiple of boost: move all jobs to the top queue (queue 0 first, then 1, and so on, keeping the order inside each queue) and reset every job's used time to 0.
+2. Run the job at the front of the highest non-empty queue for one tick.
+3. If it finished, remove it. Otherwise, if it has now used its whole allotment at this level, move it to the back of the next queue down (or the back of the same queue if it is already at the bottom) and reset its used time.
+
+Return the timeline as a string of job letters.
+
+Example: mlfq([8, 2], 3, 2, 0) returns "AABBAAAAAA"`}
+    starter={`def mlfq(lengths, levels, allotment, boost):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = mlfq(
+    [int(x) for x in _lines[0].split()],
+    int(_lines[1]),
+    int(_lines[2]),
+    int(_lines[3]),
+)
+print(_result)
+`}
+    hint={`Use a vector of deques plus the arrays left and used. The running job stays at the front of its queue until its allotment is used up.`}
+    solution={`def mlfq(lengths, levels, allotment, boost):
+    queues = [list(range(len(lengths)))] + [[] for _ in range(levels - 1)]
+    left, used = list(lengths), [0] * len(lengths)
+    out = ""
+    for now in range(sum(lengths)):
+        if boost > 0 and now > 0 and now % boost == 0:
+            queues = [[j for q in queues for j in q]] + [[] for _ in range(levels - 1)]
+            used = [0] * len(lengths)
+        level = 0
+        while not queues[level]:
+            level += 1
+        j = queues[level][0]
+        out += chr(ord("A") + j)
+        left[j] -= 1
+        used[j] += 1
+        if left[j] == 0:
+            queues[level].pop(0)
+        elif used[j] == allotment:
+            queues[level].pop(0)
+            queues[min(level + 1, levels - 1)].append(j)
+            used[j] = 0
+    return out
+`}
+    tests={[
+      {name: "short job finishes early", stdin: "8 2\n3\n2\n0", equals: "AABBAAAAAA"},
+      {name: "round robin at the bottom", stdin: "5 5\n2\n1\n0", equals: "ABABABABAB"},
+      {name: "boost lifts everyone", stdin: "6 6\n3\n2\n5", equals: "AABBAAABBABB"},
+      {name: "one queue is round robin", stdin: "3 3 3\n1\n1\n0", equals: "ABCABCABC"},
+      {name: "one job", stdin: "4\n3\n1\n2", equals: "AAAA"},
+    ]}
+  />
+  <CodeExercise
+    title="Stop a job from gaming the scheduler"
+    heading="Stop a job from gaming the scheduler"
+    lang="python"
+    filename="main.py"
+    prompt={`A job runs a series of CPU bursts and does an I/O after each one. It starts at level 0 (the top). Compare the two versions of the demotion rule:
+
+- old rule: time used is forgotten at every I/O. The job drops one level for each full allotment used inside a single burst.
+- new rule: time used is added up across bursts. The job drops one level each time the running total reaches another full allotment.
+
+A job never drops below level levels - 1.
+
+Return the final levels as "old=X new=Y".
+
+Example: gaming([99, 99, 99], 3, 100) returns "old=0 new=2"`}
+    starter={`def gaming(bursts, levels, allotment):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = gaming(
+    [int(x) for x in _lines[0].split()],
+    int(_lines[1]),
+    int(_lines[2]),
+)
+print(_result)
+`}
+    hint={`Integer division counts the full allotments. For the new rule, keep one total that is not reset.`}
+    solution={`def gaming(bursts, levels, allotment):
+    old = sum(b // allotment for b in bursts)
+    new = sum(bursts) // allotment
+    bottom = levels - 1
+    return "old=" + str(min(old, bottom)) + " new=" + str(min(new, bottom))
+`}
+    tests={[
+      {name: "gives up the CPU at 99 percent", stdin: "99 99 99\n3\n100", equals: "old=0 new=2"},
+      {name: "honest CPU-bound job", stdin: "250\n4\n100", equals: "old=2 new=2"},
+      {name: "really interactive", stdin: "1 1 1 1\n3\n100", equals: "old=0 new=0"},
+      {name: "mixed bursts", stdin: "60 120 60\n4\n100", equals: "old=1 new=2"},
+      {name: "stays at the bottom", stdin: "500\n3\n100", equals: "old=2 new=2"},
+    ]}
+  />
   <CodeExercise
     title="who runs"
     heading="Challenge: pick_job"
@@ -290,6 +577,9 @@ print(
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `mlfq.py`
 

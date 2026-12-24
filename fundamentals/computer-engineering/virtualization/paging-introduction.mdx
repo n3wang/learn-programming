@@ -3,6 +3,9 @@ sidebar_position: 18
 title: Paging Introduction
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 18, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -210,7 +213,296 @@ With a 1 KB page and mapped code/array pages, the trace shows **page-table acces
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="VPN/offset split, translate, and page-table size.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Translate with a linear page table"
+    heading="Translate with a linear page table"
+    anchor="translate-with-a-linear-page-table-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`table[vpn] is a page table entry (PTE), with these bits:
+
+- bit 0: valid
+- bit 1: writable
+- the remaining upper bits: the frame number (PFN)
+
+An access is "rV" (read) or "wV" (write) at virtual address V. page_size is a power of two.
+
+Return for each access the physical address, or "segv" if the page is not valid or the VPN is outside the table, or "prot" for a write to a page that is not writable.
+
+Example: page_translate(16, {15, 31, 23, 11}, {"r21"}) returns {"117"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> page_translate(int page_size, const vector<int>& table, const vector<string>& accesses) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::ints(labio::line());
+    auto arg2 = labio::words(labio::line());
+    auto result = page_translate(arg0, arg1, arg2);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`pte >> 2 is the PFN. Check valid before writable. The offset passes through unchanged.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> page_translate(int page_size, const vector<int>& table, const vector<string>& accesses) {
+    vector<string> out;
+    for (const string& access : accesses) {
+        int address = stoi(access.substr(1));
+        int vpn = address / page_size, offset = address % page_size;
+        if (vpn >= (int)table.size() || !(table[vpn] & 1)) {
+            out.push_back("segv");
+        } else if (access[0] == 'w' && !(table[vpn] & 2)) {
+            out.push_back("prot");
+        } else {
+            out.push_back(to_string((table[vpn] >> 2) * page_size + offset));
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "address 21 in the lecture", stdin: "16\n15 31 23 11\nr21", equals: "117"},
+      {name: "offset is kept", stdin: "16\n15 31 23 11\nr0 r15 r63", equals: "48 63 47"},
+      {name: "read-only page", stdin: "16\n13 31\nr3 w3 w16", equals: "51 prot 112"},
+      {name: "invalid and out of range", stdin: "16\n15 28\nr16 r32", equals: "segv segv"},
+    ]}
+  />
+  <CodeExercise
+    title="Map pages on first use"
+    heading="Map pages on first use"
+    anchor="map-pages-on-first-use-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Each process has its own page table, empty at first. Physical memory has the given number of frames, and frame 0 belongs to the OS.
+
+An access is {pid, virtual address}. If the page has no mapping yet, map it to the lowest free frame. Then translate the address.
+
+Return the physical address for each access, or "oom" if a new frame is needed and none is left.
+
+Example: first_touch(8, 16, {{1, 5}, {2, 5}}) returns {"21", "37"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> first_touch(int frames, int page_size, const vector<vector<int>>& accesses) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::rows(labio::line());
+    auto result = first_touch(arg0, arg1, arg2);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Key the page tables by (pid, vpn). Frames are never freed here, so a counter that starts at 1 gives the lowest free frame.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> first_touch(int frames, int page_size, const vector<vector<int>>& accesses) {
+    map<pair<int, int>, int> table;
+    int next_frame = 1;
+    vector<string> out;
+    for (const auto& access : accesses) {
+        pair<int, int> key = {access[0], access[1] / page_size};
+        if (!table.count(key)) {
+            if (next_frame >= frames) {
+                out.push_back("oom");
+                continue;
+            }
+            table[key] = next_frame++;
+        }
+        out.push_back(to_string(table[key] * page_size + access[1] % page_size));
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "two processes, same address", stdin: "8\n16\n1 5, 2 5", equals: "21 37"},
+      {name: "page is mapped once", stdin: "8\n16\n1 0, 1 15, 1 16, 1 1", equals: "16 31 32 17"},
+      {name: "frames are not in order", stdin: "8\n16\n1 48, 1 0", equals: "16 32"},
+      {name: "out of memory", stdin: "3\n16\n1 0, 1 16, 2 0, 1 20", equals: "16 32 oom 36"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Translate with a linear page table"
+    heading="Translate with a linear page table"
+    lang="python"
+    filename="main.py"
+    prompt={`table[vpn] is a page table entry (PTE), with these bits:
+
+- bit 0: valid
+- bit 1: writable
+- the remaining upper bits: the frame number (PFN)
+
+An access is "rV" (read) or "wV" (write) at virtual address V. page_size is a power of two.
+
+Return for each access the physical address, or "segv" if the page is not valid or the VPN is outside the table, or "prot" for a write to a page that is not writable.
+
+Example: page_translate(16, [15, 31, 23, 11], ["r21"]) returns ["117"]`}
+    starter={`def page_translate(page_size, table, accesses):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = page_translate(
+    int(_lines[0]),
+    [int(x) for x in _lines[1].split()],
+    _lines[2].split(),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`pte >> 2 is the PFN. Check valid before writable. The offset passes through unchanged.`}
+    solution={`def page_translate(page_size, table, accesses):
+    out = []
+    for access in accesses:
+        vpn, offset = divmod(int(access[1:]), page_size)
+        pte = table[vpn] if vpn < len(table) else 0
+        if not pte & 1:
+            out.append("segv")
+        elif access[0] == "w" and not pte & 2:
+            out.append("prot")
+        else:
+            out.append(str((pte >> 2) * page_size + offset))
+    return out
+`}
+    tests={[
+      {name: "address 21 in the lecture", stdin: "16\n15 31 23 11\nr21", equals: "117"},
+      {name: "offset is kept", stdin: "16\n15 31 23 11\nr0 r15 r63", equals: "48 63 47"},
+      {name: "read-only page", stdin: "16\n13 31\nr3 w3 w16", equals: "51 prot 112"},
+      {name: "invalid and out of range", stdin: "16\n15 28\nr16 r32", equals: "segv segv"},
+    ]}
+  />
+  <CodeExercise
+    title="Map pages on first use"
+    heading="Map pages on first use"
+    lang="python"
+    filename="main.py"
+    prompt={`Each process has its own page table, empty at first. Physical memory has the given number of frames, and frame 0 belongs to the OS.
+
+An access is {pid, virtual address}. If the page has no mapping yet, map it to the lowest free frame. Then translate the address.
+
+Return the physical address for each access, or "oom" if a new frame is needed and none is left.
+
+Example: first_touch(8, 16, [[1, 5], [2, 5]]) returns ["21", "37"]`}
+    starter={`def first_touch(frames, page_size, accesses):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = first_touch(
+    int(_lines[0]),
+    int(_lines[1]),
+    [[int(x) for x in row.split()] for row in _lines[2].split(",") if row.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Key the page tables by (pid, vpn). Frames are never freed here, so a counter that starts at 1 gives the lowest free frame.`}
+    solution={`def first_touch(frames, page_size, accesses):
+    table, next_frame, out = {}, 1, []
+    for pid, address in accesses:
+        vpn, offset = divmod(address, page_size)
+        if (pid, vpn) not in table:
+            if next_frame >= frames:
+                out.append("oom")
+                continue
+            table[(pid, vpn)] = next_frame
+            next_frame += 1
+        out.append(str(table[(pid, vpn)] * page_size + offset))
+    return out
+`}
+    tests={[
+      {name: "two processes, same address", stdin: "8\n16\n1 5, 2 5", equals: "21 37"},
+      {name: "page is mapped once", stdin: "8\n16\n1 0, 1 15, 1 16, 1 1", equals: "16 31 32 17"},
+      {name: "frames are not in order", stdin: "8\n16\n1 48, 1 0", equals: "16 32"},
+      {name: "out of memory", stdin: "3\n16\n1 0, 1 16, 2 0, 1 20", equals: "16 32 oom 36"},
+    ]}
+  />
   <CodeExercise
     title="vpn offset"
     heading="Challenge: split_va"
@@ -324,6 +616,9 @@ print(pte_addr(1024, 39, 4))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `paging-linear-translate.py`
 
