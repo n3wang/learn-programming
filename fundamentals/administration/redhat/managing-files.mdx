@@ -3,6 +3,9 @@ sidebar_position: 2
 title: "Managing Files from the Command Line"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 2, Lauber, Sweany, Kastl & Hacker
 
 # Managing Files from the Command Line
@@ -120,6 +123,223 @@ echo '$HOME has *'     # $HOME has *
 
 ## Practice
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Resolve a path"
+    heading="Resolve a path"
+    anchor="resolve-a-path-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`resolve(cwd, path) returns the absolute path that path names when the shell is in cwd.
+
+- path may be absolute (starts with /) or relative.
+- "." is the current directory and ".." the parent. The parent of / is /.
+- Repeated slashes count as one. Do not use std::filesystem.
+- The result has no trailing slash, except for "/" itself.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string resolve(const string& cwd, const string& path) {
+    return cwd + "/" + path;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> w = labio::words(labio::all());
+    cout << resolve(w[0], w[1]) << endl;
+}
+`}
+    hint={`Use a vector<string> as a stack of directory names. getline(ss, part, '/') splits on slashes; skip empty parts and ".", pop on "..".`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string resolve(const string& cwd, const string& path) {
+    vector<string> parts;
+    auto walk = [&parts](const string& p) {
+        stringstream ss(p);
+        string part;
+        while (getline(ss, part, '/')) {
+            if (part.empty() || part == ".") continue;
+            if (part == "..") {
+                if (!parts.empty()) parts.pop_back();
+            } else {
+                parts.push_back(part);
+            }
+        }
+    };
+    if (path[0] != '/') walk(cwd);
+    walk(path);
+    string out;
+    for (const string& p : parts) out += "/" + p;
+    return out.empty() ? "/" : out;
+}
+`}
+    tests={[
+      {name: "plain relative", stdin: "/home/student notes.txt", equals: "/home/student/notes.txt"},
+      {name: "absolute ignores cwd", stdin: "/home/student /etc/ssh", equals: "/etc/ssh"},
+      {name: "parent directory", stdin: "/var/log ../tmp", equals: "/var/tmp"},
+      {name: "cannot go above /", stdin: "/home ../../..", equals: "/"},
+      {name: "dots and slashes", stdin: "/usr ./share//doc/./", equals: "/usr/share/doc"},
+      {name: "from the root", stdin: "/ etc", equals: "/etc"},
+    ]}
+  />
+  <CodeExercise
+    title="Expand braces"
+    heading="Expand braces"
+    anchor="expand-braces-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`expand(word) returns the vector of words Bash makes from one brace expression.
+
+The word has at most one pair of braces, with a prefix before and a suffix after it. Inside the braces is either:
+
+- a list: {a,b,c}, or
+- a numeric range: {1..5}, which may also count down: {3..1}.
+
+A word without braces gives a vector with just that word. The harness prints the words separated by spaces.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> expand(const string& word) {
+    return {word};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << labio::join(expand(labio::trim(labio::all())), " ") << endl;
+}
+`}
+    hint={`find '{' and '}', cut the word into prefix, body and suffix with substr. If the body has "..", count with a step of +1 or -1; otherwise split on ','.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> expand(const string& word) {
+    size_t start = word.find('{');
+    size_t end = start == string::npos ? string::npos : word.find('}', start);
+    if (end == string::npos) return {word};
+    string prefix = word.substr(0, start);
+    string body = word.substr(start + 1, end - start - 1);
+    string suffix = word.substr(end + 1);
+    vector<string> items;
+    size_t dots = body.find("..");
+    if (dots != string::npos) {
+        int a = stoi(body.substr(0, dots)), b = stoi(body.substr(dots + 2));
+        int step = b >= a ? 1 : -1;
+        for (int n = a; n != b + step; n += step) items.push_back(to_string(n));
+    } else {
+        stringstream ss(body);
+        string item;
+        while (getline(ss, item, ',')) items.push_back(item);
+    }
+    vector<string> out;
+    for (const string& item : items) out.push_back(prefix + item + suffix);
+    return out;
+}
+`}
+    tests={[
+      {name: "numeric range", stdin: "file{1..3}.txt", equals: "file1.txt file2.txt file3.txt"},
+      {name: "list", stdin: "{jan,feb,mar}_report", equals: "jan_report feb_report mar_report"},
+      {name: "counting down", stdin: "v{3..1}", equals: "v3 v2 v1"},
+      {name: "no braces", stdin: "plain.txt", equals: "plain.txt"},
+      {name: "suffix only", stdin: "{a,b}.log", equals: "a.log b.log"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Resolve a path"
@@ -206,6 +426,9 @@ print(" ".join(expand(sys.stdin.read().strip())))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: managing files with shell expansion
 

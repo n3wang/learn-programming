@@ -3,6 +3,9 @@ sidebar_position: 11
 title: "Managing Networking"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 11, Lauber, Sweany, Kastl & Hacker
 
 # Managing Networking
@@ -152,6 +155,243 @@ host serverb.lab.example.com   # ask DNS only
 
 ## Practice
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Subnet calculator"
+    heading="Subnet calculator"
+    anchor="subnet-calculator-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`subnet(cidr) takes an address with a prefix, such as "192.168.122.77/26", and returns:
+
+"NETWORK BROADCAST NETMASK HOSTS"
+
+- NETWORK: the first address of the network; BROADCAST: the last.
+- NETMASK in dotted form.
+- HOSTS: usable addresses, total minus 2. For /31 and /32 return 0.
+
+Work with the address as a 32-bit unsigned number (uint32_t). Shifting a 32-bit value by 32 is undefined in C++, so handle /0 on its own.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string subnet(const string& cidr) {
+    string address = cidr.substr(0, cidr.find('/'));
+    return address + " " + address + " 255.255.255.0 254";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << subnet(labio::trim(labio::all())) << endl;
+}
+`}
+    hint={`sscanf(s.c_str(), "%u.%u.%u.%u", ...) reads the four bytes. network = address & mask, broadcast = network | ~mask. Use 1LL << n for the host count so /0 does not overflow.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+uint32_t to_int(const string& dotted) {
+    unsigned a, b, c, d;
+    sscanf(dotted.c_str(), "%u.%u.%u.%u", &a, &b, &c, &d);
+    return (a << 24) | (b << 16) | (c << 8) | d;
+}
+
+string to_dotted(uint32_t n) {
+    return to_string(n >> 24 & 255) + "." + to_string(n >> 16 & 255) + "." +
+           to_string(n >> 8 & 255) + "." + to_string(n & 255);
+}
+
+string subnet(const string& cidr) {
+    size_t slash = cidr.find('/');
+    int prefix = stoi(cidr.substr(slash + 1));
+    uint32_t mask = prefix == 0 ? 0 : 0xFFFFFFFFu << (32 - prefix);
+    uint32_t network = to_int(cidr.substr(0, slash)) & mask;
+    uint32_t broadcast = network | ~mask;
+    long long hosts = prefix <= 30 ? (1LL << (32 - prefix)) - 2 : 0;
+    return to_dotted(network) + " " + to_dotted(broadcast) + " " + to_dotted(mask) + " " + to_string(hosts);
+}
+`}
+    tests={[
+      {name: "a /24", stdin: "192.168.122.10/24", equals: "192.168.122.0 192.168.122.255 255.255.255.0 254"},
+      {name: "a /26 in the middle", stdin: "192.168.122.77/26", equals: "192.168.122.64 192.168.122.127 255.255.255.192 62"},
+      {name: "a /16", stdin: "172.16.40.9/16", equals: "172.16.0.0 172.16.255.255 255.255.0.0 65534"},
+      {name: "a /30 link", stdin: "10.0.0.6/30", equals: "10.0.0.4 10.0.0.7 255.255.255.252 2"},
+      {name: "a /20 across octets", stdin: "10.1.37.200/20", equals: "10.1.32.0 10.1.47.255 255.255.240.0 4094"},
+      {name: "a single host", stdin: "8.8.8.8/32", equals: "8.8.8.8 8.8.8.8 255.255.255.255 0"},
+    ]}
+  />
+  <CodeExercise
+    title="Resolve a host name"
+    heading="Resolve a host name"
+    anchor="resolve-a-host-name-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`resolve(name, hosts, dns, search) follows "hosts: files dns".
+
+- hosts: lines of /etc/hosts: an address, then one or more names. Ignore blank lines and lines starting with #.
+- dns: a map from fully qualified name to address.
+- search: the search domain, such as "lab.example.com".
+
+Steps:
+1. Look the name up in hosts (first matching line wins). Exact name match only.
+2. Otherwise ask DNS for the name as given.
+3. If the name has no dot, also try DNS with "name.search".
+4. Otherwise return "not found".
+
+Return "ADDRESS SOURCE" where SOURCE is "files" or "dns".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string resolve(const string& name, const vector<string>& hosts,
+               const map<string, string>& dns, const string& search) {
+    auto it = dns.find(name);
+    return (it == dns.end() ? string("not found") : it->second) + " dns";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+// Input lines: "name N", "search S", "hosts LINE...", "dns FQDN ADDRESS"
+int main() {
+    string name, search;
+    vector<string> hosts;
+    map<string, string> dns;
+    for (const string& line : labio::nonblank(labio::lines(labio::all()))) {
+        string key = line.substr(0, line.find(' '));
+        string rest = line.find(' ') == string::npos ? "" : line.substr(line.find(' ') + 1);
+        if (key == "name") name = labio::trim(rest);
+        else if (key == "search") search = labio::trim(rest);
+        else if (key == "hosts") hosts.push_back(rest);
+        else if (key == "dns") { vector<string> w = labio::words(rest); dns[w[0]] = w[1]; }
+    }
+    cout << resolve(name, hosts, dns, search) << endl;
+}
+`}
+    hint={`Split each hosts line into words; skip it if it is empty or the first word starts with '#'. map::find returns end() when a key is missing.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string resolve(const string& name, const vector<string>& hosts,
+               const map<string, string>& dns, const string& search) {
+    for (const string& line : hosts) {
+        istringstream is(line);
+        vector<string> parts;
+        string w;
+        while (is >> w) parts.push_back(w);
+        if (parts.empty() || parts[0][0] == '#') continue;
+        for (size_t i = 1; i < parts.size(); i++)
+            if (parts[i] == name) return parts[0] + " files";
+    }
+    auto it = dns.find(name);
+    if (it != dns.end()) return it->second + " dns";
+    if (name.find('.') == string::npos) {
+        it = dns.find(name + "." + search);
+        if (it != dns.end()) return it->second + " dns";
+    }
+    return "not found";
+}
+`}
+    tests={[
+      {name: "short name in hosts", stdin: "name serverb\nsearch lab.example.com\nhosts 127.0.0.1 localhost\nhosts 192.168.122.11 serverb.lab.example.com serverb", equals: "192.168.122.11 files"},
+      {name: "hosts beats DNS", stdin: "name web.lab.example.com\nsearch lab.example.com\nhosts 10.9.9.9 web.lab.example.com\ndns web.lab.example.com 192.168.122.80", equals: "10.9.9.9 files"},
+      {name: "comment is ignored", stdin: "name old\nsearch lab.example.com\nhosts # 10.0.0.1 old", equals: "not found"},
+      {name: "search domain is used", stdin: "name web\nsearch lab.example.com\ndns web.lab.example.com 192.168.122.80", equals: "192.168.122.80 dns"},
+      {name: "no search for dotted names", stdin: "name web.sales\nsearch lab.example.com\ndns web.sales.lab.example.com 192.168.122.90", equals: "not found"},
+      {name: "first hosts line wins", stdin: "name db\nsearch x\nhosts 10.0.0.1 db\nhosts 10.0.0.2 db", equals: "10.0.0.1 files"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Subnet calculator"
@@ -253,6 +493,9 @@ print(resolve(data["name"], data["hosts"], data["dns"], data["search"]))
   />
 </ExerciseSet>
 
+</TabItem>
+</Tabs>
+
 ## Guided lab: managing networking
 
 Do this lab on the **console** of the VM (not over SSH), because you will change the address you are connected to. Take a snapshot first.
@@ -330,6 +573,10 @@ Confirm you have your original address back.
 
   </LabStep>
 </GuidedLab>
+
+## When it does not work
+
+Check from the bottom up: link (`ip link`), address (`ip addr`), route (`ip route`), gateway (`ping`), names (`getent hosts`), and finally the service and the firewall. [Rescue and Troubleshooting](./rescue-and-troubleshooting.mdx) adds `arping`, `nmap` and `mtr`, and [Firewalls with firewalld](./firewalld.mdx) shows how to open a service to the network.
 
 ## Takeaways
 

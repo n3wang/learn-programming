@@ -3,6 +3,9 @@ sidebar_position: 8
 title: "Controlling Services and Daemons"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 8, Lauber, Sweany, Kastl & Hacker
 
 # Controlling Services and Daemons
@@ -35,6 +38,8 @@ systemctl is-active sshd                   # just "active" or "inactive"
 systemctl is-enabled sshd                  # just "enabled" or "disabled"
 ```
 
+<LessonFigure src="/img/linux-cookbook/fig-4-2.png" alt="systemctl status output for cups.service showing Loaded, Active running, Main PID, Tasks, Memory and CGroup" caption="systemctl status for a running service: Loaded (and enabled), Active, the main PID and its control group." maxWidth={600} />
+
 The **status** has two separate questions:
 
 | Word | Question | Possible answers |
@@ -64,6 +69,19 @@ The **status** has two separate questions:
 
 Use `reload-or-restart` when you are not sure whether a service can reload.
 
+## Targets and slow boots
+
+At boot, systemd starts everything needed to reach the **default target**, usually `graphical.target` or `multi-user.target`. Two commands show what it waited for:
+
+```bash
+systemd-analyze blame | head          # units that took longest to start
+systemd-analyze critical-chain        # the chain the boot actually waited on
+```
+
+<LessonFigure src="/img/linux-cookbook/fig-4-1.png" alt="Console startup messages with green OK markers for each systemd unit" caption="Boot messages without the splash screen: one OK line for each unit systemd starts." maxWidth={560} />
+
+Targets, rescue mode and the boot loader are covered in [Booting, GRUB, and Power States](./boot-and-power.mdx).
+
 ## Dependencies
 
 Units can need other units. `systemctl list-dependencies sshd` shows the tree. Because of dependencies, stopping a service is not always enough: a socket unit or another service may start it again. `mask` stops that.
@@ -87,6 +105,130 @@ Units can need other units. `systemctl list-dependencies sshd` shows the tree. B
 />
 
 ## Practice: active versus enabled
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Track a service's state"
+    heading="Track a service's state"
+    anchor="track-a-service-s-state-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A service starts out "inactive disabled". Apply a vector of actions and return its final state as "ACTIVE ENABLED".
+
+ACTIVE is "active" or "inactive". ENABLED is "enabled", "disabled" or "masked".
+
+Actions: start, stop, restart, enable, disable, enable--now, mask, unmask, reboot.
+
+- start and restart make it active, except when it is masked: then they fail and change nothing.
+- stop makes it inactive.
+- enable and disable change ENABLED; enable fails on a masked unit.
+- enable--now does enable and start (and fails completely if masked).
+- mask sets ENABLED to masked (an active service keeps running until stopped). unmask sets it to disabled.
+- reboot: afterwards the service is active only if it is enabled.
+
+Also return how many actions failed: "ACTIVE ENABLED failed=N".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string track(const vector<string>& actions) {
+    string active = "inactive", enabled = "disabled";
+    for (const string& action : actions) {
+        if (action == "start") active = "active";
+    }
+    return active + " " + enabled + " failed=0";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << track(labio::words(labio::all())) << endl;
+}
+`}
+    hint={`Keep two strings and a counter. Handle the "masked" failures first (and continue), then one if/else chain for the actions.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string track(const vector<string>& actions) {
+    string active = "inactive", enabled = "disabled";
+    int failed = 0;
+    for (const string& a : actions) {
+        bool needs_unmasked = a == "start" || a == "restart" || a == "enable" || a == "enable--now";
+        if (needs_unmasked && enabled == "masked") {
+            failed++;
+            continue;
+        }
+        if (a == "start" || a == "restart") active = "active";
+        else if (a == "stop") active = "inactive";
+        else if (a == "enable") enabled = "enabled";
+        else if (a == "disable") enabled = "disabled";
+        else if (a == "enable--now") { enabled = "enabled"; active = "active"; }
+        else if (a == "mask") enabled = "masked";
+        else if (a == "unmask") enabled = "disabled";
+        else if (a == "reboot") active = enabled == "enabled" ? "active" : "inactive";
+    }
+    return active + " " + enabled + " failed=" + to_string(failed);
+}
+`}
+    tests={[
+      {name: "start without enable", stdin: "start reboot", equals: "inactive disabled failed=0"},
+      {name: "enable without start", stdin: "enable", equals: "inactive enabled failed=0"},
+      {name: "enable --now survives reboot", stdin: "enable--now reboot", equals: "active enabled failed=0"},
+      {name: "masked cannot start", stdin: "mask start enable", equals: "inactive masked failed=2"},
+      {name: "mask keeps it running", stdin: "start mask", equals: "active masked failed=0"},
+      {name: "unmask then enable", stdin: "mask unmask enable reboot", equals: "active enabled failed=0"},
+      {name: "disable then reboot", stdin: "enable--now disable reboot", equals: "inactive disabled failed=0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
 
 <ExerciseSet>
   <CodeExercise
@@ -158,6 +300,9 @@ print(track(text))
   />
 </ExerciseSet>
 
+</TabItem>
+</Tabs>
+
 ## Guided lab: controlling services
 
 <GuidedLab id="rh124-lab-services" title="Guided lab: controlling services and daemons">
@@ -183,6 +328,8 @@ sudo systemctl start httpd
 curl -s localhost | head -n 3
 systemctl is-active httpd; systemctl is-enabled httpd
 ```
+
+From another machine the page is still blocked by the firewall; [Firewalls with firewalld](./firewalld.mdx) opens it.
 
 Reboot, then run the two `is-` commands again. What changed and why?
 

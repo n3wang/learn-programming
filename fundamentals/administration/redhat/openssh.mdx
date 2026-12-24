@@ -3,6 +3,9 @@ sidebar_position: 9
 title: "Configuring and Securing SSH"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 9, Lauber, Sweany, Kastl & Hacker
 
 # Configuring and Securing SSH
@@ -65,6 +68,40 @@ chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys ~/.ssh/id_ed25519
 ```
 
+### Several keys and ~/.ssh/config
+
+You can keep one key per server or per purpose and pick one with `-i`:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/id-serverb -C "student lab key"
+ssh-copy-id -i ~/.ssh/id-serverb.pub student@serverb
+ssh -i ~/.ssh/id-serverb student@serverb
+```
+
+<LessonFigure src="/img/linux-cookbook/fig-12-2.png" alt="A terminal running ssh -i with a named key, asking for the key's passphrase, then a remote prompt" caption="Logging in with a named key file: ssh asks for that key's passphrase, not the account password." maxWidth={560} />
+
+Typing options every time gets old. Put them in `~/.ssh/config` (mode 600), and `ssh lab-b` is enough:
+
+```text
+Host lab-b
+    HostName serverb.lab.example.com
+    User student
+    IdentityFile ~/.ssh/id-serverb
+    Port 22
+```
+
+### Running graphical programs remotely
+
+With **X11 forwarding**, a graphical program runs on the server but shows its window on your desktop. The server needs `X11Forwarding yes` (the RHEL default) and the `xorg-x11-xauth` package:
+
+```bash
+ssh -X student@serverb gnome-system-monitor
+```
+
+<LessonFigure src="/img/linux-cookbook/fig-12-1.png" alt="A local desktop showing a terminal with an ssh session and a game window that runs on the remote server" caption="X11 forwarding: the program runs on the remote server, its window opens on the local desktop." maxWidth={600} />
+
+For whole desktops, use a remote desktop protocol (VNC or RDP) through an SSH tunnel instead.
+
 ## Configuring the server
 
 The server is `sshd`. Its configuration is `/etc/ssh/sshd_config`. On RHEL 9 that file starts with `Include /etc/ssh/sshd_config.d/*.conf`, so put your changes in a file there, such as `/etc/ssh/sshd_config.d/50-local.conf`.
@@ -112,6 +149,224 @@ Keep your current SSH session open while you change the server. Open a **second*
 />
 
 ## Practice
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which value does sshd use?"
+    heading="Which value does sshd use?"
+    anchor="which-value-does-sshd-use-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`effective(lines, keyword, def) returns the value sshd would use for keyword (def is the default; "default" is a C++ keyword).
+
+lines are the configuration lines in the order sshd reads them (included files already put in place).
+
+- Keywords are case-insensitive; values keep their case.
+- Blank lines and lines that start with # are ignored, even with spaces in front.
+- A line is "Keyword value". Keyword and value may be separated by spaces or by "=".
+- The FIRST matching line wins.
+- If no line sets it, return def.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string effective(const vector<string>& lines, const string& keyword, const string& def) {
+    string value = def;
+    for (const string& line : lines) {
+        istringstream is(line);
+        string key, val;
+        if (is >> key >> val && key == keyword) value = val;
+    }
+    return value;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    vector<string> kd = labio::words(lines[0]);
+    cout << effective(vector<string>(lines.begin() + 1, lines.end()), kd[0], kd[1]) << endl;
+}
+`}
+    hint={`Trim the line, skip blanks and comments, turn the first '=' into a space, then read the keyword with >> and the rest with getline. Compare keywords in lower case and return on the first match.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string lower(string s) {
+    for (char& c : s) c = tolower((unsigned char)c);
+    return s;
+}
+
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t"), b = s.find_last_not_of(" \\t");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+
+string effective(const vector<string>& lines, const string& keyword, const string& def) {
+    string want = lower(keyword);
+    for (const string& line : lines) {
+        string text = trim(line);
+        if (text.empty() || text[0] == '#') continue;
+        size_t eq = text.find('=');
+        if (eq != string::npos) text[eq] = ' ';
+        istringstream is(text);
+        string key, value;
+        is >> key;
+        getline(is, value);
+        value = trim(value);
+        if (!value.empty() && lower(key) == want) return value;
+    }
+    return def;
+}
+`}
+    tests={[
+      {name: "set once", stdin: "PermitRootLogin prohibit-password\nPort 22\nPermitRootLogin no", equals: "no"},
+      {name: "first wins", stdin: "PasswordAuthentication yes\nPasswordAuthentication no\nPasswordAuthentication yes", equals: "no"},
+      {name: "comments ignored", stdin: "Port 22\n  # Port 2222\nPort 2200", equals: "2200"},
+      {name: "case-insensitive keyword", stdin: "PermitRootLogin yes\npermitrootlogin no", equals: "no"},
+      {name: "equals sign", stdin: "Port 22\nPort=2222", equals: "2222"},
+      {name: "not set", stdin: "AllowUsers nobody\nPort 22", equals: "nobody"},
+    ]}
+  />
+  <CodeExercise
+    title="Will sshd accept authorized_keys?"
+    heading="Will sshd accept authorized_keys?"
+    anchor="will-sshd-accept-authorized-keys-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`With StrictModes on, sshd refuses key logins if the user's home directory, ~/.ssh or ~/.ssh/authorized_keys can be written by group or other.
+
+check(home, ssh_dir, keys) gets the three modes as octal strings, such as "755", "700", "600".
+
+Return "ok", or the name of the FIRST path that is too open, checked in this order: "home", ".ssh", "authorized_keys".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string check(const string& home, const string& ssh_dir, const string& keys) {
+    if (keys != "600") return "authorized_keys";
+    return "ok";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> w = labio::words(labio::all());
+    cout << check(w[0], w[1], w[2]) << endl;
+}
+`}
+    hint={`stoi(text, nullptr, 8) reads an octal string. In C++ a literal that starts with 0 is octal too, so mode & 022 tests the group-write and other-write bits.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string check(const string& home, const string& ssh_dir, const string& keys) {
+    const vector<pair<string, string>> paths = {{"home", home}, {".ssh", ssh_dir}, {"authorized_keys", keys}};
+    for (const auto& p : paths) {
+        int mode = stoi(p.second, nullptr, 8);   // base 8
+        if (mode & 022) return p.first;          // 022 is an octal literal: group w and other w
+    }
+    return "ok";
+}
+`}
+    tests={[
+      {name: "the usual modes", stdin: "700 700 600", equals: "ok"},
+      {name: "readable is fine", stdin: "755 755 644", equals: "ok"},
+      {name: "group-writable keys", stdin: "700 700 664", equals: "authorized_keys"},
+      {name: "world-writable .ssh", stdin: "755 777 600", equals: ".ssh"},
+      {name: "home checked first", stdin: "775 777 666", equals: "home"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
 
 <ExerciseSet>
   <CodeExercise
@@ -198,6 +453,9 @@ print(check(*sys.stdin.read().split()))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: configuring and securing SSH
 

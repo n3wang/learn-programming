@@ -3,6 +3,9 @@ sidebar_position: 4
 title: "Creating, Viewing, and Editing Text Files"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 4, Lauber, Sweany, Kastl & Hacker
 
 # Creating, Viewing, and Editing Text Files
@@ -119,6 +122,138 @@ On the desktop, **gedit** (RHEL 7–8) or **GNOME Text Editor** (RHEL 9) work li
 
 ## Practice: where does the output go?
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Simulate redirection"
+    heading="Simulate redirection"
+    anchor="simulate-redirection-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A command writes a sequence of messages. Each message is "1:text" (stdout) or "2:text" (stderr).
+
+route(spec, events) applies the redirections in spec, left to right, the way Bash does, and returns a map from destination to the vector of texts it received, in order.
+
+spec is a vector of tokens taken from: ">file", "2>file", "&>file", "2>&1". Both channels start at "terminal".
+
+- ">file" points stdout at file. "2>file" points stderr at file.
+- "&>file" points both at file.
+- "2>&1" points stderr wherever stdout points at that moment.
+- /dev/null discards everything.
+- Every file named in spec appears in the result, even if it got nothing.
+- "terminal" always appears.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+map<string, vector<string>> route(const vector<string>& spec, const vector<string>& events) {
+    map<string, vector<string>> result;
+    result["terminal"];
+    for (const string& e : events) result["terminal"].push_back(e.substr(2));
+    return result;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    vector<string> spec = labio::words(lines[0]);
+    vector<string> events;
+    if (lines.size() > 1 && !lines[1].empty()) events = labio::split(lines[1], '|');
+    map<string, vector<string>> out = route(spec, events);
+    auto show = [&](const string& d) {
+        cout << d << ": " << (out[d].empty() ? string("(empty)") : labio::join(out[d], ",")) << endl;
+    };
+    show("terminal");
+    for (const auto& kv : out) if (kv.first != "terminal") show(kv.first);
+}
+`}
+    hint={`Keep a map<int, string> from 1 and 2 to their current destination. "2>&1" copies the destination of 1 at that moment. result[name] creates an empty entry for each file named.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+map<string, vector<string>> route(const vector<string>& spec, const vector<string>& events) {
+    map<int, string> fds = {{1, "terminal"}, {2, "terminal"}};
+    map<string, vector<string>> result;
+    result["terminal"];                       // operator[] creates an empty entry
+    for (const string& token : spec) {
+        if (token == "2>&1") {
+            fds[2] = fds[1];
+            continue;
+        }
+        string target;
+        if (token.rfind("&>", 0) == 0) { target = token.substr(2); fds[1] = fds[2] = target; }
+        else if (token.rfind("2>", 0) == 0) { target = token.substr(2); fds[2] = target; }
+        else { target = token.substr(1); fds[1] = target; }
+        if (target != "/dev/null") result[target];
+    }
+    for (const string& e : events) {
+        string dest = fds[e[0] - '0'];
+        if (dest != "/dev/null") result[dest].push_back(e.substr(2));
+    }
+    return result;
+}
+`}
+    tests={[
+      {name: "no redirection", stdin: "\n1:a|2:oops|1:b", equals: "terminal: a,oops,b"},
+      {name: "stdout to a file", stdin: ">out.txt\n1:a|2:oops|1:b", equals: "terminal: oops\nout.txt: a,b"},
+      {name: "separate files", stdin: ">out.txt 2>err.txt\n1:a|2:oops", equals: "terminal: (empty)\nerr.txt: oops\nout.txt: a"},
+      {name: "discard errors", stdin: "2>/dev/null\n1:a|2:oops", equals: "terminal: a"},
+      {name: "both with &>", stdin: "&>all.txt\n1:a|2:oops", equals: "terminal: (empty)\nall.txt: a,oops"},
+      {name: "> file 2>&1", stdin: ">all.txt 2>&1\n1:a|2:oops", equals: "terminal: (empty)\nall.txt: a,oops"},
+      {name: "2>&1 > file: the order trap", stdin: "2>&1 >all.txt\n1:a|2:oops", equals: "terminal: oops\nall.txt: a"},
+      {name: "file created but empty", stdin: "2>err.txt\n1:a", equals: "terminal: a\nerr.txt: (empty)"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Simulate redirection"
@@ -190,6 +325,9 @@ for dest in ["terminal"] + sorted(d for d in out if d != "terminal"):
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: creating, viewing and editing text files
 

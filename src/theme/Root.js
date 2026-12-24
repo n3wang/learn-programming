@@ -7,6 +7,8 @@ import StudentPickDock from '@site/src/components/navbar/StudentPickDock';
 import StudentActivityReporter from '@site/src/components/activity/useStudentActivityReporter';
 import FlagRevealToast from '@site/src/components/LessonFlags/RevealToast';
 import LessonFlagsSync from '@site/src/components/LessonFlags/LessonFlagsSync';
+import BookmarkAccountSync from '@site/src/components/navbar/BookmarkAccountSync';
+import {useFolderLastLeaves} from '@site/src/client/useFolderLastLeaf';
 import {
   isLocalApiBase,
   readStoredApiBaseUrl,
@@ -49,13 +51,26 @@ function LinkViewClass() {
   return null;
 }
 
+function FolderLastLeafRecorder() {
+  useFolderLastLeaves();
+  return null;
+}
+
 export default function Root({children}) {
+  const {search} = useLocation();
+  // Hidden homepage preview frames load a lesson with ?lpPreview=1.
+  // Skip recorders and account sync so that capture cannot rewrite bookmarks.
+  if (new URLSearchParams(search).has('lpPreview')) {
+    return children;
+  }
   return (
     <>
       <ApiBaseUrlBridge />
       <LinkViewClass />
+      <FolderLastLeafRecorder />
       <StudentActivityReporter />
       <LessonFlagsSync />
+      <BookmarkAccountSync />
       {children}
       <ScratchNotes />
       <TermPeek />

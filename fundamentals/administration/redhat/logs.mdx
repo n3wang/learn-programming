@@ -3,6 +3,9 @@ sidebar_position: 10
 title: "Analyzing and Storing Logs"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 10, Lauber, Sweany, Kastl & Hacker
 
 # Analyzing and Storing Logs
@@ -111,6 +114,21 @@ chronyc sources -v                       # the servers chronyd uses; ^* marks th
 
 Servers are configured in `/etc/chrony.conf` with lines such as `server time.example.com iburst` or `pool 2.rhel.pool.ntp.org iburst`. Restart `chronyd` after changing it.
 
+`chronyd` can also be the time server for your own network, so all machines agree even when the internet is down:
+
+```bash
+# on the time server, in /etc/chrony.conf:
+#   allow 192.168.122.0/24
+sudo systemctl restart chronyd
+sudo firewall-cmd --add-service=ntp --permanent && sudo firewall-cmd --reload
+# on each client, in /etc/chrony.conf:
+#   server servera.lab.example.com iburst
+chronyc tracking            # offset from the source, and how stable it is
+chronyc clients             # on the server: who asks it for time
+```
+
+Other distributions may use `systemd-timesyncd`, a simpler client only, or the older `ntpd`. `timedatectl` works with all of them.
+
 <MultipleChoice
   id="rh124-logs-quick"
   title="Quick check"
@@ -125,6 +143,135 @@ Servers are configured in `/etc/chrony.conf` with lines such as `server time.exa
 />
 
 ## Practice: route a message like rsyslog
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which files get this message?"
+    heading="Which files get this message?"
+    anchor="which-files-get-this-message-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`route(rules, facility, priority) returns the destinations a message reaches, in the order of the rules, as a vector<string>.
+
+Each rule is "SELECTORS DESTINATION", where SELECTORS is a ";"-separated list of facility.priority.
+
+Priorities from low to high: debug info notice warning err crit alert emerg.
+
+For each rule, go through its selectors from left to right:
+- "f.p" (f is the facility or "*") matches if priority is p or higher. "f.*" matches any priority.
+- "f.none" removes the facility f from that rule, even if an earlier selector matched.
+
+A rule sends the message to its destination if, after all selectors, it matches.
+The harness prints "none" for an empty result.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> route(const vector<string>& rules, const string& facility, const string& priority) {
+    vector<string> out;
+    for (const string& rule : rules) out.push_back(rule.substr(rule.find(' ') + 1));
+    return out;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    size_t dot = lines[0].find('.');
+    vector<string> r = route(labio::nonblank(lines, 1), lines[0].substr(0, dot), labio::trim(lines[0].substr(dot + 1)));
+    cout << (r.empty() ? string("none") : labio::join(r, " ")) << endl;
+}
+`}
+    hint={`getline(stream, part, ';') splits on a character. Turn priorities into numbers with their index in a vector of level names, then compare numbers.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+const vector<string> LEVELS = {"debug", "info", "notice", "warning", "err", "crit", "alert", "emerg"};
+
+int level_of(const string& p) {
+    return find(LEVELS.begin(), LEVELS.end(), p) - LEVELS.begin();
+}
+
+vector<string> route(const vector<string>& rules, const string& facility, const string& priority) {
+    int level = level_of(priority);
+    vector<string> out;
+    for (const string& rule : rules) {
+        istringstream is(rule);
+        string selectors, dest;
+        is >> selectors >> dest;
+        bool matched = false;
+        stringstream ss(selectors);
+        string sel;
+        while (getline(ss, sel, ';')) {
+            size_t dot = sel.find('.');
+            string fac = sel.substr(0, dot), pri = sel.substr(dot + 1);
+            if (fac != "*" && fac != facility) continue;
+            if (pri == "none") matched = false;
+            else if (pri == "*" || level >= level_of(pri)) matched = true;
+        }
+        if (matched) out.push_back(dest);
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "ordinary daemon message", stdin: "daemon.notice\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\nauthpriv.* /var/log/secure\nmail.* -/var/log/maillog\ncron.* /var/log/cron\n*.emerg :omusrmsg:*", equals: "/var/log/messages"},
+      {name: "login goes only to secure", stdin: "authpriv.info\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\nauthpriv.* /var/log/secure\nmail.* -/var/log/maillog\ncron.* /var/log/cron\n*.emerg :omusrmsg:*", equals: "/var/log/secure"},
+      {name: "debug is below info", stdin: "daemon.debug\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\nauthpriv.* /var/log/secure\ncron.* /var/log/cron", equals: "none"},
+      {name: "emergency goes to everyone", stdin: "kern.emerg\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\nauthpriv.* /var/log/secure\n*.emerg :omusrmsg:*", equals: "/var/log/messages :omusrmsg:*"},
+      {name: "excluded even at emerg", stdin: "cron.emerg\n*.info;mail.none;authpriv.none;cron.none /var/log/messages\ncron.* /var/log/cron\n*.emerg :omusrmsg:*", equals: "/var/log/cron :omusrmsg:*"},
+      {name: "custom local7 rule", stdin: "local7.warning\nlocal7.notice /var/log/app.log\nlocal7.err /var/log/app-errors.log", equals: "/var/log/app.log"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
 
 <ExerciseSet>
   <CodeExercise
@@ -185,6 +332,9 @@ def route(rules, facility, priority):
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: analyzing and storing logs
 

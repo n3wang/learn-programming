@@ -1,0 +1,629 @@
+---
+sidebar_position: 18
+title: "Partitions and File Systems"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+> **Source:** *Linux Cookbook*, 2nd ed. (O'Reilly, 2021) — Chapters 8, 9 and 11, Carla Schroder. Builds on RH124 Chapter 14.
+
+# Partitions and File Systems
+
+RH124 mounted file systems that already existed. Here you create them: put a partition table on a new disk, divide it into partitions, make file systems on them, grow them, and mount them automatically at boot. These are the first storage skills of the next Red Hat course, RH134.
+
+:::danger Work on an empty disk
+Partitioning tools change disks immediately. Add a new virtual disk to `servera` for this page and **never** point these commands at the disk that holds `/`. Check twice with `lsblk` before every command.
+:::
+
+## Partition tables: MBR and GPT
+
+| | MBR (msdos) | GPT |
+|---|---|---|
+| Disk size | Up to 2 TiB | Practically unlimited |
+| Partitions | 4 primary, or 3 primary + 1 extended holding logical ones | 128 by default |
+| Safety | One table at the start of the disk | A copy at the end of the disk, with checksums |
+| Firmware | BIOS | UEFI (BIOS too, with a small *BIOS boot* partition) |
+
+Use **GPT** for every new disk unless an old system demands MBR.
+
+## Partitioning with parted
+
+`parted` writes every change at once; there is no "save" step. Units matter: always say `MiB` or `GiB`, and start the first partition at `1MiB` so it is aligned for modern disks.
+
+```bash
+lsblk                                          # find the new, empty disk, e.g. /dev/vdb
+sudo parted /dev/vdb print                     # "unrecognised disk label" = no table yet
+sudo parted /dev/vdb mklabel gpt
+sudo parted /dev/vdb mkpart data xfs 1MiB 2GiB
+sudo parted /dev/vdb mkpart logs ext4 2GiB 3GiB
+sudo parted /dev/vdb mkpart swap linux-swap 4GiB 4.5GiB
+sudo parted /dev/vdb print
+sudo udevadm settle                            # wait until /dev/vdb1… exist
+```
+
+| Task | parted command |
+|---|---|
+| Delete partition 3 | `rm 3` |
+| Grow partition 2 to end at 4 GiB | `resizepart 2 4GiB` |
+| Look for a deleted partition in a range | `rescue 2GiB 3GiB` |
+| Interactive mode | `sudo parted /dev/vdb`, then type commands, `quit` to leave |
+
+`fdisk` and `gdisk` are alternatives that collect changes and write them only when you type `w`. On a desktop, **GParted** does the same with a mouse:
+
+<LessonFigure src="/img/linux-cookbook/fig-9-2.png" alt="GParted showing a disk bar with partitions and a table of partitions, file systems and sizes" caption="GParted's main window: a bar for the disk, a row per partition with type, mount point, size and flags." maxWidth={600} />
+
+<LessonFigure src="/img/linux-cookbook/fig-9-4.png" alt="The GParted Device menu open with Create Partition Table selected" caption="Creating a new partition table on a disk — this wipes every partition on it." maxWidth={600} />
+
+<LessonFigure src="/img/linux-cookbook/fig-9-7.png" alt="The Create new partition dialog with size, name, file system and label fields" caption="New partition dialog: free space before and after, size in MiB, file system and label." maxWidth={560} />
+
+## Making file systems
+
+| File system | Command | Notes |
+|---|---|---|
+| **XFS** | `mkfs.xfs -L data /dev/vdb1` | RHEL default. Very good with large files. **Can grow, cannot shrink** |
+| **ext4** | `mkfs.ext4 -L logs /dev/vdb2` | Can grow and shrink (shrink only while unmounted) |
+| **vfat** | `mkfs.vfat -F 32 /dev/sdc1` | USB sticks, the EFI System Partition. No Linux permissions |
+| **exFAT** | `mkfs.exfat /dev/sdc1` | Large files on removable media shared with Windows and macOS |
+| **swap** | `mkswap /dev/vdb3`, then `swapon /dev/vdb3` | Memory overflow, not a file system for files |
+
+Btrfs, used by openSUSE and Fedora, is not supported on RHEL.
+
+```bash
+lsblk -f /dev/vdb             # file system type, label and UUID per partition
+sudo blkid /dev/vdb1
+cat /proc/filesystems         # types the running kernel can mount
+```
+
+To wipe only the file system signature and keep the partition, use `wipefs -a /dev/vdb2`. GParted offers the same as *Format to → cleared*:
+
+<LessonFigure src="/img/linux-cookbook/fig-9-15.png" alt="GParted context menu with a Format to submenu listing btrfs, exfat, ext2, ext3, ext4, f2fs, fat16, fat32" caption="Format to: choosing a new file system for an existing partition." maxWidth={600} />
+
+### ext4 extras
+
+```bash
+sudo tune2fs -l /dev/vdb2 | grep -Ei 'reserved block count|journal'
+sudo tune2fs -m 1 /dev/vdb2     # reserve 1% for root instead of 5% (useful on big data disks)
+```
+
+## Growing and shrinking
+
+Grow the **partition** first, then the **file system** inside it. To shrink, do it the other way round.
+
+| File system | Grow (may be mounted) | Shrink |
+|---|---|---|
+| XFS | `xfs_growfs /mnt/data` (takes the **mount point**) | Not possible: back up, recreate, restore |
+| ext4 | `resize2fs /dev/vdb2` | `umount`, `e2fsck -f`, `resize2fs /dev/vdb2 800M`, then shrink the partition |
+
+<LessonFigure src="/img/linux-cookbook/fig-9-10.png" alt="The GParted Resize/Move dialog with free space before, new size and free space after" caption="Resizing in GParted: drag the edges or type the new size and the free space around it." maxWidth={520} />
+
+On RHEL, most volumes you will resize are **LVM** logical volumes, where `lvextend -r` grows the volume and the file system in one step. LVM is covered in RH134.
+
+## Mounting at boot: /etc/fstab
+
+Each line of `/etc/fstab` has six fields:
+
+```text
+UUID=0b3c…e1   /mnt/data   xfs    defaults          0 0
+UUID=9f1a…77   /var/logs2  ext4   defaults,noatime  0 2
+UUID=55de…02   none        swap   defaults          0 0
+│ device       │ mount point │ type │ options      │ dump │ fsck order
+```
+
+- Use `UUID=` or `LABEL=`, never `/dev/vdb1`.
+- Field 5 is for the old `dump` program: `0`.
+- Field 6: `0` = never check, `1` = the root file system, `2` = others. XFS ignores it; use `0`.
+- `nofail` lets the system boot even if the disk is missing, which is wise for removable or network storage.
+
+```bash
+sudo mkdir -p /mnt/data
+sudo vim /etc/fstab
+sudo systemctl daemon-reload
+sudo mount -a                  # mounts everything in fstab: an error here would also break the boot
+findmnt --verify               # checks fstab for mistakes
+```
+
+<MultipleChoice
+  id="lc-part-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order the steps to give a new disk a permanent XFS file system at /srv/data (top = first).",
+      items: [
+        "lsblk to identify the empty disk",
+        "parted: mklabel gpt and mkpart",
+        "mkfs.xfs on the new partition",
+        "blkid to read its UUID",
+        "Add a UUID= line to /etc/fstab",
+        "mkdir /srv/data, then mount -a to test",
+      ],
+      why: "A partition needs a table, a file system needs a partition, and the UUID exists only after mkfs. mount -a tests the fstab line before the next boot relies on it.",
+    },
+  ]}
+/>
+
+## Practice
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Lay out partitions"
+    heading="Lay out partitions"
+    anchor="lay-out-partitions-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`layout(disk_mib, sizes) plans GPT partitions the way you would type them into parted.
+
+- disk_mib is the disk size in MiB.
+- sizes is a vector of partition sizes in MiB as strings; "rest" means "everything that is left" and may only be the last one.
+- The first partition starts at 1 MiB (alignment). Each next one starts where the previous ended.
+- GPT keeps the last 1 MiB free for its backup table, so no partition may end after disk_mib - 1.
+- Return one string per partition: "N START END" in MiB (END = START + size).
+- If the partitions do not fit, return a vector holding only "does not fit".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> layout(int disk_mib, const vector<string>& sizes) {
+    vector<string> lines;
+    int start = 0;
+    for (size_t n = 0; n < sizes.size(); n++) {
+        int size = sizes[n] == "rest" ? 0 : stoi(sizes[n]);
+        lines.push_back(to_string(n + 1) + " " + to_string(start) + " " + to_string(start + size));
+        start += size;
+    }
+    return lines;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> w = labio::words(labio::all());
+    cout << labio::join(layout(stoi(w[0]), vector<string>(w.begin() + 1, w.end())), "\\n") << endl;
+}
+`}
+    hint={`Start at 1 and stop at disk_mib - 1. "rest" ends at that limit; any end beyond it, or a partition with no room left, means "does not fit".`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> layout(int disk_mib, const vector<string>& sizes) {
+    int usable_end = disk_mib - 1;
+    int start = 1;
+    vector<string> lines;
+    for (size_t n = 0; n < sizes.size(); n++) {
+        int end = sizes[n] == "rest" ? usable_end : start + stoi(sizes[n]);
+        if (end > usable_end || end <= start) return {"does not fit"};
+        lines.push_back(to_string(n + 1) + " " + to_string(start) + " " + to_string(end));
+        start = end;
+    }
+    return lines;
+}
+`}
+    tests={[
+      {name: "three partitions", stdin: "10240 2048 1024 512", equals: "1 1 2049\n2 2049 3073\n3 3073 3585"},
+      {name: "the rest", stdin: "10240 1024 rest", equals: "1 1 1025\n2 1025 10239"},
+      {name: "exactly fills", stdin: "1026 1024", equals: "1 1 1025"},
+      {name: "one MiB too many", stdin: "1026 1025", equals: "does not fit"},
+      {name: "nothing left for rest", stdin: "1026 1024 rest", equals: "does not fit"},
+    ]}
+  />
+  <CodeExercise
+    title="Check an fstab line"
+    heading="Check an fstab line"
+    anchor="check-an-fstab-line-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`check(line) inspects one /etc/fstab line and returns "ok" or the FIRST problem found, checked in this order:
+
+1. "comment" if the line is empty or starts with # (after spaces). Stop there.
+2. "fields" if it does not have exactly 6 fields.
+3. "device" if the device is a /dev/sd*, /dev/vd* or /dev/nvme* name (use UUID= or LABEL= instead).
+4. "mountpoint" if the mount point does not start with "/" (except "none" for swap).
+5. "type" if the type is not one of: xfs ext4 vfat exfat swap nfs.
+6. "fsck" if an xfs or swap line has a non-zero sixth field, or the sixth field is not 0, 1 or 2.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string check(const string& line) {
+    istringstream is(line);
+    vector<string> f;
+    string w;
+    while (is >> w) f.push_back(w);
+    if (f.size() != 6) return "fields";
+    return "ok";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    string s = labio::all();
+    while (!s.empty() && s.back() == '\\n') s.pop_back();
+    cout << check(s) << endl;
+}
+`}
+    hint={`Split into fields with >> (it skips the leading spaces, so a comment's first field starts with '#'). s.rfind(prefix, 0) == 0 tests "starts with"; a set<string> holds the allowed types.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string check(const string& line) {
+    istringstream is(line);
+    vector<string> f;
+    string w;
+    while (is >> w) f.push_back(w);
+    if (f.empty() || f[0][0] == '#') return "comment";
+    if (f.size() != 6) return "fields";
+    string device = f[0], point = f[1], type = f[2], order = f[5];
+    for (string prefix : {"/dev/sd", "/dev/vd", "/dev/nvme"})
+        if (device.rfind(prefix, 0) == 0) return "device";
+    if (point[0] != '/' && !(point == "none" && type == "swap")) return "mountpoint";
+    const set<string> types = {"xfs", "ext4", "vfat", "exfat", "swap", "nfs"};
+    if (!types.count(type)) return "type";
+    if ((order != "0" && order != "1" && order != "2") || ((type == "xfs" || type == "swap") && order != "0"))
+        return "fsck";
+    return "ok";
+}
+`}
+    tests={[
+      {name: "good xfs line", stdin: "UUID=0b3c-e1 /mnt/data xfs defaults 0 0", equals: "ok"},
+      {name: "comment", stdin: "  # UUID=x /old xfs defaults 0 0", equals: "comment"},
+      {name: "device name", stdin: "/dev/vdb1 /mnt/data xfs defaults 0 0", equals: "device"},
+      {name: "missing field", stdin: "UUID=1 /mnt/data xfs defaults 0", equals: "fields"},
+      {name: "swap is fine", stdin: "UUID=55de none swap defaults 0 0", equals: "ok"},
+      {name: "relative mount point", stdin: "LABEL=data mnt/data ext4 defaults 0 2", equals: "mountpoint"},
+      {name: "unknown type", stdin: "LABEL=data /mnt/data btrfs defaults 0 0", equals: "type"},
+      {name: "xfs with fsck order", stdin: "LABEL=data /mnt/data xfs defaults 0 2", equals: "fsck"},
+      {name: "ext4 with order 2", stdin: "LABEL=logs /var/logs2 ext4 defaults,noatime 0 2", equals: "ok"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Lay out partitions"
+    heading="Lay out partitions"
+    lang="python"
+    filename="main.py"
+    prompt={`layout(disk_mib, sizes) plans GPT partitions the way you would type them into parted.
+
+- disk_mib is the disk size in MiB.
+- sizes is a list of partition sizes in MiB; "rest" means "everything that is left" and may only be the last one.
+- The first partition starts at 1 MiB (alignment). Each next one starts where the previous ended.
+- GPT keeps the last 1 MiB free for its backup table, so no partition may end after disk_mib - 1.
+- Output one line per partition: "N START END" in MiB (END = START + size).
+- If the partitions do not fit, return only "does not fit".`}
+    starter={`def layout(disk_mib, sizes):
+    lines = []
+    start = 0
+    for n, size in enumerate(sizes, 1):
+        lines.append("%d %d %d" % (n, start, start + int(size)))
+        start += int(size)
+    return lines
+`}
+    wrapSuffix={`
+import sys
+parts = sys.stdin.read().split()
+out = layout(int(parts[0]), parts[1:])
+print(out if isinstance(out, str) else "\\n".join(out))
+`}
+    hint={`Track start, beginning at 1. The usable end is disk_mib - 1. For "rest", end = usable end; otherwise end = start + size. Fail if end exceeds the usable end, or if "rest" leaves nothing.`}
+    solution={`def layout(disk_mib, sizes):
+    usable_end = disk_mib - 1
+    start = 1
+    lines = []
+    for n, size in enumerate(sizes, 1):
+        end = usable_end if size == "rest" else start + int(size)
+        if end > usable_end or end <= start:
+            return "does not fit"
+        lines.append("%d %d %d" % (n, start, end))
+        start = end
+    return lines
+`}
+    tests={[
+      {name: "three partitions", stdin: "10240 2048 1024 512", equals: "1 1 2049\n2 2049 3073\n3 3073 3585"},
+      {name: "the rest", stdin: "10240 1024 rest", equals: "1 1 1025\n2 1025 10239"},
+      {name: "exactly fills", stdin: "1026 1024", equals: "1 1 1025"},
+      {name: "one MiB too many", stdin: "1026 1025", equals: "does not fit"},
+      {name: "nothing left for rest", stdin: "1026 1024 rest", equals: "does not fit"},
+    ]}
+  />
+  <CodeExercise
+    title="Check an fstab line"
+    heading="Check an fstab line"
+    lang="python"
+    filename="main.py"
+    prompt={`check(line) inspects one /etc/fstab line and returns "ok" or the FIRST problem found, checked in this order:
+
+1. "comment" if the line is empty or starts with # (after spaces). Stop there.
+2. "fields" if it does not have exactly 6 fields.
+3. "device" if the device is a /dev/sd*, /dev/vd* or /dev/nvme* name (use UUID= or LABEL= instead).
+4. "mountpoint" if the mount point does not start with "/" (except "none" for swap).
+5. "type" if the type is not one of: xfs ext4 vfat exfat swap nfs.
+6. "fsck" if an xfs or swap line has a non-zero sixth field, or the sixth field is not 0, 1 or 2.`}
+    starter={`def check(line):
+    if len(line.split()) != 6:
+        return "fields"
+    return "ok"
+`}
+    wrapSuffix={`
+import sys
+print(check(sys.stdin.read().rstrip("\\n")))
+`}
+    hint={`Split into fields and test each rule in order, returning at the first failure. str.startswith accepts a tuple of prefixes.`}
+    solution={`TYPES = {"xfs", "ext4", "vfat", "exfat", "swap", "nfs"}
+
+def check(line):
+    text = line.strip()
+    if not text or text.startswith("#"):
+        return "comment"
+    f = text.split()
+    if len(f) != 6:
+        return "fields"
+    device, point, fstype, opts, dump, order = f
+    if device.startswith(("/dev/sd", "/dev/vd", "/dev/nvme")):
+        return "device"
+    if not point.startswith("/") and not (point == "none" and fstype == "swap"):
+        return "mountpoint"
+    if fstype not in TYPES:
+        return "type"
+    if order not in ("0", "1", "2") or (fstype in ("xfs", "swap") and order != "0"):
+        return "fsck"
+    return "ok"
+`}
+    tests={[
+      {name: "good xfs line", stdin: "UUID=0b3c-e1 /mnt/data xfs defaults 0 0", equals: "ok"},
+      {name: "comment", stdin: "  # UUID=x /old xfs defaults 0 0", equals: "comment"},
+      {name: "device name", stdin: "/dev/vdb1 /mnt/data xfs defaults 0 0", equals: "device"},
+      {name: "missing field", stdin: "UUID=1 /mnt/data xfs defaults 0", equals: "fields"},
+      {name: "swap is fine", stdin: "UUID=55de none swap defaults 0 0", equals: "ok"},
+      {name: "relative mount point", stdin: "LABEL=data mnt/data ext4 defaults 0 2", equals: "mountpoint"},
+      {name: "unknown type", stdin: "LABEL=data /mnt/data btrfs defaults 0 0", equals: "type"},
+      {name: "xfs with fsck order", stdin: "LABEL=data /mnt/data xfs defaults 0 2", equals: "fsck"},
+      {name: "ext4 with order 2", stdin: "LABEL=logs /var/logs2 ext4 defaults,noatime 0 2", equals: "ok"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+</Tabs>
+
+## Guided lab: partitions and file systems
+
+Shut down `servera`, add a **new 5 GB virtual disk** in your hypervisor, take a snapshot, and start it again.
+
+<GuidedLab id="lc-lab-partitions" title="Guided lab: partitions and file systems">
+  <LabStep title="Find the new disk">
+
+```bash
+lsblk
+sudo parted -l 2>&1 | grep -A2 -i 'unrecognised'
+```
+
+Write down the name of the empty disk (for example `/dev/vdb`). Use it everywhere below instead of `vdb`.
+
+  </LabStep>
+  <LabStep title="Partition it">
+
+```bash
+sudo parted /dev/vdb mklabel gpt
+sudo parted /dev/vdb mkpart data xfs 1MiB 2GiB
+sudo parted /dev/vdb mkpart logs ext4 2GiB 3GiB
+sudo parted /dev/vdb mkpart swap linux-swap 4GiB 4.5GiB
+sudo parted /dev/vdb unit MiB print
+```
+
+Paste the `print` output. Where is free space left, and why might a gap between partitions 2 and 3 be useful later?
+
+  </LabStep>
+  <LabStep title="Make file systems and swap">
+
+```bash
+sudo mkfs.xfs -L data /dev/vdb1
+sudo mkfs.ext4 -L logs /dev/vdb2
+sudo mkswap -L swap2 /dev/vdb3
+lsblk -f /dev/vdb
+```
+
+  </LabStep>
+  <LabStep title="Mount them permanently">
+
+Add three lines to `/etc/fstab`, using `UUID=` values from `lsblk -f`: the XFS partition on `/srv/data`, the ext4 partition on `/srv/logs` (fsck order 2), and the swap partition.
+
+```bash
+sudo mkdir -p /srv/data /srv/logs
+sudo systemctl daemon-reload
+sudo mount -a && sudo swapon -a
+findmnt --verify
+df -h /srv/data /srv/logs; swapon --show
+sudo reboot
+```
+
+After the reboot, are both file systems and the swap active?
+
+  </LabStep>
+  <LabStep title="Grow a file system">
+
+```bash
+sudo parted /dev/vdb resizepart 2 4GiB
+sudo resize2fs /dev/vdb2
+df -h /srv/logs
+sudo xfs_growfs /srv/data
+```
+
+How big is `/srv/logs` now? Why did `xfs_growfs` report no change?
+
+  </LabStep>
+  <LabStep title="Clean up">
+
+Remove your three lines from `/etc/fstab`, then:
+
+```bash
+sudo swapoff /dev/vdb3
+sudo umount /srv/data /srv/logs
+sudo wipefs -a /dev/vdb1 /dev/vdb2 /dev/vdb3
+sudo parted -s /dev/vdb rm 3 rm 2 rm 1
+sudo systemctl daemon-reload; findmnt --verify
+```
+
+  </LabStep>
+</GuidedLab>
+
+<FigureMatchGame preset="lc-partitions" />
+
+## Takeaways
+
+- Use GPT. Start at 1 MiB and give sizes in MiB or GiB. parted writes immediately.
+- `mkfs.xfs`, `mkfs.ext4`, `mkfs.vfat`, `mkswap` make file systems; `lsblk -f` and `blkid` show them.
+- Grow the partition, then the file system; XFS grows only, ext4 can also shrink offline.
+- Mount at boot through `/etc/fstab` with `UUID=`, then test with `mount -a` and `findmnt --verify`.
+
+## Check your understanding
+
+<MultipleChoice
+  id="lc-part-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "A new 4 TiB disk needs one large partition. Which partition table must you use?",
+      choices: ["MBR", "GPT", "Either", "An extended partition"],
+      answer: 1,
+      why: "MBR cannot address more than 2 TiB.",
+    },
+    {
+      prompt: "You must make an XFS file system smaller. What is possible?",
+      choices: [
+        "xfs_growfs with a smaller size",
+        "Back up the data, recreate a smaller file system, restore",
+        "resize2fs on the unmounted XFS file system",
+        "Shrink the partition; XFS adapts",
+      ],
+      answer: 1,
+      why: "XFS cannot shrink. Shrinking the partition under it would destroy data.",
+    },
+    {
+      prompt: "Why use UUID= rather than /dev/vdb1 in /etc/fstab?",
+      choices: [
+        "Device names may change between boots; the UUID belongs to the file system",
+        "fstab does not accept device names",
+        "UUIDs mount faster",
+        "Only UUIDs work with XFS",
+      ],
+      answer: 0,
+      why: "If disks are added or found in another order, /dev/vdb1 may suddenly be a different partition.",
+    },
+    {
+      prompt: "After editing /etc/fstab, why run mount -a before rebooting?",
+      choices: [
+        "It is required to save the file",
+        "It shows errors now, instead of at the next boot, when a bad line can stop the system",
+        "It formats the new partitions",
+        "It updates the UUIDs",
+      ],
+      answer: 1,
+      why: "mount -a tries every line. A mistake found now is easy to fix; at boot it may drop you into emergency mode.",
+    },
+    {
+      prompt: "In which order do you grow an ext4 file system that fills partition 2?",
+      choices: [
+        "resize2fs first, then grow the partition",
+        "Grow the partition first, then resize2fs",
+        "Only resize2fs is needed",
+        "Only the partition needs to grow",
+      ],
+      answer: 1,
+      why: "The file system can only use space the partition already has.",
+    },
+  ]}
+/>
+
+**Next:** [Firewalls with firewalld](./firewalld.mdx)

@@ -1,0 +1,634 @@
+---
+sidebar_position: 20
+title: "Rescue and Troubleshooting"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+> **Source:** *Linux Cookbook*, 2nd ed. (O'Reilly, 2021) — Chapters 10, 19, 20 and 21, Carla Schroder. Builds on RH124 Chapters 7, 10 and 11.
+
+# Rescue and Troubleshooting
+
+Sooner or later a system will not boot, a root password is lost, a disk starts failing, or "the network is slow". This page collects the tools for those days: a rescue system on a USB stick, the RHEL way to reset the root password, reinstalling GRUB, reading the hardware, checking disk health, and finding where on the network a problem sits.
+
+## A method before tools
+
+1. **Describe** the symptom exactly: what fails, since when, for whom.
+2. **Look at the logs** first: `journalctl -b -p err`, `journalctl -b -1` for the previous boot, `dmesg -T | tail`.
+3. **Change one thing** at a time and test after each change.
+4. **Write down** what you did, so you can undo it.
+
+## Rescue media: SystemRescue
+
+**SystemRescue** is a small Linux that runs from a USB stick or ISO, with the tools you need to repair a system that cannot start itself: `parted`, file system checkers, `ddrescue`, `ssh`, a web browser and an editor. Write the ISO to a stick with `dd` (as in Chapter 12) or boot it in your hypervisor.
+
+To boot from it, use the firmware's **one-time boot menu** (often **F12**):
+
+<LessonFigure src="/img/linux-cookbook/fig-19-5.png" alt="A Dell one-time boot menu listing legacy and UEFI boot devices and other options" caption="A one-time boot menu: pick the USB stick or DVD for this boot only." maxWidth={560} />
+
+<LessonFigure src="/img/linux-cookbook/fig-19-8.png" alt="The SystemRescue boot menu on a cyan background with the kernel command line shown at the bottom" caption="The SystemRescue boot menu; Tab shows the kernel options so you can append your own." maxWidth={560} />
+
+<LessonFigure src="/img/linux-cookbook/fig-19-1.png" alt="SystemRescue console after boot, describing console and graphical environments and a root prompt" caption="SystemRescue booted to a root shell; startx opens a graphical desktop if you need one." maxWidth={560} />
+
+Inside SystemRescue you can reach a broken installation by mounting it and switching into it with **chroot**:
+
+```bash
+lsblk -f                                    # find the installed system's partitions
+mount /dev/vda3 /mnt                        # its root file system (an LVM name on RHEL: /dev/rhel/root)
+mount /dev/vda2 /mnt/boot                   # its /boot, if separate
+mount /dev/vda1 /mnt/boot/efi               # its EFI partition, on UEFI systems
+for d in dev proc sys run; do mount --rbind /$d /mnt/$d; done
+chroot /mnt                                 # now commands act on the installed system
+```
+
+Useful extras: `systemctl start sshd` (after setting a password with `passwd`) lets you work from another machine, and `sshfs` or `scp` copy files off a dying system.
+
+## Resetting a lost root password on RHEL
+
+RHEL's installation media and kernel offer a way that needs no extra USB stick:
+
+1. Reboot. In the GRUB menu press **e** on the default entry.
+2. At the end of the line that starts with `linux`, add `rd.break` and press **Ctrl+X**.
+3. You get a root shell in the **initramfs**, before the real root is used. It is mounted read-only at `/sysroot`.
+
+```bash
+mount -o remount,rw /sysroot
+chroot /sysroot
+passwd root
+touch /.autorelabel        # SELinux must relabel /etc/shadow at the next boot
+exit
+exit                       # the boot continues; the relabel takes a few minutes
+```
+
+Anyone at the console can do this, which is why physical access to a server means full access. Protect the GRUB menu with a password (`grub2-setpassword`) and encrypt disks where that matters.
+
+## Reinstalling GRUB
+
+If you land at `grub rescue>`, or another operating system overwrote the boot loader, boot the rescue system, `chroot` as above, and:
+
+```bash
+# UEFI: reinstall the signed boot packages, then rebuild the configuration
+dnf reinstall shim-x64 grub2-efi-x64
+grub2-mkconfig -o /boot/grub2/grub.cfg
+# BIOS: write GRUB to the disk's boot sector
+grub2-install /dev/vda
+grub2-mkconfig -o /boot/grub2/grub.cfg
+```
+
+## Knowing your hardware
+
+| Question | Command |
+|---|---|
+| Everything, summarized | `sudo lshw -short` |
+| CPU model, cores, virtualization flags | `lscpu` |
+| PCI devices and the **kernel driver** each uses | `lspci -k` |
+| USB devices | `lsusb`, `lsusb -t` |
+| Disks and partitions | `lsblk -o NAME,SIZE,MODEL,SERIAL,TYPE` |
+| Memory | `free -h`, `sudo dmidecode -t memory` |
+| Firmware and machine model | `sudo dmidecode -t system`, `uname -m` for the architecture |
+| What the kernel found and complained about | `dmesg -T`, `journalctl -k` |
+
+## Disk health with smartmontools
+
+Disks track their own health in **S.M.A.R.T.** attributes. A few rising numbers warn of failure long before data is lost.
+
+```bash
+sudo dnf -y install smartmontools
+sudo smartctl -i /dev/sda          # model, serial, is SMART enabled?
+sudo smartctl -H /dev/sda          # overall: PASSED or FAILED
+sudo smartctl -A /dev/sda          # the attribute table
+sudo smartctl -t short /dev/sda    # start a self-test; read it later with -l selftest
+sudo systemctl enable --now smartd # watch disks and report problems
+```
+
+Watch especially `Reallocated_Sector_Ct`, `Current_Pending_Sector` and `Offline_Uncorrectable`: anything above 0 means it is time to copy the data off and replace the disk. NVMe drives report `Percentage Used` and `Media and Data Integrity Errors` instead. Virtual disks have no SMART data.
+
+To copy from a failing disk, use **GNU ddrescue**: it copies the good areas first and retries bad ones later, keeping a map so you can resume: `ddrescue -n /dev/sdb /mnt/backup/disk.img disk.map`.
+
+### Temperatures and a frozen desktop
+
+`lm-sensors` reads temperatures, fan speeds and voltages on physical machines: `sudo sensors-detect`, then `sensors`. If the graphical desktop freezes, switch to a text console with **Ctrl+Alt+F3**, log in, and find the culprit with `top` or restart the display manager with `sudo systemctl restart gdm`.
+
+<LessonFigure src="/img/linux-cookbook/fig-20-5.png" alt="A plain text login prompt on a Linux console showing the distribution and kernel version" caption="A text console reached with Ctrl+Alt+F3 while the desktop is frozen." maxWidth={560} />
+
+## Troubleshooting the network
+
+Work from the bottom up: link, address, route, name, service.
+
+| Question | Tool |
+|---|---|
+| Is the cable or link up? | `ip link`, `ethtool enp1s0` (Link detected: yes) |
+| Do I have an address and a route? | `ip -brief addr`, `ip route` |
+| Can I reach the gateway? Something beyond it? | `ping -c 4 192.168.122.1`, `ping -c 4 1.1.1.1` |
+| Do names resolve? | `getent hosts example.com`, `host example.com` |
+| Which hosts are alive on my network? | `fping -a -g 192.168.122.0/24`, `nmap -sn 192.168.122.0/24` |
+| Is someone else using my IP address? | `sudo arping -D -I enp1s0 -c 2 192.168.122.10` (a reply means a duplicate) |
+| Where along the path do packets get lost or slow? | `mtr -rw -c 50 example.com` |
+| Is the port open on the server? | `ss -tlnp` on the server; `nc -zv server 80` or `curl -v` from the client |
+| How fast does a web server answer? | `httping -c 5 http://server/` |
+
+Only scan networks you are responsible for: `nmap` against other people's systems can break rules or laws.
+
+### Reading mtr
+
+`mtr` combines `ping` and `traceroute`: one line per router on the path, with loss and delay.
+
+```text
+HOST                       Loss%   Snt   Avg
+1. 192.168.122.1            0.0%    50   0.4
+2. 10.20.0.1                0.0%    50   8.1
+3. core1.isp.example       40.0%    50  12.3   ← many routers answer pings slowly on purpose
+4. edge7.isp.example        0.0%    50  13.0
+5. 203.0.113.80            22.0%    50  48.9   ← loss starts here and continues
+6. www.example.com         24.0%    50  49.2
+```
+
+Loss on **one** router that disappears at the next hops is not real: routers give their own ping replies low priority. Real loss starts at a hop and **continues to the destination**.
+
+<MultipleChoice
+  id="lc-rescue-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order the steps to reset a lost root password with rd.break (top = first).",
+      items: [
+        "Press e in the GRUB menu and add rd.break to the linux line",
+        "Remount /sysroot read-write",
+        "chroot /sysroot and run passwd root",
+        "touch /.autorelabel",
+        "Exit twice and let the system relabel and boot",
+      ],
+      why: "You can only change the password once the real root is writable and you are inside it. The relabel file must exist before the boot continues, so SELinux fixes the new shadow file's label.",
+    },
+  ]}
+/>
+
+## Practice
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Find the real problem in mtr output"
+    heading="Find the real problem in mtr output"
+    anchor="find-the-real-problem-in-mtr-output-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`culprit(hops) reads mtr results and finds where real packet loss begins.
+
+hops is a vector of "HOST LOSS" pairs in path order, with LOSS in percent, such as "203.0.113.80 22.0".
+
+Real loss begins at the first hop H where:
+- H's loss is at least 5.0, and
+- every later hop also has loss of at least 5.0 (including the destination, the last hop).
+
+Return "loss starts at hop N (HOST)" with N counted from 1, or "no persistent loss".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string culprit(const vector<string>& hops) {
+    for (size_t n = 0; n < hops.size(); n++) {
+        istringstream is(hops[n]);
+        string host;
+        double loss;
+        is >> host >> loss;
+        if (loss > 0) return "loss starts at hop " + to_string(n + 1) + " (" + host + ")";
+    }
+    return "no persistent loss";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << culprit(labio::nonblank(labio::lines(labio::all()))) << endl;
+}
+`}
+    hint={`Read all hops into two vectors first. For each position i, all_of(losses.begin() + i, losses.end(), ...) checks that this hop and every later one has at least 5.0.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string culprit(const vector<string>& hops) {
+    vector<string> hosts;
+    vector<double> losses;
+    for (const string& line : hops) {
+        istringstream is(line);
+        string host;
+        double loss;
+        is >> host >> loss;
+        hosts.push_back(host);
+        losses.push_back(loss);
+    }
+    for (size_t i = 0; i < hosts.size(); i++) {
+        bool persistent = all_of(losses.begin() + i, losses.end(), [](double x) { return x >= 5.0; });
+        if (persistent) return "loss starts at hop " + to_string(i + 1) + " (" + hosts[i] + ")";
+    }
+    return "no persistent loss";
+}
+`}
+    tests={[
+      {name: "rate-limited router is not the problem", stdin: "192.168.122.1 0.0\n10.20.0.1 0.0\ncore1.isp.example 40.0\nedge7.isp.example 0.0\n203.0.113.80 22.0\nwww.example.com 24.0", equals: "loss starts at hop 5 (203.0.113.80)"},
+      {name: "clean path", stdin: "192.168.122.1 0.0\n10.20.0.1 0.0\nwww.example.com 0.0", equals: "no persistent loss"},
+      {name: "only a middle hop", stdin: "192.168.122.1 0.0\ncore1.isp.example 60.0\nwww.example.com 0.0", equals: "no persistent loss"},
+      {name: "your own gateway", stdin: "192.168.122.1 30.0\n10.20.0.1 31.0\nwww.example.com 29.0", equals: "loss starts at hop 1 (192.168.122.1)"},
+      {name: "small loss is noise", stdin: "192.168.122.1 0.0\n10.20.0.1 2.0\nwww.example.com 4.0", equals: "no persistent loss"},
+    ]}
+  />
+  <CodeExercise
+    title="Judge a disk from smartctl -A"
+    heading="Judge a disk from smartctl -A"
+    anchor="judge-a-disk-from-smartctl-a-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`health(lines) reads attribute lines from smartctl -A. Each line has the fields:
+
+ID# ATTRIBUTE_NAME FLAG VALUE WORST THRESH TYPE UPDATED WHEN_FAILED RAW_VALUE
+
+Ignore lines whose first field is not a number. Report, in this order:
+- "replace: NAME=RAW" for each of Reallocated_Sector_Ct, Current_Pending_Sector and Offline_Uncorrectable whose RAW_VALUE (the first word of the raw field) is above 0;
+- "hot: N C" if Temperature_Celsius has a raw value above 55;
+- "failing: NAME" for any attribute whose WHEN_FAILED is not "-".
+
+Return the findings joined by "; ", or "healthy".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string health(const vector<string>& lines) {
+    return "healthy";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << health(labio::lines(labio::all())) << endl;
+}
+`}
+    hint={`Split each line into fields; skip it unless field 0 is all digits. Field 1 is the name, field 8 WHEN_FAILED and field 9 the raw value (stol). Collect the three kinds in separate vectors, then join them in order.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string health(const vector<string>& lines) {
+    const set<string> watch = {"Reallocated_Sector_Ct", "Current_Pending_Sector", "Offline_Uncorrectable"};
+    vector<string> repl, hot, failing;
+    for (const string& line : lines) {
+        istringstream is(line);
+        vector<string> f;
+        string w;
+        while (is >> w) f.push_back(w);
+        if (f.size() < 10 || !all_of(f[0].begin(), f[0].end(), ::isdigit)) continue;
+        string name = f[1], when = f[8];
+        long raw = stol(f[9]);
+        if (watch.count(name) && raw > 0) repl.push_back("replace: " + name + "=" + to_string(raw));
+        if (name == "Temperature_Celsius" && raw > 55) hot.push_back("hot: " + to_string(raw) + " C");
+        if (when != "-") failing.push_back("failing: " + name);
+    }
+    vector<string> found = repl;
+    found.insert(found.end(), hot.begin(), hot.end());
+    found.insert(found.end(), failing.begin(), failing.end());
+    if (found.empty()) return "healthy";
+    string out;
+    for (size_t i = 0; i < found.size(); i++) out += (i ? "; " : "") + found[i];
+    return out;
+}
+`}
+    tests={[
+      {name: "healthy disk", stdin: "ID# ATTRIBUTE_NAME FLAG VALUE WORST THRESH TYPE UPDATED WHEN_FAILED RAW_VALUE\n  5 Reallocated_Sector_Ct 0x0033 100 100 010 Pre-fail Always - 0\n194 Temperature_Celsius 0x0022 064 050 000 Old_age Always - 36 (Min/Max 20/50)\n197 Current_Pending_Sector 0x0012 100 100 000 Old_age Always - 0", equals: "healthy"},
+      {name: "reallocated sectors", stdin: "  5 Reallocated_Sector_Ct 0x0033 098 098 010 Pre-fail Always - 48\n197 Current_Pending_Sector 0x0012 100 100 000 Old_age Always - 8", equals: "replace: Reallocated_Sector_Ct=48; replace: Current_Pending_Sector=8"},
+      {name: "too hot", stdin: "194 Temperature_Celsius 0x0022 040 030 000 Old_age Always - 61 (Min/Max 22/63)", equals: "hot: 61 C"},
+      {name: "attribute failed", stdin: "  5 Reallocated_Sector_Ct 0x0033 005 005 010 Pre-fail Always FAILING_NOW 3120", equals: "replace: Reallocated_Sector_Ct=3120; failing: Reallocated_Sector_Ct"},
+      {name: "header only", stdin: "=== START OF READ SMART DATA SECTION ===\nSMART Attributes Data Structure revision number: 16", equals: "healthy"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Find the real problem in mtr output"
+    heading="Find the real problem in mtr output"
+    lang="python"
+    filename="main.py"
+    prompt={`culprit(hops) reads mtr results and finds where real packet loss begins.
+
+hops is a list of "HOST LOSS" pairs in path order, with LOSS in percent, such as "203.0.113.80 22.0".
+
+Real loss begins at the first hop H where:
+- H's loss is at least 5.0, and
+- every later hop also has loss of at least 5.0 (including the destination, the last hop).
+
+Return "loss starts at hop N (HOST)" with N counted from 1, or "no persistent loss".`}
+    starter={`def culprit(hops):
+    for n, line in enumerate(hops, 1):
+        host, loss = line.split()
+        if float(loss) > 0:
+            return "loss starts at hop %d (%s)" % (n, host)
+    return "no persistent loss"
+`}
+    wrapSuffix={`
+import sys
+print(culprit([l for l in sys.stdin.read().split("\\n") if l.strip()]))
+`}
+    hint={`Turn the losses into a list of floats. For each index i, check all(x >= 5.0 for x in losses[i:]).`}
+    solution={`def culprit(hops):
+    parsed = [(line.split()[0], float(line.split()[1])) for line in hops]
+    losses = [loss for _, loss in parsed]
+    for i, (host, loss) in enumerate(parsed):
+        if all(x >= 5.0 for x in losses[i:]):
+            return "loss starts at hop %d (%s)" % (i + 1, host)
+    return "no persistent loss"
+`}
+    tests={[
+      {name: "rate-limited router is not the problem", stdin: "192.168.122.1 0.0\n10.20.0.1 0.0\ncore1.isp.example 40.0\nedge7.isp.example 0.0\n203.0.113.80 22.0\nwww.example.com 24.0", equals: "loss starts at hop 5 (203.0.113.80)"},
+      {name: "clean path", stdin: "192.168.122.1 0.0\n10.20.0.1 0.0\nwww.example.com 0.0", equals: "no persistent loss"},
+      {name: "only a middle hop", stdin: "192.168.122.1 0.0\ncore1.isp.example 60.0\nwww.example.com 0.0", equals: "no persistent loss"},
+      {name: "your own gateway", stdin: "192.168.122.1 30.0\n10.20.0.1 31.0\nwww.example.com 29.0", equals: "loss starts at hop 1 (192.168.122.1)"},
+      {name: "small loss is noise", stdin: "192.168.122.1 0.0\n10.20.0.1 2.0\nwww.example.com 4.0", equals: "no persistent loss"},
+    ]}
+  />
+  <CodeExercise
+    title="Judge a disk from smartctl -A"
+    heading="Judge a disk from smartctl -A"
+    lang="python"
+    filename="main.py"
+    prompt={`health(lines) reads attribute lines from smartctl -A. Each line has the fields:
+
+ID# ATTRIBUTE_NAME FLAG VALUE WORST THRESH TYPE UPDATED WHEN_FAILED RAW_VALUE
+
+Ignore lines whose first field is not a number. Report, in this order:
+- "replace: NAME=RAW" for each of Reallocated_Sector_Ct, Current_Pending_Sector and Offline_Uncorrectable whose RAW_VALUE (the first word of the raw field) is above 0;
+- "hot: N C" if Temperature_Celsius has a raw value above 55;
+- "failing: NAME" for any attribute whose WHEN_FAILED is not "-".
+
+Return the findings joined by "; ", or "healthy".`}
+    starter={`def health(lines):
+    return "healthy"
+`}
+    wrapSuffix={`
+import sys
+print(health(sys.stdin.read().split("\\n")))
+`}
+    hint={`Split each line; fields[0].isdigit() finds attribute lines. fields[1] is the name, fields[8] WHEN_FAILED and fields[9] the start of the raw value. Collect the three kinds of findings in separate lists and join them at the end.`}
+    solution={`WATCH = ("Reallocated_Sector_Ct", "Current_Pending_Sector", "Offline_Uncorrectable")
+
+def health(lines):
+    replace, hot, failing = [], [], []
+    for line in lines:
+        f = line.split()
+        if not f or not f[0].isdigit():
+            continue
+        name, when, raw = f[1], f[8], int(f[9])
+        if name in WATCH and raw > 0:
+            replace.append("replace: %s=%d" % (name, raw))
+        if name == "Temperature_Celsius" and raw > 55:
+            hot.append("hot: %d C" % raw)
+        if when != "-":
+            failing.append("failing: " + name)
+    found = replace + hot + failing
+    return "; ".join(found) if found else "healthy"
+`}
+    tests={[
+      {name: "healthy disk", stdin: "ID# ATTRIBUTE_NAME FLAG VALUE WORST THRESH TYPE UPDATED WHEN_FAILED RAW_VALUE\n  5 Reallocated_Sector_Ct 0x0033 100 100 010 Pre-fail Always - 0\n194 Temperature_Celsius 0x0022 064 050 000 Old_age Always - 36 (Min/Max 20/50)\n197 Current_Pending_Sector 0x0012 100 100 000 Old_age Always - 0", equals: "healthy"},
+      {name: "reallocated sectors", stdin: "  5 Reallocated_Sector_Ct 0x0033 098 098 010 Pre-fail Always - 48\n197 Current_Pending_Sector 0x0012 100 100 000 Old_age Always - 8", equals: "replace: Reallocated_Sector_Ct=48; replace: Current_Pending_Sector=8"},
+      {name: "too hot", stdin: "194 Temperature_Celsius 0x0022 040 030 000 Old_age Always - 61 (Min/Max 22/63)", equals: "hot: 61 C"},
+      {name: "attribute failed", stdin: "  5 Reallocated_Sector_Ct 0x0033 005 005 010 Pre-fail Always FAILING_NOW 3120", equals: "replace: Reallocated_Sector_Ct=3120; failing: Reallocated_Sector_Ct"},
+      {name: "header only", stdin: "=== START OF READ SMART DATA SECTION ===\nSMART Attributes Data Structure revision number: 16", equals: "healthy"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+</Tabs>
+
+## Guided lab: rescue and troubleshooting
+
+Take a snapshot of `servera` before you start. Download the SystemRescue ISO and attach it to the VM's virtual DVD drive.
+
+<GuidedLab id="lc-lab-rescue" title="Guided lab: rescue and troubleshooting">
+  <LabStep title="Reset the root password">
+
+Reboot `servera`, press **e** in GRUB, append `rd.break` to the `linux` line and press **Ctrl+X**. Follow the steps above to set a new root password and create `/.autorelabel`. After the system has booted (and relabeled), log in as root with the new password. How long did the relabel take?
+
+  </LabStep>
+  <LabStep title="Boot SystemRescue and chroot">
+
+Boot the VM from the SystemRescue ISO (use the hypervisor's boot menu). Then:
+
+```bash
+lsblk -f
+vgchange -ay                       # activate LVM volumes if your install uses them
+mount /dev/rhel/root /mnt          # or your root partition
+mount /dev/vda1 /mnt/boot          # your /boot partition
+for d in dev proc sys run; do mount --rbind /$d /mnt/$d; done
+chroot /mnt
+cat /etc/redhat-release; grubby --default-kernel
+exit
+```
+
+Take a screenshot inside the chroot. Detach the ISO and boot normally.
+
+  </LabStep>
+  <LabStep title="Inventory the hardware">
+
+```bash
+lscpu | head -n 15
+lspci -k | head -n 20
+lsusb
+lsblk -o NAME,SIZE,MODEL,TYPE
+sudo dmidecode -t system | head -n 12
+sudo lshw -short | head -n 20
+```
+
+Which kernel driver does the network card use? What does the VM claim its manufacturer is?
+
+  </LabStep>
+  <LabStep title="Disk health">
+
+```bash
+sudo dnf -y install smartmontools
+sudo smartctl -a /dev/vda
+```
+
+On a VM, explain the message you get. If you have a physical Linux machine, run `smartctl -H` and `-A` on its disk and note the three key attributes.
+
+  </LabStep>
+  <LabStep title="Diagnose the network">
+
+```bash
+sudo dnf -y install mtr nmap
+ip -brief link; ip -brief addr; ip route
+ping -c 3 GATEWAY_IP
+nmap -sn 192.168.122.0/24          # your lab network only
+sudo arping -D -I enp1s0 -c 2 $(hostname -I | awk '{print $1}')
+mtr -rw -c 20 redhat.com
+```
+
+How many hosts did `nmap` find? Did `arping` find a duplicate? Paste the `mtr` report and say whether it shows persistent loss.
+
+  </LabStep>
+  <LabStep title="Break it and fix it">
+
+Ask a friend (or yourself, after a snapshot) to cause one problem: stop `NetworkManager`, add a wrong line to `/etc/fstab`, or remove the default route with `sudo ip route del default`. Find and fix it using only the method and tools from this page. Write down each command you used and what it showed.
+
+  </LabStep>
+</GuidedLab>
+
+<FigureMatchGame preset="lc-rescue" />
+
+## Takeaways
+
+- Read the logs before changing anything, and change one thing at a time.
+- Rescue media plus `chroot` gives you a root shell inside a system that will not boot.
+- On RHEL, `rd.break` resets the root password; never forget `/.autorelabel`.
+- `lscpu`, `lspci -k`, `lsusb`, `lsblk`, `dmidecode` and `lshw` describe the hardware; `smartctl` judges disk health.
+- Troubleshoot networks from the link up. In `mtr`, only loss that continues to the end is real.
+
+## Check your understanding
+
+<MultipleChoice
+  id="lc-rescue-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "After resetting the root password with rd.break, you cannot log in at all. What was probably forgotten?",
+      choices: [
+        "Remounting /sysroot read-only",
+        "Creating /.autorelabel, so SELinux blocks access to the new /etc/shadow",
+        "Running grub2-mkconfig",
+        "Rebooting twice",
+      ],
+      answer: 1,
+      why: "The new shadow file has the wrong SELinux label until the relabel runs.",
+    },
+    {
+      prompt: "Why do you bind-mount /dev, /proc, /sys and /run before chroot?",
+      choices: [
+        "To make the chroot read-only",
+        "Tools such as grub2-install and dnf need the live kernel's device and process information",
+        "To copy them to the broken system",
+        "chroot refuses to start otherwise",
+      ],
+      answer: 1,
+      why: "Inside the chroot, those directories would otherwise be empty, and many repair tools would fail.",
+    },
+    {
+      prompt: "smartctl shows Current_Pending_Sector = 16 and rising. What do you do?",
+      choices: [
+        "Nothing; small numbers are normal",
+        "Copy the data off now and plan to replace the disk",
+        "Run mkfs to clear the sectors",
+        "Turn SMART off",
+      ],
+      answer: 1,
+      why: "Pending sectors could not be read reliably. A rising count is a strong sign of a failing disk.",
+    },
+    {
+      prompt: "mtr shows 50% loss at hop 3 and 0% at hops 4 to 8. Where is the problem?",
+      choices: [
+        "At hop 3",
+        "Nowhere: hop 3 only gives its own replies low priority",
+        "At hop 8",
+        "In your own network card",
+      ],
+      answer: 1,
+      why: "Real loss would continue to the destination. Later hops lose nothing, so traffic passes through hop 3 fine.",
+    },
+    {
+      prompt: "Which command tells you which kernel driver your network card uses?",
+      choices: ["lsusb", "lspci -k", "lscpu", "lsblk"],
+      answer: 1,
+      why: "-k adds the 'Kernel driver in use' line for each PCI device.",
+    },
+  ]}
+/>
+
+**Back to:** [Comprehensive Review](./comprehensive-review.mdx)

@@ -1,4 +1,4 @@
-/** Simple client-only auth session (no backend). Stored in sessionStorage. */
+/** Simple client-only auth session (no backend). Remembered in localStorage. */
 
 import {
   CLASS_ROSTERS,
@@ -48,12 +48,27 @@ function sanitizeAuth(raw) {
   };
 }
 
+function readStoredAuthRaw() {
+  const remembered = window.localStorage.getItem(SITE_AUTH_STORAGE_KEY);
+  if (remembered) {
+    return remembered;
+  }
+  // Older logins lived only for the tab. Promote that session so it stays remembered.
+  const tabOnly = window.sessionStorage.getItem(SITE_AUTH_STORAGE_KEY);
+  if (!tabOnly) {
+    return null;
+  }
+  window.localStorage.setItem(SITE_AUTH_STORAGE_KEY, tabOnly);
+  window.sessionStorage.removeItem(SITE_AUTH_STORAGE_KEY);
+  return tabOnly;
+}
+
 export function readSiteAuth() {
   if (typeof window === 'undefined') {
     return emptyAuth();
   }
   try {
-    const raw = window.sessionStorage.getItem(SITE_AUTH_STORAGE_KEY);
+    const raw = readStoredAuthRaw();
     if (!raw) {
       return emptyAuth();
     }
@@ -67,10 +82,11 @@ function writeSiteAuth(auth) {
   const next = sanitizeAuth(auth);
   if (typeof window !== 'undefined') {
     try {
+      window.sessionStorage.removeItem(SITE_AUTH_STORAGE_KEY);
       if (!next.role) {
-        window.sessionStorage.removeItem(SITE_AUTH_STORAGE_KEY);
+        window.localStorage.removeItem(SITE_AUTH_STORAGE_KEY);
       } else {
-        window.sessionStorage.setItem(SITE_AUTH_STORAGE_KEY, JSON.stringify(next));
+        window.localStorage.setItem(SITE_AUTH_STORAGE_KEY, JSON.stringify(next));
       }
     } catch {
       // ignore

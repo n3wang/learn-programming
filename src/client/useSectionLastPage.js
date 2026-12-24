@@ -13,7 +13,8 @@ import {
 /** Current section → last path map. Recording happens once per navigation. */
 export function useSectionLastPages() {
   const {siteConfig, i18n} = useDocusaurusContext();
-  const {pathname} = useLocation();
+  const {pathname, search} = useLocation();
+  const preview = new URLSearchParams(search).has('lpPreview');
   const local = toLocalPath(pathname, {
     baseUrl: siteConfig?.baseUrl,
     locale: i18n?.currentLocale,
@@ -26,8 +27,9 @@ export function useSectionLastPages() {
   );
 
   useEffect(() => {
+    if (preview) return;
     rememberSectionPage(local);
-  }, [local]);
+  }, [local, preview]);
 
   return pages;
 }

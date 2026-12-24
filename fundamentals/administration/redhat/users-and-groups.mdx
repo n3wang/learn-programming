@@ -3,6 +3,9 @@ sidebar_position: 5
 title: "Managing Local Users and Groups"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 5, Lauber, Sweany, Kastl & Hacker
 
 # Managing Local Users and Groups
@@ -131,6 +134,289 @@ usermod -s /sbin/nologin svc   # no interactive login at all
 
 ## Practice
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Rebuild the id command"
+    heading="Rebuild the id command"
+    anchor="rebuild-the-id-command-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`identify(passwd, group, name) returns what id name prints.
+
+passwd and group are vectors of lines from /etc/passwd and /etc/group.
+
+Format: uid=1001(alice) gid=1001(alice) groups=1001(alice),10(wheel)
+
+- groups lists the primary group first, then every group whose members field contains name, in file order.
+- Do not list the primary group twice.
+- If the user does not exist, return "id: 'NAME': no such user" with the name filled in.
+
+A fields() helper that splits on ':' and keeps empty fields is in the starter.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+// Split on ':' keeping empty fields ("wheel:x:10:" gives 4 fields).
+vector<string> fields(const string& line) {
+    vector<string> f;
+    string cur;
+    for (char c : line) {
+        if (c == ':') { f.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    f.push_back(cur);
+    return f;
+}
+
+string identify(const vector<string>& passwd, const vector<string>& group, const string& name) {
+    return "uid=0(root) gid=0(root) groups=0(root)";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    string s = labio::all();
+    vector<string> blocks;
+    size_t pos;
+    while ((pos = s.find("\\n--\\n")) != string::npos) {
+        blocks.push_back(s.substr(0, pos));
+        s = s.substr(pos + 4);
+    }
+    blocks.push_back(s);
+    cout << identify(labio::nonblank(labio::lines(blocks[0])), labio::nonblank(labio::lines(blocks[1])),
+                     labio::trim(blocks[2])) << endl;
+}
+`}
+    hint={`First build a map from GID to group name. Then find the passwd line, start the list with its GID, and add every group whose members (split on ',') include the name exactly.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+// Split on ':' keeping empty fields ("wheel:x:10:" gives 4 fields).
+vector<string> fields(const string& line) {
+    vector<string> f;
+    string cur;
+    for (char c : line) {
+        if (c == ':') { f.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    f.push_back(cur);
+    return f;
+}
+
+string identify(const vector<string>& passwd, const vector<string>& group, const string& name) {
+    map<string, string> gid_name;
+    for (const string& gline : group) {
+        vector<string> g = fields(gline);
+        gid_name[g[2]] = g[0];
+    }
+    auto label = [&gid_name](const string& id) {
+        return id + "(" + (gid_name.count(id) ? gid_name[id] : id) + ")";
+    };
+    for (const string& line : passwd) {
+        vector<string> f = fields(line);
+        if (f[0] != name) continue;
+        string uid = f[2], gid = f[3];
+        vector<string> ids = {gid};
+        for (const string& gline : group) {
+            vector<string> g = fields(gline);
+            stringstream ss(g[3]);
+            string member;
+            while (getline(ss, member, ',')) {
+                if (member == name && find(ids.begin(), ids.end(), g[2]) == ids.end()) ids.push_back(g[2]);
+            }
+        }
+        string groups;
+        for (const string& id : ids) groups += (groups.empty() ? "" : ",") + label(id);
+        return "uid=" + uid + "(" + name + ") gid=" + label(gid) + " groups=" + groups;
+    }
+    return "id: '" + name + "': no such user";
+}
+`}
+    tests={[
+      {name: "user with extra groups", stdin: "root:x:0:0:root:/root:/bin/bash\nalice:x:1001:1001:Alice:/home/alice:/bin/bash\n--\nroot:x:0:\nwheel:x:10:alice\nalice:x:1001:\ndevelopers:x:30000:bob,alice\n--\nalice", equals: "uid=1001(alice) gid=1001(alice) groups=1001(alice),10(wheel),30000(developers)"},
+      {name: "no supplementary groups", stdin: "bob:x:1002:1002::/home/bob:/bin/bash\n--\nbob:x:1002:\nwheel:x:10:alice\n--\nbob", equals: "uid=1002(bob) gid=1002(bob) groups=1002(bob)"},
+      {name: "shared primary group", stdin: "carol:x:1003:30000::/home/carol:/bin/bash\n--\ndevelopers:x:30000:\nwheel:x:10:carol\n--\ncarol", equals: "uid=1003(carol) gid=30000(developers) groups=30000(developers),10(wheel)"},
+      {name: "not a prefix match", stdin: "al:x:1004:1004::/home/al:/bin/bash\n--\nal:x:1004:\nwheel:x:10:alice\n--\nal", equals: "uid=1004(al) gid=1004(al) groups=1004(al)"},
+      {name: "unknown user", stdin: "root:x:0:0:root:/root:/bin/bash\n--\nroot:x:0:\n--\nzoe", equals: "id: 'zoe': no such user"},
+    ]}
+  />
+  <CodeExercise
+    title="Read password aging from /etc/shadow"
+    heading="Read password aging from /etc/shadow"
+    anchor="read-password-aging-from-etc-shadow-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`aging(line) takes one /etc/shadow line and returns three dates, like chage -l:
+
+1. Password expires: last change + maximum days
+2. Warning starts: expiry - warning days
+3. Password inactive: expiry + inactive days
+
+Dates are YYYY-MM-DD. Field 3 is in days since 1970-01-01; the starter has day_to_date() to turn such a day number into a date.
+
+- If the maximum field is empty or 99999, all three are "never".
+- If only the warning or inactive field is empty, that one is "never".
+- Return the three values joined by " | ".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+// Day number since 1970-01-01 -> "YYYY-MM-DD".
+string day_to_date(long n) {
+    auto leap = [](int y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; };
+    int y = 1970;
+    while (n >= (leap(y) ? 366 : 365)) { n -= leap(y) ? 366 : 365; y++; }
+    int mdays[] = {31, leap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    int m = 0;
+    while (n >= mdays[m]) { n -= mdays[m]; m++; }
+    char buf[16];
+    snprintf(buf, sizeof buf, "%04d-%02d-%02d", y, m + 1, (int)n + 1);
+    return buf;
+}
+
+string aging(const string& line) {
+    return "never | never | never";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << aging(labio::trim(labio::all())) << endl;
+}
+`}
+    hint={`Split on ':' yourself so empty fields survive (getline would also work). Fields 2, 4, 5 and 6 are last change, maximum, warning and inactive; stol turns them into numbers.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+// Day number since 1970-01-01 -> "YYYY-MM-DD".
+string day_to_date(long n) {
+    auto leap = [](int y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; };
+    int y = 1970;
+    while (n >= (leap(y) ? 366 : 365)) { n -= leap(y) ? 366 : 365; y++; }
+    int mdays[] = {31, leap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    int m = 0;
+    while (n >= mdays[m]) { n -= mdays[m]; m++; }
+    char buf[16];
+    snprintf(buf, sizeof buf, "%04d-%02d-%02d", y, m + 1, (int)n + 1);
+    return buf;
+}
+
+string aging(const string& line) {
+    vector<string> f;
+    string cur;
+    for (char c : line) {                // split on ':' and keep empty fields
+        if (c == ':') { f.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    f.push_back(cur);
+    string last = f[2], maximum = f[4], warn = f[5], inactive = f[6];
+    if (maximum.empty() || maximum == "99999") return "never | never | never";
+    long expires = stol(last) + stol(maximum);
+    string warning = warn.empty() ? "never" : day_to_date(expires - stol(warn));
+    string gone = inactive.empty() ? "never" : day_to_date(expires + stol(inactive));
+    return day_to_date(expires) + " | " + warning + " | " + gone;
+}
+`}
+    tests={[
+      {name: "full policy", stdin: "alice:$6$abc:20000:0:90:7:14::", equals: "2025-01-02 | 2024-12-26 | 2025-01-16"},
+      {name: "no expiry", stdin: "bob:$6$abc:20000:0:99999:7:::", equals: "never | never | never"},
+      {name: "empty maximum", stdin: "svc:!!:20000::::::", equals: "never | never | never"},
+      {name: "no inactive period", stdin: "carol:$6$abc:19000:1:30:5:::", equals: "2022-02-07 | 2022-02-02 | never"},
+      {name: "day zero", stdin: "dave:$6$abc:0:0:10:0:0::", equals: "1970-01-11 | 1970-01-11 | 1970-01-11"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Rebuild the id command"
@@ -235,6 +521,9 @@ def aging(line):
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: managing local users and groups
 

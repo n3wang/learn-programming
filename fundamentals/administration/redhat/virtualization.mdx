@@ -3,6 +3,9 @@ sidebar_position: 15
 title: "Using Virtualized Systems"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 15, Lauber, Sweany, Kastl & Hacker
 
 # Using Virtualized Systems
@@ -94,6 +97,131 @@ The host needs memory for itself, and each guest gets the memory you assign. **v
 
 ## Practice: will these guests fit?
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Plan a virtualization host"
+    heading="Plan a virtualization host"
+    anchor="plan-a-virtualization-host-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`plan(host, vms) decides which guests can run on a host.
+
+host is "CORES MEMORY_GB RESERVE_GB RATIO": physical cores, memory, memory kept for the host, and the allowed vCPU overcommit ratio (such as 4 for 4 vCPUs per core).
+
+vms is a vector of "NAME VCPUS MEMORY_GB" in priority order.
+
+Place the guests in order. A guest fits if the memory still free (host memory minus reserve minus memory already given) is at least its memory, AND the vCPUs already given plus its own do not exceed CORES * RATIO. Never overcommit memory. A guest that does not fit is skipped, and later ones are still tried.
+
+Return "placed: A,B skipped: C" (use "-" for an empty list) followed by " free_mem=N vcpus_left=M".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string plan(const string& host, const vector<string>& vms) {
+    string names;
+    for (const string& vm : vms) names += (names.empty() ? "" : ",") + vm.substr(0, vm.find(' '));
+    return "placed: " + names + " skipped: - free_mem=0 vcpus_left=0";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    cout << plan(lines[0], labio::nonblank(lines, 1)) << endl;
+}
+`}
+    hint={`Read the numbers with an istringstream. Keep the free memory and the free vCPU slots as two counters that shrink as you place guests.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string join_or_dash(const vector<string>& v) {
+    if (v.empty()) return "-";
+    string s;
+    for (const string& x : v) s += (s.empty() ? "" : ",") + x;
+    return s;
+}
+
+string plan(const string& host, const vector<string>& vms) {
+    istringstream hs(host);
+    int cores, memory, reserve, ratio;
+    hs >> cores >> memory >> reserve >> ratio;
+    int free_mem = memory - reserve, slots = cores * ratio;
+    vector<string> placed, skipped;
+    for (const string& vm : vms) {
+        istringstream is(vm);
+        string name;
+        int vcpus, mem;
+        is >> name >> vcpus >> mem;
+        if (mem <= free_mem && vcpus <= slots) {
+            placed.push_back(name);
+            free_mem -= mem;
+            slots -= vcpus;
+        } else {
+            skipped.push_back(name);
+        }
+    }
+    return "placed: " + join_or_dash(placed) + " skipped: " + join_or_dash(skipped) +
+           " free_mem=" + to_string(free_mem) + " vcpus_left=" + to_string(slots);
+}
+`}
+    tests={[
+      {name: "everything fits", stdin: "4 32 4 4\nweb 2 4\ndb 4 8\nmail 2 2", equals: "placed: web,db,mail skipped: - free_mem=14 vcpus_left=8"},
+      {name: "memory runs out", stdin: "8 16 2 4\nbig 4 12\nsmall 2 4", equals: "placed: big skipped: small free_mem=2 vcpus_left=28"},
+      {name: "later guests still tried", stdin: "8 16 2 4\nbig 4 12\nhuge 2 8\ntiny 1 2", equals: "placed: big,tiny skipped: huge free_mem=0 vcpus_left=27"},
+      {name: "vCPU limit", stdin: "2 64 4 2\na 3 4\nb 2 4\nc 1 4", equals: "placed: a,c skipped: b free_mem=52 vcpus_left=0"},
+      {name: "nothing fits", stdin: "1 4 2 1\nvm 2 4", equals: "placed: - skipped: vm free_mem=2 vcpus_left=1"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Plan a virtualization host"
@@ -145,6 +273,9 @@ print(plan(lines[0], lines[1:]))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: running virtual machines
 

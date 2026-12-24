@@ -2,6 +2,7 @@
 // wrong options are drawn from the same deck, so a deck only needs src + caption.
 
 const fig = (n, caption) => ({src: `/img/ccna/fig-${n}.png`, caption});
+const lcFig = (n, caption) => ({src: `/img/linux-cookbook/fig-${n}.png`, caption});
 
 export const figureMatchPresets = {
   'ccna-network-devices': {
@@ -297,6 +298,35 @@ export const figureMatchPresets = {
       fig('21-11', 'Static routes using link-local next hops, which must name the exit interface too.'),
       fig('21-12', 'An IPv6 default route (::/0) toward the internet.'),
       fig('21-13', 'A primary default via ISP-A and a floating default (AD 2) via ISP-B.'),
+    ],
+  },
+  'lc-boot': {
+    figures: [
+      lcFig('8-1', 'An old blue text-mode BIOS setup: date, time and IDE drive lines, keyboard only.'),
+      lcFig('8-2', 'A graphical UEFI setup screen listing CPU, memory and boot options.'),
+      lcFig('2-1', 'A distribution-branded GRUB menu with one highlighted entry and advanced options below it.'),
+      lcFig('2-3', 'A plain text GRUB menu listing several kernel versions and their recovery modes.'),
+      lcFig('4-1', 'A screen of green OK lines: systemd reporting each unit it starts at boot.'),
+      lcFig('2-11', 'An almost empty screen with a bare grub> prompt: the full GRUB command line.'),
+      lcFig('2-12', 'An error that normal.mod was not found, then a grub rescue> prompt.'),
+    ],
+  },
+  'lc-partitions': {
+    figures: [
+      lcFig('9-2', 'GParted main window: one disk drawn as a bar, with a table of its partitions below.'),
+      lcFig('9-4', 'The Device menu open on Create Partition Table — a step that wipes the whole disk.'),
+      lcFig('9-7', 'A dialog asking for new size, partition name, file system and label of a new partition.'),
+      lcFig('9-10', 'A Resize/Move dialog: free space before, new size, free space after.'),
+      lcFig('9-15', 'A right-click menu with a Format to submenu listing btrfs, ext4, fat32 and more.'),
+    ],
+  },
+  'lc-rescue': {
+    figures: [
+      lcFig('19-5', 'A firmware one-time boot menu listing legacy and UEFI devices to boot from once.'),
+      lcFig('19-8', 'A cyan rescue-system boot menu with its kernel options shown at the bottom.'),
+      lcFig('19-1', 'A rescue system booted to a root prompt, explaining how to start its graphical tools.'),
+      lcFig('20-5', 'A bare text console login prompt with the distribution and kernel version.'),
+      lcFig('1-1', 'A laptop UEFI setup on its Startup page: boot order and boot mode.'),
     ],
   },
 };

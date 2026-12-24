@@ -3,6 +3,9 @@ sidebar_position: 6
 title: "Controlling Access with File System Permissions"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 6, Lauber, Sweany, Kastl & Hacker
 
 # Controlling Access with File System Permissions
@@ -134,6 +137,305 @@ sudo chmod 2770 /srv/project     # setgid so new files get group developers
 />
 
 ## Practice
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Permission string to octal"
+    heading="Permission string to octal"
+    anchor="permission-string-to-octal-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`to_octal(perm) turns the nine permission letters shown by ls -l into a four-digit octal string.
+
+- r=4, w=2, x=1 in each of the three sets.
+- s in the user set means setuid (4000) and x; S means setuid without x.
+- s in the group set means setgid (2000) and x; S means setgid without x.
+- t in the other set means sticky (1000) and x; T means sticky without x.
+- Return four digits, such as "0644" or "2770".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string to_octal(const string& perm) {
+    return "0000";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << to_octal(labio::trim(labio::all())) << endl;
+}
+`}
+    hint={`Look at three characters at a time. A digit becomes a character with char('0' + value). The third letter of each set decides both the x bit and the special bit.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string to_octal(const string& perm) {
+    int special = 0;
+    string digits;
+    const int bits[] = {4, 2, 1};   // setuid, setgid, sticky - one per set
+    for (int i = 0; i < 3; i++) {
+        string chunk = perm.substr(i * 3, 3);
+        int value = 0;
+        if (chunk[0] == 'r') value += 4;
+        if (chunk[1] == 'w') value += 2;
+        char third = chunk[2];
+        if (third == 'x' || third == 's' || third == 't') value += 1;
+        if (third == 's' || third == 'S' || third == 't' || third == 'T') special += bits[i];
+        digits += char('0' + value);
+    }
+    return char('0' + special) + digits;
+}
+`}
+    tests={[
+      {name: "normal file", stdin: "rw-r--r--", equals: "0644"},
+      {name: "private directory", stdin: "rwx------", equals: "0700"},
+      {name: "setuid program", stdin: "rwsr-xr-x", equals: "4755"},
+      {name: "shared setgid directory", stdin: "rwxrws---", equals: "2770"},
+      {name: "sticky /tmp", stdin: "rwxrwxrwt", equals: "1777"},
+      {name: "capital S has no x", stdin: "rw-r-Sr--", equals: "2644"},
+      {name: "capital T has no x", stdin: "rwxr-xr-T", equals: "1754"},
+    ]}
+  />
+  <CodeExercise
+    title="Apply the umask"
+    heading="Apply the umask"
+    anchor="apply-the-umask-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`defaults(umask) returns the modes that a new file and a new directory get, as "file dir", for example "644 755".
+
+- umask is an octal string such as "0022" or "027".
+- Files start from 666, directories from 777.
+- The umask removes bits: mode = start AND NOT umask. Do not subtract digits.
+- Print each mode as three octal digits.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string defaults(const string& umask) {
+    int u = stoi(umask);
+    return to_string(666 - u) + " " + to_string(777 - u);
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << defaults(labio::trim(labio::all())) << endl;
+}
+`}
+    hint={`stoi(s, nullptr, 8) parses octal, 0666 and 0777 are octal literals, & ~mask clears bits, and printf's %03o prints three octal digits.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string defaults(const string& umask) {
+    int mask = stoi(umask, nullptr, 8);       // read the string as octal
+    char buf[16];
+    snprintf(buf, sizeof buf, "%03o %03o", 0666 & ~mask, 0777 & ~mask);   // 0666 is an octal literal
+    return buf;
+}
+`}
+    tests={[
+      {name: "root default", stdin: "0022", equals: "644 755"},
+      {name: "user default", stdin: "0002", equals: "664 775"},
+      {name: "private", stdin: "077", equals: "600 700"},
+      {name: "group read only", stdin: "027", equals: "640 750"},
+      {name: "not digit subtraction", stdin: "0033", equals: "644 744"},
+      {name: "mask everything", stdin: "0777", equals: "000 000"},
+    ]}
+  />
+  <CodeExercise
+    title="Who may read this file?"
+    heading="Who may read this file?"
+    anchor="who-may-read-this-file-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`can(user, groups, owner, group, mode, action) answers "yes" or "no" the way Linux decides.
+
+- groups is the vector of all groups of user.
+- mode is three octal digits, such as "640".
+- action is "r", "w" or "x".
+- root may always read and write. root may execute only if at least one x bit is set.
+- Otherwise exactly one set applies: user set if user is the owner, else group set if group is in groups, else other set.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string can(const string& user, const vector<string>& groups, const string& owner,
+           const string& group, const string& mode, const string& action) {
+    return "yes";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> w = labio::words(labio::all());
+    cout << can(w[0], labio::split(w[1], ','), w[2], w[3], w[4], w[5]) << endl;
+}
+`}
+    hint={`Turn each mode character into a number with c - '0'. Pick exactly one digit (owner, else group, else other) and test it with & 4, & 2 or & 1.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string can(const string& user, const vector<string>& groups, const string& owner,
+           const string& group, const string& mode, const string& action) {
+    int bit = action == "r" ? 4 : action == "w" ? 2 : 1;
+    int d[3] = {mode[0] - '0', mode[1] - '0', mode[2] - '0'};
+    if (user == "root") {
+        if (action != "x") return "yes";
+        return ((d[0] | d[1] | d[2]) & 1) ? "yes" : "no";
+    }
+    int digit;
+    if (user == owner) digit = d[0];
+    else if (find(groups.begin(), groups.end(), group) != groups.end()) digit = d[1];
+    else digit = d[2];
+    return (digit & bit) ? "yes" : "no";
+}
+`}
+    tests={[
+      {name: "owner reads", stdin: "alice alice,developers alice developers 640 r", equals: "yes"},
+      {name: "group cannot write", stdin: "bob bob,developers alice developers 640 w", equals: "no"},
+      {name: "other is denied", stdin: "carol carol alice developers 640 r", equals: "no"},
+      {name: "group set wins over other", stdin: "bob bob,developers alice developers 604 r", equals: "no"},
+      {name: "owner set wins over other", stdin: "alice alice alice developers 077 r", equals: "no"},
+      {name: "root reads anything", stdin: "root root alice developers 000 r", equals: "yes"},
+      {name: "root needs some x", stdin: "root root alice developers 644 x", equals: "no"},
+      {name: "root runs if anyone may", stdin: "root root alice developers 744 x", equals: "yes"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
 
 <ExerciseSet>
   <CodeExercise
@@ -268,6 +570,9 @@ print(can(user, groups.split(","), owner, group, mode, action))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: controlling access to files
 

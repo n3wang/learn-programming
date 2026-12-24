@@ -3,6 +3,9 @@ sidebar_position: 7
 title: "Monitoring and Managing Processes"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 7, Lauber, Sweany, Kastl & Hacker
 
 # Monitoring and Managing Processes
@@ -134,6 +137,219 @@ Divide by the number of CPUs to judge it. Here 5.20 / 4 = 1.30 over 15 minutes: 
 
 ## Practice
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Judge the load average"
+    heading="Judge the load average"
+    anchor="judge-the-load-average-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`judge(uptime_line, cpus) reads the three load averages at the end of an uptime line.
+
+Return a string with:
+- the 1, 5 and 15 minute loads divided by cpus, each with 2 decimals, separated by spaces;
+- then "overloaded" if the 15-minute value per CPU is above 1.00, else "ok";
+- then "rising" if the 1-minute load is higher than the 15-minute load, "falling" if lower, "steady" if equal.
+
+Example: "0.73 1.12 1.30 overloaded falling"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string judge(const string& uptime_line, int cpus) {
+    return "0.00 0.00 0.00 ok steady";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    cout << judge(lines[0], stoi(lines[1])) << endl;
+}
+`}
+    hint={`Take the text after "load average:", replace the commas with spaces and read three doubles with >>. snprintf with %.2f gives two decimals.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string judge(const string& uptime_line, int cpus) {
+    string tail = uptime_line.substr(uptime_line.find("load average:") + 13);
+    for (char& c : tail) if (c == ',') c = ' ';
+    istringstream is(tail);
+    double loads[3];
+    is >> loads[0] >> loads[1] >> loads[2];
+    char buf[64];
+    snprintf(buf, sizeof buf, "%.2f %.2f %.2f", loads[0] / cpus, loads[1] / cpus, loads[2] / cpus);
+    string state = loads[2] / cpus > 1.0 ? "overloaded" : "ok";
+    string trend = loads[0] > loads[2] ? "rising" : loads[0] < loads[2] ? "falling" : "steady";
+    return string(buf) + " " + state + " " + trend;
+}
+`}
+    tests={[
+      {name: "four CPUs, busy, falling", stdin: " 10:15:01 up 3 days,  2:11,  2 users,  load average: 2.92, 4.48, 5.20\n4", equals: "0.73 1.12 1.30 overloaded falling"},
+      {name: "one CPU, rising", stdin: " 08:00:00 up 1:02,  1 user,  load average: 0.90, 0.40, 0.20\n1", equals: "0.90 0.40 0.20 ok rising"},
+      {name: "exactly 1.00 is ok", stdin: " 12:00:00 up 10 min,  1 user,  load average: 2.00, 2.00, 2.00\n2", equals: "1.00 1.00 1.00 ok steady"},
+      {name: "same load, more CPUs", stdin: " 12:00:00 up 10 min,  1 user,  load average: 6.00, 6.00, 6.00\n8", equals: "0.75 0.75 0.75 ok steady"},
+    ]}
+  />
+  <CodeExercise
+    title="Which signal does kill send?"
+    heading="Which signal does kill send?"
+    anchor="which-signal-does-kill-send-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`signal_of(command) takes a kill command line and returns "NUMBER NAME" for the signal it sends.
+
+Known signals: 1 HUP, 2 INT, 9 KILL, 15 TERM, 18 CONT, 19 STOP, 20 TSTP.
+
+The signal may be given as:
+- nothing (kill 1234): the default, 15 TERM
+- a number: kill -9 1234
+- a name: kill -HUP 1234 or kill -SIGHUP 1234 (case does not matter)
+- with -s: kill -s TERM 1234
+
+Return "unknown" for any other signal.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string signal_of(const string& command) {
+    return "15 TERM";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << signal_of(labio::trim(labio::all())) << endl;
+}
+`}
+    hint={`Split into words. If the second word starts with '-', it (or the word after -s) is the signal. Numbers go through a map<int, string>; names are upper-cased and lose a leading "SIG".`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+const map<int, string> SIGNALS = {
+    {1, "HUP"}, {2, "INT"}, {9, "KILL"}, {15, "TERM"}, {18, "CONT"}, {19, "STOP"}, {20, "TSTP"}};
+
+string signal_of(const string& command) {
+    istringstream is(command);
+    vector<string> words;
+    string w;
+    while (is >> w) words.push_back(w);
+    if (words.size() < 2 || words[1][0] != '-') return "15 TERM";
+    string spec = words[1] == "-s" ? words[2] : words[1].substr(1);
+    if (all_of(spec.begin(), spec.end(), ::isdigit)) {
+        int num = stoi(spec);
+        auto it = SIGNALS.find(num);
+        return it == SIGNALS.end() ? "unknown" : to_string(num) + " " + it->second;
+    }
+    string name = spec;
+    for (char& c : name) c = toupper((unsigned char)c);
+    if (name.rfind("SIG", 0) == 0) name = name.substr(3);
+    for (const auto& s : SIGNALS)
+        if (s.second == name) return to_string(s.first) + " " + name;
+    return "unknown";
+}
+`}
+    tests={[
+      {name: "default", stdin: "kill 4512", equals: "15 TERM"},
+      {name: "number", stdin: "kill -9 4512", equals: "9 KILL"},
+      {name: "name", stdin: "kill -HUP 880", equals: "1 HUP"},
+      {name: "SIG prefix, lower case", stdin: "kill -sigcont 880", equals: "18 CONT"},
+      {name: "with -s", stdin: "kill -s STOP 880", equals: "19 STOP"},
+      {name: "unknown", stdin: "kill -USR9 880", equals: "unknown"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Judge the load average"
@@ -230,6 +446,9 @@ def signal_of(command):
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: monitoring and managing processes
 

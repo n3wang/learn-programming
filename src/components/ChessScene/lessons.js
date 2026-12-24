@@ -14,7 +14,7 @@ const lessons = [
     title: 'Interfaces & Nested Classes',
     to: '/java/intermediate-lessons/lesson-4b-interfaces-and-nested-classes',
   },
-  {subject: 'C++', title: 'Welcome to C++', to: '/cpp/lesson-notes/lesson-notes'},
+  {subject: 'C++', title: 'Welcome to C++', to: '/cpp/lesson-notes'},
   {subject: 'C++', title: 'Lesson 1A', to: '/cpp/lesson-notes/lesson-1a'},
   {subject: 'Godot', title: 'Welcome to Godot', to: '/godot/lesson-notes'},
   {subject: 'Godot', title: 'Lesson 1A', to: '/godot/lesson-notes/lesson-1a'},
@@ -22,14 +22,14 @@ const lessons = [
   {subject: 'Godot', title: 'Bodies (mocked)', to: '/godot/lesson-notes/lesson-6a'},
   {subject: 'JavaScript', title: 'Intro', to: '/javascript/intro'},
   {subject: 'Robotics', title: 'Intro', to: '/robotics/intro'},
-  {subject: 'iOS', title: 'Lesson Notes', to: '/ios/lesson-notes/lesson-notes'},
+  {subject: 'iOS', title: 'Lesson Notes', to: '/ios/lesson-notes'},
   {subject: 'Game Dev', title: 'Welcome', to: '/game-dev/intro'},
-  {subject: 'Math', title: 'Lesson Notes', to: '/math/lesson-notes/lesson-notes'},
+  {subject: 'Math', title: 'Lesson Notes', to: '/math/lesson-notes'},
   {subject: 'Misc', title: 'Student reports', to: '/misc/student-reports'},
   {
     subject: 'Algorithms',
     title: 'Manhattan Distance',
-    to: '/fundamentals/algorithms/19-manhattan-distance',
+    to: '/fundamentals/algorithms/manhattan-distance',
   },
 ];
 

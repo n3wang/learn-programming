@@ -3,6 +3,9 @@ sidebar_position: 3
 title: "Getting Help in Red Hat Enterprise Linux"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 3, Lauber, Sweany, Kastl & Hacker
 
 # Getting Help in Red Hat Enterprise Linux
@@ -97,6 +100,124 @@ The workbook used `redhat-support-tool` to search the Knowledgebase and open cas
 
 `man -k` searches the one-line descriptions that `mandb` collects, the same lines that `whatis` prints. Build that search.
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Search the whatis database"
+    heading="Search the whatis database"
+    anchor="search-the-whatis-database-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Each entry of the database looks like:
+
+passwd (5) - password file
+
+apropos(entries, keyword, section) returns the entries whose name or description contains keyword, ignoring case.
+
+- section is a section number as a string, or "*" for any section.
+- Keep the order of the database.
+- Return a vector of strings in the form "name(section)". The harness prints "nothing appropriate" for an empty result.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> apropos(const vector<string>& entries, const string& keyword, const string& section) {
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    vector<string> ks = labio::words(lines[0]);
+    vector<string> r = apropos(labio::nonblank(lines, 1), ks[0], ks[1]);
+    cout << (r.empty() ? string("nothing appropriate") : labio::join(r, " ")) << endl;
+}
+`}
+    hint={`Split each entry at " - " and at " (" with find and substr. Lower-case both sides with tolower before calling find.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string lower(string s) {
+    for (char& c : s) c = tolower((unsigned char)c);
+    return s;
+}
+
+vector<string> apropos(const vector<string>& entries, const string& keyword, const string& section) {
+    vector<string> found;
+    string key = lower(keyword);
+    for (const string& line : entries) {
+        size_t dash = line.find(" - ");
+        string left = line.substr(0, dash);
+        string description = dash == string::npos ? "" : line.substr(dash + 3);
+        size_t paren = left.find(" (");
+        string name = left.substr(0, paren);
+        string sec = paren == string::npos ? "" : left.substr(paren + 2);
+        if (!sec.empty() && sec.back() == ')') sec.pop_back();
+        if (section != "*" && sec != section) continue;
+        if (lower(name).find(key) != string::npos || lower(description).find(key) != string::npos)
+            found.push_back(name + "(" + sec + ")");
+    }
+    return found;
+}
+`}
+    tests={[
+      {name: "any section, name or description", stdin: "password *\npasswd (1) - update user's authentication tokens\npasswd (5) - password file\nchage (1) - change user password expiry information", equals: "passwd(5) chage(1)"},
+      {name: "only section 5", stdin: "password 5\npasswd (1) - update user's authentication tokens\npasswd (5) - password file\nshadow (5) - shadowed password file", equals: "passwd(5) shadow(5)"},
+      {name: "ignores case", stdin: "SSH *\nssh (1) - OpenSSH remote login client\nscp (1) - OpenSSH secure file copy", equals: "ssh(1) scp(1)"},
+      {name: "matches the description", stdin: "archiv *\ntar (1) - an archiving utility\nls (1) - list directory contents", equals: "tar(1)"},
+      {name: "no match", stdin: "printer 8\nls (1) - list directory contents", equals: "nothing appropriate"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Search the whatis database"
@@ -145,6 +266,9 @@ print(" ".join(result) if result else "nothing appropriate")
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: finding and reading documentation
 

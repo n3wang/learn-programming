@@ -3,6 +3,9 @@ sidebar_position: 12
 title: "Archiving and Copying Files Between Systems"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 12, Lauber, Sweany, Kastl & Hacker
 
 # Archiving and Copying Files Between Systems
@@ -84,6 +87,21 @@ The slash at the end of the **source** changes the result:
 
 A slash at the end of the destination makes no difference. Always test with `-n` first, especially with `--delete`.
 
+### Backup recipes
+
+```bash
+# skip what you do not need
+rsync -av --exclude='*.tmp' --exclude='.cache/' ~/ serverb:backup/home/
+# the server's SSH listens on another port
+rsync -av -e 'ssh -p 2222' /srv/web/ backup@serverb:web/
+# keep files that would be overwritten or deleted, in a dated folder
+rsync -av --delete --backup --backup-dir=../changed-$(date +%F) /srv/web/ serverb:web/
+# a local copy that keeps owners, modes, times and links
+sudo cp -a /etc /root/etc-copy
+```
+
+Run it every night with a cron entry, for example in `crontab -e` as the user who owns the SSH key: `15 2 * * * rsync -a --delete /srv/web/ serverb:web/`. Key-based SSH (Chapter 9) makes this work without a password prompt. Always test a restore, too: a backup you have never restored is only a hope.
+
 <MultipleChoice
   id="rh124-archive-quick"
   title="Quick check"
@@ -98,6 +116,224 @@ A slash at the end of the destination makes no difference. Always test with `-n`
 />
 
 ## Practice
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Build the tar command"
+    heading="Build the tar command"
+    anchor="build-the-tar-command-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`tar_command(action, archive, target) returns the tar command line as a string.
+
+- action is "create", "list" or "extract".
+- The compression option comes from the archive name: .tar.gz or .tgz → z, .tar.bz2 → j, .tar.xz → J, .tar → none.
+- create: tar -c[z|j|J]f ARCHIVE TARGET
+- list: tar -t[z|j|J]f ARCHIVE (target is "-" and ignored)
+- extract: tar -x[z|j|J]f ARCHIVE -C TARGET
+- Any other archive name: return "unknown archive".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string tar_command(const string& action, const string& archive, const string& target) {
+    return "tar -cf " + archive + " " + target;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> w = labio::words(labio::all());
+    cout << tar_command(w[0], w[1], w[2]) << endl;
+}
+`}
+    hint={`Write an ends_with helper (s.compare on the last characters), try the endings longest first, then build the string with +.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+bool ends_with(const string& s, const string& end) {
+    return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
+}
+
+string tar_command(const string& action, const string& archive, const string& target) {
+    const vector<pair<string, string>> endings = {
+        {".tar.gz", "z"}, {".tgz", "z"}, {".tar.bz2", "j"}, {".tar.xz", "J"}, {".tar", ""}};
+    string letter;
+    bool known = false;
+    for (const auto& e : endings) {
+        if (ends_with(archive, e.first)) {
+            letter = e.second;
+            known = true;
+            break;
+        }
+    }
+    if (!known) return "unknown archive";
+    if (action == "create") return "tar -c" + letter + "f " + archive + " " + target;
+    if (action == "list") return "tar -t" + letter + "f " + archive;
+    return "tar -x" + letter + "f " + archive + " -C " + target;
+}
+`}
+    tests={[
+      {name: "gzip create", stdin: "create etc.tar.gz /etc", equals: "tar -czf etc.tar.gz /etc"},
+      {name: "tgz list", stdin: "list home.tgz -", equals: "tar -tzf home.tgz"},
+      {name: "bzip2 extract", stdin: "extract logs.tar.bz2 /tmp/restore", equals: "tar -xjf logs.tar.bz2 -C /tmp/restore"},
+      {name: "xz create", stdin: "create site.tar.xz /var/www", equals: "tar -cJf site.tar.xz /var/www"},
+      {name: "plain tar", stdin: "create plain.tar /srv", equals: "tar -cf plain.tar /srv"},
+      {name: "not a tar file", stdin: "extract data.zip /tmp", equals: "unknown archive"},
+    ]}
+  />
+  <CodeExercise
+    title="Where does rsync put the files?"
+    heading="Where does rsync put the files?"
+    anchor="where-does-rsync-put-the-files-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`rsync_targets(source, dest, files) returns where each file ends up, as a vector<string>.
+
+- source is a directory path, with or without a trailing slash, such as "web" or "web/".
+- dest is the destination directory, with or without a trailing slash.
+- files are paths relative to source, such as "index.html" or "img/logo.png".
+
+Rules:
+- Source without a trailing slash: the directory itself is copied, so dest/BASENAME/file.
+  (BASENAME is the last part of source.)
+- Source with a trailing slash: only its contents: dest/file.
+- A trailing slash on dest makes no difference; never print a double slash.
+
+Return the paths in the order of files.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> rsync_targets(const string& source, const string& dest, const vector<string>& files) {
+    vector<string> out;
+    for (const string& f : files) out.push_back(dest + "/" + f);
+    return out;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    vector<string> sd = labio::words(lines[0]);
+    cout << labio::join(rsync_targets(sd[0], sd[1], labio::words(lines[1])), " ") << endl;
+}
+`}
+    hint={`Strip the trailing slashes from dest first. If source does not end in '/', append "/" + the part after its last '/'.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> rsync_targets(const string& source, const string& dest, const vector<string>& files) {
+    string base = dest;
+    while (!base.empty() && base.back() == '/') base.pop_back();
+    if (source.back() != '/') {
+        // find_last_of gives npos when there is no slash; npos + 1 wraps to 0.
+        base += "/" + source.substr(source.find_last_of('/') + 1);
+    }
+    vector<string> out;
+    for (const string& f : files) out.push_back(base + "/" + f);
+    return out;
+}
+`}
+    tests={[
+      {name: "copy the directory", stdin: "web backup\nindex.html img/logo.png", equals: "backup/web/index.html backup/web/img/logo.png"},
+      {name: "copy the contents", stdin: "web/ backup\nindex.html img/logo.png", equals: "backup/index.html backup/img/logo.png"},
+      {name: "dest slash is ignored", stdin: "web backup/\nindex.html", equals: "backup/web/index.html"},
+      {name: "absolute paths", stdin: "/var/www/html /srv/mirror/\nindex.html", equals: "/srv/mirror/html/index.html"},
+      {name: "contents of absolute path", stdin: "/var/www/html/ /srv/mirror\nindex.html", equals: "/srv/mirror/index.html"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
 
 <ExerciseSet>
   <CodeExercise
@@ -188,6 +424,9 @@ print(" ".join(rsync_targets(source, dest, lines[1].split())))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: archiving and copying files
 

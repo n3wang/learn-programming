@@ -3,6 +3,9 @@ sidebar_position: 1
 title: "Accessing the Command Line"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 1, Lauber, Sweany, Kastl & Hacker
 
 # Accessing the Command Line
@@ -104,6 +107,117 @@ Put several commands on one line with a semicolon: `date; whoami`.
 
 Bash replaces `!!`, `!N` and `!text` before it runs the line. Write the same logic yourself.
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Expand a history reference"
+    heading="Expand a history reference"
+    anchor="expand-a-history-reference-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`history is a vector of earlier commands; history[0] is number 1.
+
+expand(history, line) returns the command Bash would run:
+
+- "!!" is the most recent command.
+- "!N" (N is a number) is command number N.
+- "!text" is the most recent command that starts with text.
+- Any other line is returned unchanged.
+- If nothing matches, return "event not found".
+
+Only a line that is entirely one reference needs to be handled.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string expand(const vector<string>& history, const string& line) {
+    return line;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    cout << expand(labio::split(lines[0], '|'), lines[1]) << endl;
+}
+`}
+    hint={`Check "!!" first, then whether the rest after '!' is all digits (all_of with ::isdigit), and finally search the vector from the end. s.compare(0, n, prefix) == 0 tests "starts with".`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string expand(const vector<string>& history, const string& line) {
+    if (line.size() < 2 || line[0] != '!') return line;
+    if (line == "!!") return history.empty() ? "event not found" : history.back();
+    string ref = line.substr(1);
+    if (all_of(ref.begin(), ref.end(), ::isdigit)) {
+        int n = stoi(ref);
+        if (n >= 1 && n <= (int)history.size()) return history[n - 1];
+        return "event not found";
+    }
+    for (int i = (int)history.size() - 1; i >= 0; i--) {
+        if (history[i].compare(0, ref.size(), ref) == 0) return history[i];
+    }
+    return "event not found";
+}
+`}
+    tests={[
+      {name: "last command", stdin: "date|ls -l|whoami\n!!", equals: "whoami"},
+      {name: "by number", stdin: "date|ls -l|whoami\n!2", equals: "ls -l"},
+      {name: "by prefix, most recent wins", stdin: "ls /etc|date|ls -l /tmp\n!ls", equals: "ls -l /tmp"},
+      {name: "number out of range", stdin: "date|whoami\n!9", equals: "event not found"},
+      {name: "no prefix match", stdin: "date|whoami\n!cat", equals: "event not found"},
+      {name: "ordinary line", stdin: "date|whoami\nhead -n 3 /etc/passwd", equals: "head -n 3 /etc/passwd"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Expand a history reference"
@@ -157,6 +271,9 @@ print(expand(history, lines[1]))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: the command line
 

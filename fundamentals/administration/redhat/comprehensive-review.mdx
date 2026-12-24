@@ -3,6 +3,9 @@ sidebar_position: 16
 title: "Comprehensive Review"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 16, Lauber, Sweany, Kastl & Hacker
 
 # Comprehensive Review
@@ -98,6 +101,121 @@ This page brings the whole course together. First a mixed quiz, then one coding 
 
 ## Practice: audit a directory listing
 
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Find risky files in ls -l output"
+    heading="Find risky files in ls -l output"
+    anchor="find-risky-files-in-ls-l-output-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`audit(lines) reads lines of ls -l output and returns the risky entries as a vector<string>.
+
+Each line looks like: -rwsr-xr-x. 1 root root 33544 Jan 10 09:00 /usr/bin/passwd
+(the trailing dot after the permissions may be present or not; the path is the last field and contains no spaces).
+
+Report, in input order, one string per finding:
+- "setuid PATH" if the user execute position is s or S.
+- "setgid PATH" for a regular file (type -) whose group execute position is s or S.
+- "world-writable PATH" if others have w and the entry is not a symbolic link (type l) and not a directory with the sticky bit (t or T in the last position).
+- "orphan PATH" if the owner field is a number (the user was deleted).
+
+One line can give several findings, in the order listed above. The harness prints "clean" if the vector is empty.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> audit(const vector<string>& lines) {
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> found = audit(labio::nonblank(labio::lines(labio::all())));
+    cout << (found.empty() ? string("clean") : labio::join(found, "\\n")) << endl;
+}
+`}
+    hint={`Split each line into fields with an istringstream. In the 10-character permission string, index 3 is user x, 6 is group x, 8 is other w and 9 is other x.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> audit(const vector<string>& lines) {
+    vector<string> out;
+    for (const string& line : lines) {
+        istringstream is(line);
+        vector<string> f;
+        string w;
+        while (is >> w) f.push_back(w);
+        string perm = f[0].substr(0, 10), owner = f[2], path = f.back();
+        char kind = perm[0];
+        if (perm[3] == 's' || perm[3] == 'S') out.push_back("setuid " + path);
+        if (kind == '-' && (perm[6] == 's' || perm[6] == 'S')) out.push_back("setgid " + path);
+        bool sticky_dir = kind == 'd' && (perm[9] == 't' || perm[9] == 'T');
+        if (perm[8] == 'w' && kind != 'l' && !sticky_dir) out.push_back("world-writable " + path);
+        if (all_of(owner.begin(), owner.end(), ::isdigit)) out.push_back("orphan " + path);
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "the passwd program", stdin: "-rwsr-xr-x. 1 root root 33544 Jan 10 09:00 /usr/bin/passwd", equals: "setuid /usr/bin/passwd"},
+      {name: "/tmp is fine", stdin: "drwxrwxrwt. 18 root root 4096 Jan 10 09:00 /tmp\n-rw-r--r--. 1 root root 100 Jan 10 09:00 /etc/hosts", equals: "clean"},
+      {name: "world-writable file", stdin: "-rw-rw-rw-. 1 alice alice 10 Jan 10 09:00 /srv/open.txt", equals: "world-writable /srv/open.txt"},
+      {name: "links are ignored", stdin: "lrwxrwxrwx. 1 root root 7 Jan 10 09:00 /bin", equals: "clean"},
+      {name: "setgid dir is not reported, open dir is", stdin: "drwxrws---. 2 root developers 6 Jan 10 09:00 /srv/project\ndrwxrwxrwx. 2 root root 6 Jan 10 09:00 /srv/drop", equals: "world-writable /srv/drop"},
+      {name: "several findings", stdin: "-rwsrwsrwx 1 1005 1005 99 Jan 10 09:00 /home/old/tool", equals: "setuid /home/old/tool\nsetgid /home/old/tool\nworld-writable /home/old/tool\norphan /home/old/tool"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
 <ExerciseSet>
   <CodeExercise
     title="Find risky files in ls -l output"
@@ -152,6 +270,9 @@ print("\\n".join(found) if found else "clean")
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Comprehensive lab
 
@@ -232,7 +353,16 @@ List every file on `servera` that is setuid, every file without an owner, and th
 
 ## Where to go next
 
-The next course, *Red Hat System Administration II* (RH134), continues with storage (partitions, LVM, `/etc/fstab`), SELinux, the firewall, scheduled jobs, boot troubleshooting and Bash scripting. To automate everything you did in this lab, see the [Ansible](../ansible/what-ansible-does.mdx) course.
+Four more pages, based on the *Linux Cookbook*, go beyond RH124 and prepare you for *Red Hat System Administration II* (RH134):
+
+| Page | Covers |
+|---|---|
+| [Booting, GRUB, and Power States](./boot-and-power.mdx) | Firmware, GRUB, kernel options, boot targets, shutdown and sleep |
+| [Partitions and File Systems](./partitions-and-filesystems.mdx) | GPT, parted, mkfs, growing file systems, `/etc/fstab`, swap |
+| [Firewalls with firewalld](./firewalld.mdx) | Zones, services, runtime versus permanent, rich rules |
+| [Rescue and Troubleshooting](./rescue-and-troubleshooting.mdx) | Rescue media, root password reset, GRUB repair, hardware and disk health, network diagnosis |
+
+RH134 itself continues with LVM, SELinux, scheduled jobs and Bash scripting. To automate everything you did in this lab, see the [Ansible](../ansible/what-ansible-does.mdx) course.
 
 ## Takeaways
 
@@ -241,4 +371,4 @@ The next course, *Red Hat System Administration II* (RH134), continues with stor
 - Separate "now" from "after reboot": services, mounts, network and the journal all have both.
 - Keep a way back: a second SSH session, a snapshot, a dry run with `-n`.
 
-**Back to the start:** [Set Up Your Practice Lab](./lab-setup.mdx)
+**Next:** [Booting, GRUB, and Power States](./boot-and-power.mdx)

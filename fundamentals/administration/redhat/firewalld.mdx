@@ -1,0 +1,684 @@
+---
+sidebar_position: 19
+title: "Firewalls with firewalld"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+> **Source:** *Linux Cookbook*, 2nd ed. (O'Reilly, 2021) — Chapter 14, Carla Schroder. Builds on RH124 Chapters 8 and 11.
+
+# Firewalls with firewalld
+
+In Chapter 8 you started `httpd`, and `curl localhost` worked. From another machine it probably did not: RHEL's firewall blocks incoming connections unless you allow them. The firewall is managed by **firewalld**. This page shows how to read its configuration, open services and ports, keep runtime and permanent settings apart, and block single addresses.
+
+## How firewalld is built
+
+| Layer | Role |
+|---|---|
+| **netfilter** | The packet filter in the kernel |
+| **nftables** (RHEL 8+) / iptables (RHEL 7) | The rule language netfilter understands; firewalld's **backend** |
+| **firewalld** | A daemon that turns zones and services into nftables rules |
+| `firewall-cmd`, Cockpit, NetworkManager | Clients that talk to firewalld |
+
+Do not mix tools: if firewalld runs, change rules only through it.
+
+```bash
+sudo systemctl status firewalld
+sudo firewall-cmd --state                 # running
+firewall-cmd --version
+grep FirewallBackend /etc/firewalld/firewalld.conf
+```
+
+## Zones
+
+A **zone** is a trust level with its own list of allowed services. Every packet is handled by exactly one zone, chosen like this:
+
+1. If its **source address** matches a source bound to a zone, that zone.
+2. Otherwise, the zone of the **interface** it arrived on.
+3. Otherwise, the **default zone** (normally `public`).
+
+| Zone | Default behaviour for incoming connections |
+|---|---|
+| `drop` | Drop silently, no reply |
+| `block` | Reject with an "administratively prohibited" message |
+| `public` | Reject, except chosen services (default: `ssh`, `dhcpv6-client`, `cockpit`) |
+| `external`, `dmz`, `work`, `home`, `internal` | Like public, with different preset services; `external` also masquerades (NAT) |
+| `trusted` | Accept everything |
+
+Outgoing connections and replies to them are always allowed.
+
+```bash
+firewall-cmd --get-default-zone
+firewall-cmd --get-active-zones          # zones in use, with their interfaces and sources
+firewall-cmd --list-all                  # everything about the default zone
+firewall-cmd --list-all --zone=internal
+firewall-cmd --get-zones
+```
+
+NetworkManager stores a zone in each connection, so a laptop can use `home` on one Wi-Fi network and `public` on another:
+
+<LessonFigure src="/img/linux-cookbook/fig-14-3.png" alt="NetworkManager's connection editor with the Firewall zone dropdown open, showing drop highlighted" caption="Choosing a firewall zone for one network connection in NetworkManager." maxWidth={480} />
+
+```bash
+sudo nmcli connection modify "Wired connection 1" connection.zone internal
+sudo nmcli connection up "Wired connection 1"
+```
+
+## Services and ports
+
+A **service** is a named set of ports, defined in XML files in `/usr/lib/firewalld/services/` (yours go in `/etc/firewalld/services/`). Prefer services over raw port numbers: they are easier to read and may include several ports.
+
+```bash
+firewall-cmd --get-services | tr ' ' '\n' | grep -E '^(http|https|ssh|cockpit)$'
+firewall-cmd --info-service=http
+sudo firewall-cmd --add-service=http                  # runtime only
+sudo firewall-cmd --add-port=8080/tcp
+sudo firewall-cmd --remove-service=cockpit
+sudo firewall-cmd --zone=internal --add-source=192.168.122.0/24
+```
+
+## Runtime versus permanent
+
+This is the part that catches everyone.
+
+| Option | Changes | Lost when |
+|---|---|---|
+| (none) | The **runtime** configuration, at once | firewalld reloads or restarts, or the system reboots |
+| `--permanent` | The saved configuration in `/etc/firewalld/` | Never — but it does **not** apply until a reload |
+
+Two safe habits:
+
+```bash
+# A: change both
+sudo firewall-cmd --add-service=http
+sudo firewall-cmd --add-service=http --permanent
+# B: test at runtime, then save what you have
+sudo firewall-cmd --add-service=http
+sudo firewall-cmd --runtime-to-permanent
+sudo firewall-cmd --reload        # load the permanent configuration into runtime
+```
+
+To test a risky rule over SSH, add `--timeout=5m`: the runtime rule removes itself after five minutes.
+
+## Rich rules and targets
+
+**Rich rules** express what services cannot: a rule for one address, logging, or rate limits.
+
+```bash
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="203.0.113.7" drop'
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.122.0/24" service name="mysql" accept'
+sudo firewall-cmd --reload
+firewall-cmd --list-rich-rules
+```
+
+A zone's **target** decides what happens to packets no rule matched: `default` (reject, like `public`), `ACCEPT`, `DROP` or `REJECT`:
+
+```bash
+sudo firewall-cmd --permanent --zone=internal --set-target=DROP
+```
+
+You can also create a zone of your own with `firewall-cmd --permanent --new-zone=lab`.
+
+<MultipleChoice
+  id="lc-fw-quick"
+  title="Quick check"
+  questions={[
+    {
+      prompt: "You ran firewall-cmd --permanent --add-service=http, but the site is still blocked. Why?",
+      choices: [
+        "http is not a known service",
+        "Permanent changes apply only after firewall-cmd --reload",
+        "The zone must be restarted",
+        "--permanent only works with ports",
+      ],
+      answer: 1,
+      why: "--permanent writes the saved configuration but does not touch the running rules.",
+    },
+  ]}
+/>
+
+## Practice
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which zone handles this packet?"
+    heading="Which zone handles this packet?"
+    anchor="which-zone-handles-this-packet-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`decide(default_zone, zones, src, iface, port) returns "ZONE accepted", "ZONE rejected" or "ZONE dropped" for a new incoming TCP connection.
+
+zones is a vector of Zone (defined in the starter, in configuration order): name, sources (CIDRs such as "192.168.122.0/24"), interfaces, services, ports (such as "8080/tcp") and target ("default", "ACCEPT", "DROP" or "REJECT").
+
+Choose the zone: first a zone with a source CIDR containing src, else the zone that has iface, else the default zone. Check CIDRs yourself: turn the addresses into 32-bit numbers and compare them under the network mask.
+
+Inside the zone: accepted if the port is open (a service or a port entry), else follow the target: ACCEPT → accepted, DROP → dropped, REJECT or default → rejected.
+
+Service ports: ssh 22, http 80, https 443, cockpit 9090, mysql 3306.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+struct Zone {          // filled in by the test harness - do not change
+    string name;
+    vector<string> sources, interfaces, services, ports;
+    string target = "default";
+};
+
+string decide(const string& default_zone, const vector<Zone>& zones,
+              const string& src, const string& iface, int port) {
+    return default_zone + " accepted";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+// Input lines: "default NAME", "zone NAME key=a,b ...", "packet SRC IFACE PORT"
+int main() {
+    string def, src, iface;
+    int port = 0;
+    vector<Zone> zones;
+    for (const string& line : labio::nonblank(labio::lines(labio::all()))) {
+        vector<string> w = labio::words(line);
+        if (w[0] == "default") def = w[1];
+        else if (w[0] == "packet") { src = w[1]; iface = w[2]; port = stoi(w[3]); }
+        else if (w[0] == "zone") {
+            Zone z;
+            z.name = w[1];
+            for (size_t i = 2; i < w.size(); i++) {
+                size_t eq = w[i].find('=');
+                string key = w[i].substr(0, eq), val = w[i].substr(eq + 1);
+                vector<string> items = val.empty() ? vector<string>() : labio::split(val, ',');
+                if (key == "sources") z.sources = items;
+                else if (key == "interfaces") z.interfaces = items;
+                else if (key == "services") z.services = items;
+                else if (key == "ports") z.ports = items;
+                else if (key == "target") z.target = val;
+            }
+            zones.push_back(z);
+        }
+    }
+    cout << decide(def, zones, src, iface, port) << endl;
+}
+`}
+    hint={`Parse "a.b.c.d" with sscanf into a uint32_t. A /n mask is 0xFFFFFFFF << (32 - n) (careful: /0 must be 0, shifting by 32 is undefined). Keep a pointer to the chosen zone.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+struct Zone {          // filled in by the test harness - do not change
+    string name;
+    vector<string> sources, interfaces, services, ports;
+    string target = "default";
+};
+
+uint32_t to_int(const string& dotted) {
+    unsigned a, b, c, d;
+    sscanf(dotted.c_str(), "%u.%u.%u.%u", &a, &b, &c, &d);
+    return (a << 24) | (b << 16) | (c << 8) | d;
+}
+
+bool in_cidr(const string& addr, const string& cidr) {
+    size_t slash = cidr.find('/');
+    int prefix = stoi(cidr.substr(slash + 1));
+    uint32_t mask = prefix == 0 ? 0 : 0xFFFFFFFFu << (32 - prefix);
+    return (to_int(addr) & mask) == (to_int(cidr.substr(0, slash)) & mask);
+}
+
+int service_port(const string& s) {
+    static const map<string, int> ports = {
+        {"ssh", 22}, {"http", 80}, {"https", 443}, {"cockpit", 9090}, {"mysql", 3306}};
+    auto it = ports.find(s);
+    return it == ports.end() ? -1 : it->second;
+}
+
+string decide(const string& default_zone, const vector<Zone>& zones,
+              const string& src, const string& iface, int port) {
+    const Zone* chosen = nullptr;
+    for (const Zone& z : zones)
+        for (const string& c : z.sources)
+            if (!chosen && in_cidr(src, c)) chosen = &z;
+    for (const Zone& z : zones)
+        if (!chosen && count(z.interfaces.begin(), z.interfaces.end(), iface)) chosen = &z;
+    for (const Zone& z : zones)
+        if (!chosen && z.name == default_zone) chosen = &z;
+
+    bool open = false;
+    for (const string& s : chosen->services) open = open || service_port(s) == port;
+    for (const string& p : chosen->ports) open = open || stoi(p) == port;   // stoi stops at '/'
+    if (open || chosen->target == "ACCEPT") return chosen->name + " accepted";
+    if (chosen->target == "DROP") return chosen->name + " dropped";
+    return chosen->name + " rejected";
+}
+`}
+    tests={[
+      {name: "ssh on public", stdin: "default public\nzone public interfaces=enp1s0 services=ssh,cockpit\npacket 203.0.113.9 enp1s0 22", equals: "public accepted"},
+      {name: "web blocked by default", stdin: "default public\nzone public interfaces=enp1s0 services=ssh\npacket 203.0.113.9 enp1s0 80", equals: "public rejected"},
+      {name: "source wins over interface", stdin: "default public\nzone public interfaces=enp1s0 services=ssh\nzone internal sources=192.168.122.0/24 services=ssh,mysql\npacket 192.168.122.40 enp1s0 3306", equals: "internal accepted"},
+      {name: "outsider to mysql", stdin: "default public\nzone public interfaces=enp1s0 services=ssh\nzone internal sources=192.168.122.0/24 services=mysql\npacket 10.0.0.5 enp1s0 3306", equals: "public rejected"},
+      {name: "drop target", stdin: "default public\nzone public services=ssh\nzone drop interfaces=enp7s0 target=DROP\npacket 10.0.0.5 enp7s0 22", equals: "drop dropped"},
+      {name: "trusted interface", stdin: "default public\nzone public services=\nzone trusted interfaces=lo target=ACCEPT\npacket 127.0.0.1 lo 5432", equals: "trusted accepted"},
+      {name: "unknown interface uses default", stdin: "default public\nzone public ports=8080/tcp\npacket 10.0.0.5 wlp2s0 8080", equals: "public accepted"},
+    ]}
+  />
+  <CodeExercise
+    title="Runtime or permanent?"
+    heading="Runtime or permanent?"
+    anchor="runtime-or-permanent-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Both the runtime and the permanent configuration start with the services ssh and cockpit.
+
+apply(commands) runs firewall-cmd commands, one per vector item, and returns the runtime services after the last one, sorted and joined by ",", or "-" if none.
+
+Commands:
+- "--add-service=X" / "--remove-service=X": change runtime only.
+- the same with " --permanent" at the end: change permanent only.
+- "--reload" and "reboot": runtime becomes a copy of permanent.
+- "--runtime-to-permanent": permanent becomes a copy of runtime.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string apply(const vector<string>& commands) {
+    set<string> runtime = {"ssh", "cockpit"};
+    for (const string& c : commands) {
+        if (c.rfind("--add-service=", 0) == 0) {
+            string rest = c.substr(c.find('=') + 1);
+            runtime.insert(rest.substr(0, rest.find(' ')));
+        }
+    }
+    string out;
+    for (const string& s : runtime) out += (out.empty() ? "" : ",") + s;
+    return out;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    cout << apply(labio::nonblank(labio::lines(labio::all()))) << endl;
+}
+`}
+    hint={`Keep two set<string> (they iterate in sorted order). A reference set<string>& picks which one a command changes; assigning one set to the other makes a copy.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string apply(const vector<string>& commands) {
+    set<string> runtime = {"ssh", "cockpit"};
+    set<string> permanent = runtime;
+    for (const string& c : commands) {
+        if (c == "--reload" || c == "reboot") {
+            runtime = permanent;
+        } else if (c == "--runtime-to-permanent") {
+            permanent = runtime;
+        } else {
+            set<string>& target = c.find("--permanent") != string::npos ? permanent : runtime;
+            string service = c.substr(c.find('=') + 1);
+            service = service.substr(0, service.find(' '));
+            if (c.rfind("--add-service=", 0) == 0) target.insert(service);
+            else target.erase(service);
+        }
+    }
+    if (runtime.empty()) return "-";
+    string out;
+    for (const string& s : runtime) out += (out.empty() ? "" : ",") + s;   // a set is already sorted
+    return out;
+}
+`}
+    tests={[
+      {name: "runtime add", stdin: "--add-service=http", equals: "cockpit,http,ssh"},
+      {name: "runtime add lost on reload", stdin: "--add-service=http\n--reload", equals: "cockpit,ssh"},
+      {name: "permanent needs a reload", stdin: "--add-service=http --permanent", equals: "cockpit,ssh"},
+      {name: "permanent after reload", stdin: "--add-service=http --permanent\n--reload", equals: "cockpit,http,ssh"},
+      {name: "save the runtime", stdin: "--add-service=https\n--remove-service=cockpit\n--runtime-to-permanent\nreboot", equals: "https,ssh"},
+      {name: "remove everything", stdin: "--remove-service=ssh\n--remove-service=cockpit", equals: "-"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which zone handles this packet?"
+    heading="Which zone handles this packet?"
+    lang="python"
+    filename="main.py"
+    prompt={`decide(config, src, iface, port) returns "ZONE accepted", "ZONE rejected" or "ZONE dropped" for a new incoming TCP connection.
+
+config is a dictionary:
+- "default": the default zone name
+- "zones": zone name → {"sources": [CIDRs], "interfaces": [...], "services": [...], "ports": ["8080/tcp", ...], "target": "default" | "ACCEPT" | "DROP" | "REJECT"}
+
+Choose the zone: first a zone with a source CIDR containing src (use the ipaddress module), else the zone that has iface, else the default zone.
+
+Inside the zone: accepted if the port is open (a service or a port entry), else follow the target: ACCEPT → accepted, DROP → dropped, REJECT or default → rejected.
+
+Service ports: ssh 22, http 80, https 443, cockpit 9090, mysql 3306.`}
+    starter={`def decide(config, src, iface, port):
+    zone = config["default"]
+    return zone + " accepted"
+`}
+    wrapSuffix={`
+import json, sys
+d = json.loads(sys.stdin.read())
+print(decide(d["config"], d["src"], d["iface"], d["port"]))
+`}
+    hint={`ipaddress.ip_address(src) in ipaddress.ip_network(cidr) tests a source. Build the set of open ports from the services plus the ports list.`}
+    solution={`import ipaddress
+
+SERVICES = {"ssh": 22, "http": 80, "https": 443, "cockpit": 9090, "mysql": 3306}
+
+def decide(config, src, iface, port):
+    zones = config["zones"]
+    chosen = None
+    addr = ipaddress.ip_address(src)
+    for name, z in zones.items():
+        if any(addr in ipaddress.ip_network(c) for c in z.get("sources", [])):
+            chosen = name
+            break
+    if chosen is None:
+        for name, z in zones.items():
+            if iface in z.get("interfaces", []):
+                chosen = name
+                break
+    if chosen is None:
+        chosen = config["default"]
+    z = zones[chosen]
+    open_ports = {SERVICES[s] for s in z.get("services", [])}
+    open_ports |= {int(p.split("/")[0]) for p in z.get("ports", [])}
+    if port in open_ports:
+        return chosen + " accepted"
+    target = z.get("target", "default")
+    if target == "ACCEPT":
+        return chosen + " accepted"
+    if target == "DROP":
+        return chosen + " dropped"
+    return chosen + " rejected"
+`}
+    tests={[
+      {name: "ssh on public", stdin: '{"config": {"default": "public", "zones": {"public": {"interfaces": ["enp1s0"], "services": ["ssh", "cockpit"]}}}, "src": "203.0.113.9", "iface": "enp1s0", "port": 22}', equals: "public accepted"},
+      {name: "web blocked by default", stdin: '{"config": {"default": "public", "zones": {"public": {"interfaces": ["enp1s0"], "services": ["ssh"]}}}, "src": "203.0.113.9", "iface": "enp1s0", "port": 80}', equals: "public rejected"},
+      {name: "source wins over interface", stdin: '{"config": {"default": "public", "zones": {"public": {"interfaces": ["enp1s0"], "services": ["ssh"]}, "internal": {"sources": ["192.168.122.0/24"], "services": ["ssh", "mysql"]}}}, "src": "192.168.122.40", "iface": "enp1s0", "port": 3306}', equals: "internal accepted"},
+      {name: "outsider to mysql", stdin: '{"config": {"default": "public", "zones": {"public": {"interfaces": ["enp1s0"], "services": ["ssh"]}, "internal": {"sources": ["192.168.122.0/24"], "services": ["mysql"]}}}, "src": "10.0.0.5", "iface": "enp1s0", "port": 3306}', equals: "public rejected"},
+      {name: "drop target", stdin: '{"config": {"default": "public", "zones": {"public": {"services": ["ssh"]}, "drop": {"interfaces": ["enp7s0"], "target": "DROP"}}}, "src": "10.0.0.5", "iface": "enp7s0", "port": 22}', equals: "drop dropped"},
+      {name: "trusted interface", stdin: '{"config": {"default": "public", "zones": {"public": {"services": []}, "trusted": {"interfaces": ["lo"], "target": "ACCEPT"}}}, "src": "127.0.0.1", "iface": "lo", "port": 5432}', equals: "trusted accepted"},
+      {name: "unknown interface uses default", stdin: '{"config": {"default": "public", "zones": {"public": {"ports": ["8080/tcp"]}}}, "src": "10.0.0.5", "iface": "wlp2s0", "port": 8080}', equals: "public accepted"},
+    ]}
+  />
+  <CodeExercise
+    title="Runtime or permanent?"
+    heading="Runtime or permanent?"
+    lang="python"
+    filename="main.py"
+    prompt={`Both the runtime and the permanent configuration start with the services ssh and cockpit.
+
+apply(commands) runs firewall-cmd commands, one per list item, and returns the runtime services after the last one, sorted and joined by ",", or "-" if none.
+
+Commands:
+- "--add-service=X" / "--remove-service=X": change runtime only.
+- the same with " --permanent" at the end: change permanent only.
+- "--reload" and "reboot": runtime becomes a copy of permanent.
+- "--runtime-to-permanent": permanent becomes a copy of runtime.`}
+    starter={`def apply(commands):
+    runtime = {"ssh", "cockpit"}
+    for c in commands:
+        if c.startswith("--add-service="):
+            runtime.add(c.split("=")[1].split()[0])
+    return ",".join(sorted(runtime))
+`}
+    wrapSuffix={`
+import sys
+print(apply([l for l in sys.stdin.read().split("\\n") if l.strip()]))
+`}
+    hint={`Keep two sets. Parse the service name with c.split("=", 1)[1].split()[0], and pick the set by whether "--permanent" is in the command.`}
+    solution={`def apply(commands):
+    runtime = {"ssh", "cockpit"}
+    permanent = {"ssh", "cockpit"}
+    for c in commands:
+        if c in ("--reload", "reboot"):
+            runtime = set(permanent)
+        elif c == "--runtime-to-permanent":
+            permanent = set(runtime)
+        else:
+            target = permanent if "--permanent" in c else runtime
+            service = c.split("=", 1)[1].split()[0]
+            if c.startswith("--add-service="):
+                target.add(service)
+            else:
+                target.discard(service)
+    return ",".join(sorted(runtime)) or "-"
+`}
+    tests={[
+      {name: "runtime add", stdin: "--add-service=http", equals: "cockpit,http,ssh"},
+      {name: "runtime add lost on reload", stdin: "--add-service=http\n--reload", equals: "cockpit,ssh"},
+      {name: "permanent needs a reload", stdin: "--add-service=http --permanent", equals: "cockpit,ssh"},
+      {name: "permanent after reload", stdin: "--add-service=http --permanent\n--reload", equals: "cockpit,http,ssh"},
+      {name: "save the runtime", stdin: "--add-service=https\n--remove-service=cockpit\n--runtime-to-permanent\nreboot", equals: "https,ssh"},
+      {name: "remove everything", stdin: "--remove-service=ssh\n--remove-service=cockpit", equals: "-"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+</Tabs>
+
+## Guided lab: firewalls with firewalld
+
+Use `servera` as the server and `serverb` as the client. Keep a console open on `servera` in case you block SSH.
+
+<GuidedLab id="lc-lab-firewalld" title="Guided lab: firewalls with firewalld">
+  <LabStep title="Read the current firewall">
+
+```bash
+sudo firewall-cmd --state
+firewall-cmd --get-default-zone
+firewall-cmd --get-active-zones
+sudo firewall-cmd --list-all
+sudo nft list ruleset | head -n 30
+```
+
+Which zone is your interface in, and which services does it allow?
+
+  </LabStep>
+  <LabStep title="Open the web server">
+
+On `servera`, make sure `httpd` runs (`sudo systemctl enable --now httpd`). From `serverb`, run `curl -sI http://servera | head -n 1`. What error did you get? Then on `servera`:
+
+```bash
+sudo firewall-cmd --add-service=http
+```
+
+Try `curl` again from `serverb`. Then run `sudo firewall-cmd --reload` and try once more. Explain each result. Finally make it permanent the right way.
+
+  </LabStep>
+  <LabStep title="A port and a timeout">
+
+```bash
+sudo sed -i 's/^Listen 80$/Listen 80\nListen 8080/' /etc/httpd/conf/httpd.conf
+sudo semanage port -l | grep http_port_t
+sudo systemctl restart httpd
+sudo firewall-cmd --add-port=8080/tcp --timeout=2m
+```
+
+From `serverb`, `curl -sI http://servera:8080 | head -n 1` should work. Wait two minutes and try again. What happened? (`semanage` comes from the `policycoreutils-python-utils` package; port 8080 is already allowed by SELinux.)
+
+  </LabStep>
+  <LabStep title="Trust only your lab network for a service">
+
+Allow `cockpit` (port 9090) only from the lab network:
+
+```bash
+sudo firewall-cmd --permanent --remove-service=cockpit
+sudo firewall-cmd --permanent --zone=internal --add-source=192.168.122.0/24
+sudo firewall-cmd --permanent --zone=internal --add-service=cockpit
+sudo firewall-cmd --reload
+firewall-cmd --get-active-zones
+```
+
+Use your own lab network address. Can `serverb` still open `https://servera:9090`?
+
+  </LabStep>
+  <LabStep title="Block one address">
+
+Find `serverb`'s address, then on `servera`:
+
+```bash
+sudo firewall-cmd --add-rich-rule='rule family="ipv4" source address="SERVERB_IP" drop' --timeout=3m
+```
+
+From `serverb`, try `ping -c 2 servera` and `curl http://servera`. What did you see? Wait three minutes for the rule to expire.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- firewalld turns zones and services into nftables rules. Use only `firewall-cmd` (or Cockpit, or NetworkManager) to change them.
+- A packet's zone is chosen by source, then by interface, then the default zone.
+- Open **services** (`--add-service`) rather than raw ports where a service exists.
+- Commands without `--permanent` change only runtime; `--permanent` changes only the saved configuration until `--reload`. `--runtime-to-permanent` saves what you tested.
+- Rich rules handle single addresses; `--timeout` protects you while testing.
+
+## Check your understanding
+
+<MultipleChoice
+  id="lc-fw-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "A packet arrives on enp1s0 (zone public) from 192.168.122.40. The internal zone has the source 192.168.122.0/24. Which zone handles it?",
+      choices: ["public, because of the interface", "internal, because sources are checked first", "Both zones in turn", "The default zone"],
+      answer: 1,
+      why: "A matching source binding takes priority over the interface's zone.",
+    },
+    {
+      prompt: "You tested several runtime changes and they work. How do you keep them?",
+      choices: ["firewall-cmd --reload", "firewall-cmd --runtime-to-permanent", "systemctl restart firewalld", "Nothing; they are saved automatically"],
+      answer: 1,
+      why: "A reload or restart would throw the runtime changes away.",
+    },
+    {
+      prompt: "What is the difference between the drop and block zones?",
+      choices: [
+        "drop rejects with a message; block is silent",
+        "drop discards silently; block sends a rejection",
+        "They are identical",
+        "block only affects IPv6",
+      ],
+      answer: 1,
+      why: "A silent drop makes the sender wait for a timeout; a reject tells it at once.",
+    },
+    {
+      prompt: "Why prefer --add-service=https over --add-port=443/tcp?",
+      choices: [
+        "Ports cannot be removed later",
+        "Service names are easier to read and can cover several ports",
+        "Ports only work in the public zone",
+        "Services are faster",
+      ],
+      answer: 1,
+      why: "Both work. A service documents why the port is open and keeps related ports together.",
+    },
+    {
+      prompt: "You are about to add a rule over SSH that might lock you out. What protects you?",
+      choices: [
+        "Adding --permanent",
+        "Adding --timeout=5m to the runtime rule",
+        "Running firewall-cmd --reload first",
+        "Using the trusted zone",
+      ],
+      answer: 1,
+      why: "A runtime rule with a timeout removes itself, so a mistake fixes itself after a few minutes.",
+    },
+  ]}
+/>
+
+**Next:** [Rescue and Troubleshooting](./rescue-and-troubleshooting.mdx)

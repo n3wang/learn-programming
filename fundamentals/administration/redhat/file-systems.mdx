@@ -3,6 +3,9 @@ sidebar_position: 14
 title: "Accessing Linux File Systems"
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Red Hat System Administration I* (RH124, RHEL 7 Student Workbook) — Chapter 14, Lauber, Sweany, Kastl & Hacker
 
 # Accessing Linux File Systems
@@ -49,7 +52,7 @@ A mount point should be an empty directory. Mounting over a directory with files
 
 **target is busy:** `umount` fails while any process has a file open there or has its working directory inside. Find it with `lsof /mnt/data` or `fuser -vm /mnt/data`. Often it is your own shell: `cd` out first.
 
-To mount at every boot, add a line to `/etc/fstab` (covered in detail in RH134):
+To mount at every boot, add a line to `/etc/fstab` (covered in detail in [Partitions and File Systems](./partitions-and-filesystems.mdx)):
 
 ```text
 UUID=7a20...e1   /mnt/data   xfs   defaults   0 0
@@ -127,6 +130,258 @@ Tests that you list together must **all** match. Add `2>/dev/null` to hide "Perm
 />
 
 ## Practice
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which file system holds this path?"
+    heading="Which file system holds this path?"
+    anchor="which-file-system-holds-this-path-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`mounts is a vector of "DEVICE MOUNTPOINT" lines, like the output of findmnt. "/" is always mounted.
+
+holder(mounts, path) returns the device whose mount point is the longest one that contains path.
+
+- A mount point contains a path only at a directory boundary: /home contains /home/alice but not /homework.
+- path is absolute and has no trailing slash.
+- Return "DEVICE MOUNTPOINT".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string holder(const vector<string>& mounts, const string& path) {
+    for (const string& line : mounts) {
+        istringstream is(line);
+        string dev, point;
+        is >> dev >> point;
+        if (path.rfind(point, 0) == 0) return line;   // path starts with point
+    }
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    cout << holder(labio::nonblank(lines, 1), labio::trim(lines[0])) << endl;
+}
+`}
+    hint={`A mount point contains the path if it is "/", equals the path, or the path starts with point + "/". Keep the longest match.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string holder(const vector<string>& mounts, const string& path) {
+    string best_dev, best_point;
+    bool found = false;
+    for (const string& line : mounts) {
+        istringstream is(line);
+        string dev, point;
+        is >> dev >> point;
+        bool inside = point == "/" || path == point || path.rfind(point + "/", 0) == 0;
+        if (inside && (!found || point.size() > best_point.size())) {
+            best_dev = dev;
+            best_point = point;
+            found = true;
+        }
+    }
+    return best_dev + " " + best_point;
+}
+`}
+    tests={[
+      {name: "in home", stdin: "/home/alice/notes.txt\n/dev/vda3 /\n/dev/vda1 /boot\n/dev/vdb1 /home", equals: "/dev/vdb1 /home"},
+      {name: "on the root", stdin: "/etc/hosts\n/dev/vda3 /\n/dev/vda1 /boot\n/dev/vdb1 /home", equals: "/dev/vda3 /"},
+      {name: "not a prefix match", stdin: "/homework/a.txt\n/dev/vda3 /\n/dev/vdb1 /home", equals: "/dev/vda3 /"},
+      {name: "nested mounts", stdin: "/srv/data/archive/x\n/dev/vda3 /\n/dev/vdc1 /srv\n/dev/vdd1 /srv/data", equals: "/dev/vdd1 /srv/data"},
+      {name: "the mount point itself", stdin: "/boot\n/dev/vda3 /\n/dev/vda1 /boot", equals: "/dev/vda1 /boot"},
+    ]}
+  />
+  <CodeExercise
+    title="A small find"
+    heading="A small find"
+    anchor="a-small-find-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`find_files(files, tests) filters file records the way find does.
+
+Each file is "PATH TYPE SIZE OWNER" (TYPE is f or d, SIZE in bytes).
+
+tests is a vector of words such as {"-name", "*.log", "-size", "+1M", "-user", "alice", "-type", "f"}. All tests must match.
+
+- -name GLOB: the last part of PATH matches GLOB. Write your own matcher: * matches any run of characters (also none), ? matches exactly one.
+- -type f or -type d.
+- -user NAME.
+- -size N with a unit k (1024), M (1024*1024) or c (bytes). +N means larger than N units, -N smaller than N units, plain N exactly N units. Compare in exact bytes. (Real find rounds sizes up to whole units first; this exercise does not.)
+
+Return the matching paths in input order. The harness prints "no match" for an empty result.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> find_files(const vector<string>& files, const vector<string>& tests) {
+    vector<string> out;
+    for (const string& f : files) out.push_back(f.substr(0, f.find(' ')));
+    return out;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    vector<string> r = find_files(labio::nonblank(lines, 1), labio::words(lines[0]));
+    cout << (r.empty() ? string("no match") : labio::join(r, " ")) << endl;
+}
+`}
+    hint={`Read each record with an istringstream (path >> type >> size >> owner). For the glob, walk both strings and remember the position of the last * so you can retry from there. Use long long for sizes.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+// Wildcard match with * and ?, using backtracking to the last *.
+bool glob(const string& p, const string& s) {
+    size_t i = 0, j = 0, star = string::npos, mark = 0;
+    while (j < s.size()) {
+        if (i < p.size() && (p[i] == '?' || p[i] == s[j])) { i++; j++; }
+        else if (i < p.size() && p[i] == '*') { star = i++; mark = j; }
+        else if (star != string::npos) { i = star + 1; j = ++mark; }
+        else return false;
+    }
+    while (i < p.size() && p[i] == '*') i++;
+    return i == p.size();
+}
+
+bool size_ok(long long size, const string& spec) {
+    char sign = (spec[0] == '+' || spec[0] == '-') ? spec[0] : 0;
+    string body = spec.substr(sign ? 1 : 0);
+    char unit = body.back();
+    long long mult = unit == 'k' ? 1024 : unit == 'M' ? 1024 * 1024 : 1;
+    long long limit = stoll(body.substr(0, body.size() - 1)) * mult;
+    if (sign == '+') return size > limit;
+    if (sign == '-') return size < limit;
+    return size == limit;
+}
+
+vector<string> find_files(const vector<string>& files, const vector<string>& tests) {
+    vector<string> found;
+    for (const string& line : files) {
+        istringstream is(line);
+        string path, type, owner;
+        long long size;
+        is >> path >> type >> size >> owner;
+        string base = path.substr(path.find_last_of('/') + 1);
+        bool ok = true;
+        for (size_t i = 0; ok && i + 1 < tests.size(); i += 2) {
+            const string& test = tests[i];
+            const string& value = tests[i + 1];
+            if (test == "-name") ok = glob(value, base);
+            else if (test == "-type") ok = type == value;
+            else if (test == "-user") ok = owner == value;
+            else if (test == "-size") ok = size_ok(size, value);
+        }
+        if (ok) found.push_back(path);
+    }
+    return found;
+}
+`}
+    tests={[
+      {name: "by name", stdin: "-name *.log\n/var/log/messages f 5000 root\n/var/log/dnf.log f 9000 root\n/home/alice/app.log f 100 alice", equals: "/var/log/dnf.log /home/alice/app.log"},
+      {name: "name and owner", stdin: "-name *.log -user alice\n/var/log/dnf.log f 9000 root\n/home/alice/app.log f 100 alice", equals: "/home/alice/app.log"},
+      {name: "larger than 1M", stdin: "-size +1M\n/srv/big.iso f 5242880 root\n/srv/one.bin f 1048576 root\n/srv/small f 10 root", equals: "/srv/big.iso"},
+      {name: "smaller than 1k", stdin: "-size -1k -type f\n/tmp/a f 1023 bob\n/tmp/b f 1024 bob\n/tmp/dir d 10 bob", equals: "/tmp/a"},
+      {name: "directories only", stdin: "-type d\n/etc f 0 root\n/etc/ssh d 4096 root", equals: "/etc/ssh"},
+      {name: "name matches last part only", stdin: "-name ssh*\n/etc/ssh/sshd_config f 3600 root\n/usr/bin/scp f 100 root", equals: "/etc/ssh/sshd_config"},
+      {name: "nothing", stdin: "-user zoe\n/etc/hosts f 100 root", equals: "no match"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
 
 <ExerciseSet>
   <CodeExercise
@@ -245,6 +500,9 @@ def find(files, tests):
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Guided lab: accessing file systems
 

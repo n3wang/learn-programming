@@ -72,8 +72,8 @@ export default function ExerciseSet({children}) {
     }, []);
 
     return (
-        <div className={styles.set}>
-            <div className={styles.bar}>
+        <div className={styles.set} data-exercise-set="">
+            <div className={styles.bar} data-exercise-bar="">
                 <div className={styles.tiles} role="tablist" aria-label="Exercises">
                     {items.map((child, i) => {
                         const title = child.props?.title || `Exercise ${i + 1}`;
@@ -103,6 +103,7 @@ export default function ExerciseSet({children}) {
                     key={i}
                     id={itemAnchor(child) || undefined}
                     className={i === active ? styles.slide : styles.slideHidden}
+                    data-exercise-slide=""
                     hidden={i !== active}
                 >
                     {child}

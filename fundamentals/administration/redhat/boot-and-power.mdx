@@ -1,0 +1,640 @@
+---
+sidebar_position: 17
+title: "Booting, GRUB, and Power States"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+> **Source:** *Linux Cookbook*, 2nd ed. (O'Reilly, 2021) — Chapters 2, 3, 4 and 8, Carla Schroder. Builds on RH124 Chapter 8.
+
+# Booting, GRUB, and Power States
+
+RH124 showed how systemd starts services. This page covers what happens **before** systemd and how the machine is stopped: firmware, the GRUB boot loader, kernel options, boot targets, and the commands that shut down, reboot or suspend a system. You will need all of it the first time a server does not come back after a reboot.
+
+## From power button to login prompt
+
+| Stage | Who runs | What it does |
+|---|---|---|
+| 1. Firmware | BIOS or UEFI on the motherboard | Tests the hardware and picks a boot device |
+| 2. Boot loader | **GRUB 2** | Shows the menu, loads the kernel and the initramfs |
+| 3. Kernel | Linux | Finds the hardware, mounts the initramfs |
+| 4. initramfs | A small temporary root file system | Loads disk drivers, finds and mounts the real root file system |
+| 5. systemd | PID 1 | Starts all units needed to reach the default **target** |
+
+### Firmware: BIOS and UEFI
+
+Older PCs have a **BIOS**: a text menu, and boot code read from the first sector of the disk (the MBR). Since about 2012, PCs ship with **UEFI**, which reads boot programs from a small FAT partition, the **EFI System Partition**, mounted at `/boot/efi`. UEFI also supports **Secure Boot**, which only starts signed boot loaders; RHEL's are signed.
+
+<LessonFigure src="/img/linux-cookbook/fig-8-1.png" alt="A blue text-mode BIOS setup screen with menus for date, time and IDE drives" caption="A legacy BIOS setup utility: keyboard-only, text menus." maxWidth={560} />
+
+<LessonFigure src="/img/linux-cookbook/fig-8-2.png" alt="A graphical UEFI setup screen showing CPU, memory and boot options" caption="A UEFI setup screen: graphical, and with its own boot manager." maxWidth={560} />
+
+You enter the setup by pressing a key during the first seconds: often **F2**, **F12**, **Del** or **Esc**. From a running Linux system you can also run `systemctl reboot --firmware-setup`. Check which kind of firmware booted you:
+
+```bash
+[ -d /sys/firmware/efi ] && echo UEFI || echo BIOS
+efibootmgr -v          # UEFI only: the boot entries and their order
+```
+
+## GRUB 2
+
+GRUB shows a menu of kernels for a few seconds. The newest kernel is the default; older ones stay so you can go back if a new kernel fails.
+
+<LessonFigure src="/img/linux-cookbook/fig-2-1.png" alt="The openSUSE GRUB boot screen with a highlighted default entry" caption="A distribution's GRUB menu. RHEL's looks plainer, but the keys are the same." maxWidth={520} />
+
+| Key in the menu | Does |
+|---|---|
+| Up / Down | Choose an entry |
+| **e** | Edit the selected entry for **this boot only** |
+| **c** | Open the GRUB command line |
+| **Ctrl+X** (while editing) | Boot the edited entry |
+| **Esc** | Back to the menu, discarding the edit |
+
+<LessonFigure src="/img/linux-cookbook/fig-2-3.png" alt="A text-mode GRUB 2.04 menu listing several kernel versions and recovery modes" caption="Several installed kernels in one GRUB menu, with help text at the bottom." maxWidth={520} />
+
+### How RHEL builds the GRUB configuration
+
+Never edit `grub.cfg` by hand: it is generated. On RHEL each kernel has a small entry file in `/boot/loader/entries/` (the *BootLoaderSpec* format), and the general settings live in `/etc/default/grub`.
+
+| File | Purpose |
+|---|---|
+| `/etc/default/grub` | Timeout, default kernel options (`GRUB_CMDLINE_LINUX`), menu settings |
+| `/etc/grub.d/` | Scripts that generate the configuration |
+| `/boot/grub2/grub.cfg` | The generated file GRUB reads (on RHEL 9 also for UEFI systems) |
+| `/boot/loader/entries/*.conf` | One entry per installed kernel |
+
+```bash
+sudo grubby --default-kernel                    # which kernel boots by default
+sudo grubby --info=ALL | grep -E '^(index|kernel|args)'
+sudo grubby --set-default /boot/vmlinuz-5.14.0-362.el9.x86_64
+sudo grubby --update-kernel=ALL --args="console=ttyS0"      # add a kernel option
+sudo grubby --update-kernel=ALL --remove-args="rhgb quiet"  # show boot messages
+# after changing /etc/default/grub:
+sudo grub2-mkconfig -o /boot/grub2/grub.cfg
+```
+
+On Debian-family systems the same job is `update-grub`. Removing `rhgb quiet` replaces the graphical splash with the startup messages, which tell you where a boot hangs:
+
+<LessonFigure src="/img/linux-cookbook/fig-4-1.png" alt="Green OK markers next to systemd startup messages on a black console" caption="Startup messages with the splash screen turned off: one line per unit systemd starts." maxWidth={560} />
+
+### When GRUB cannot finish
+
+| Prompt | Meaning | First steps |
+|---|---|---|
+| `grub>` | GRUB loaded but found no usable configuration | `ls` to see disks, `set root=(hd0,gpt2)`, `linux /vmlinuz-… root=/dev/…`, `initrd /initramfs-…`, `boot` |
+| `grub rescue>` | GRUB cannot even find its own modules | Boot from rescue media and reinstall GRUB (see [Rescue and Troubleshooting](./rescue-and-troubleshooting.mdx)) |
+
+<LessonFigure src="/img/linux-cookbook/fig-2-11.png" alt="The GRUB command shell with a grub prompt" caption="The full GRUB shell, opened with c or reached when the configuration is missing." maxWidth={560} />
+
+<LessonFigure src="/img/linux-cookbook/fig-2-12.png" alt="An error that normal.mod was not found, followed by a grub rescue prompt" caption="The minimal rescue shell: GRUB cannot find normal.mod, so most commands are missing." maxWidth={560} />
+
+## Boot targets
+
+A **target** is a set of units that together make a system state. They replace the old *runlevels*.
+
+| Target | Old runlevel | State |
+|---|---|---|
+| `poweroff.target` | 0 | Off |
+| `rescue.target` | 1 | Single user: root shell, local file systems mounted, no network |
+| `multi-user.target` | 3 | Text logins and network services |
+| `graphical.target` | 5 | Also the graphical login |
+| `reboot.target` | 6 | Restart |
+| `emergency.target` | — | Root shell with `/` mounted **read-only**, almost nothing else |
+
+```bash
+systemctl get-default
+sudo systemctl set-default multi-user.target     # boot to text mode from now on
+sudo systemctl isolate multi-user.target         # switch now, without a reboot
+```
+
+For one boot only, press **e** in GRUB, add `systemd.unit=rescue.target` (or `emergency.target`) to the end of the line that starts with `linux`, and press **Ctrl+X**.
+
+### Why is the boot slow?
+
+```bash
+systemd-analyze                      # time spent in firmware, loader, kernel, user space
+systemd-analyze blame | head         # units that took longest
+systemd-analyze critical-chain       # the chain of units the boot waited for
+```
+
+## Shutting down, rebooting, sleeping
+
+| Command | Effect |
+|---|---|
+| `systemctl poweroff` | Stop everything and turn the power off |
+| `systemctl reboot` | Restart |
+| `systemctl suspend` | Sleep in RAM: fast to wake, needs power |
+| `systemctl hibernate` | Save RAM to swap and power off |
+| `shutdown -h +15 "Maintenance"` | Power off in 15 minutes, warning logged-in users |
+| `shutdown -r 23:30` | Reboot at 23:30 |
+| `shutdown -c` | Cancel a scheduled shutdown |
+| `halt`, `reboot`, `poweroff` | Short forms of the systemctl commands |
+
+On a text console, **Ctrl+Alt+Delete** reboots immediately. On a server you may not want that:
+
+```bash
+sudo systemctl mask ctrl-alt-del.target
+```
+
+To shut down on a schedule, use a root cron entry such as `30 22 * * 1-5 /usr/sbin/shutdown -h now`. To **start** a machine at a set time, UEFI firmware and the `rtcwake` command can program the hardware clock, and *Wake-on-LAN* lets another machine wake it over the network (`ethtool -s enp1s0 wol g` enables it on the card).
+
+<MultipleChoice
+  id="lc-boot-order"
+  title="Put it in order"
+  questions={[
+    {
+      type: 'order',
+      prompt: "Order the stages of a normal boot (top = first).",
+      items: [
+        "Firmware (BIOS or UEFI) tests the hardware and picks the boot device",
+        "GRUB shows its menu and loads the kernel and initramfs",
+        "The kernel starts and unpacks the initramfs",
+        "The initramfs mounts the real root file system",
+        "systemd starts the units of the default target",
+      ],
+      why: "Each stage loads the next one. systemd can only run once the real root file system, where it lives, is mounted.",
+    },
+  ]}
+/>
+
+## Practice
+
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="When will shutdown run?"
+    heading="When will shutdown run?"
+    anchor="when-will-shutdown-run-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`when(now, spec) returns the clock time (HH:MM) at which shutdown acts, given the current time now ("HH:MM") and its time argument spec.
+
+- "now" means now.
+- "+N" means N minutes from now.
+- "HH:MM" means that time today, or tomorrow if it is earlier than now (an equal time means now).
+
+Wrap past midnight. If the result is on the next day, add " tomorrow".`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string when(const string& now, const string& spec) {
+    return now;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> w = labio::words(labio::all());
+    cout << when(w[0], w[1]) << endl;
+}
+`}
+    hint={`Turn every time into minutes since midnight (stoi on the two parts). Use / and % by 1440 for the day and the clock, and snprintf with %02d for the output.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+int minutes(const string& hhmm) {
+    return stoi(hhmm.substr(0, 2)) * 60 + stoi(hhmm.substr(3, 2));
+}
+
+string when(const string& now, const string& spec) {
+    int start = minutes(now);
+    int target;
+    if (spec == "now") {
+        target = start;
+    } else if (spec[0] == '+') {
+        target = start + stoi(spec.substr(1));
+    } else {
+        target = minutes(spec);
+        if (target < start) target += 24 * 60;
+    }
+    int day = target / (24 * 60), rest = target % (24 * 60);
+    char buf[16];
+    snprintf(buf, sizeof buf, "%02d:%02d", rest / 60, rest % 60);
+    return string(buf) + (day >= 1 ? " tomorrow" : "");
+}
+`}
+    tests={[
+      {name: "now", stdin: "14:05 now", equals: "14:05"},
+      {name: "in 15 minutes", stdin: "14:05 +15", equals: "14:20"},
+      {name: "later today", stdin: "14:05 23:30", equals: "23:30"},
+      {name: "time already passed", stdin: "23:45 06:00", equals: "06:00 tomorrow"},
+      {name: "minutes past midnight", stdin: "23:50 +20", equals: "00:10 tomorrow"},
+      {name: "exactly now", stdin: "09:00 09:00", equals: "09:00"},
+    ]}
+  />
+  <CodeExercise
+    title="Edit the kernel command line like grubby"
+    heading="Edit the kernel command line like grubby"
+    anchor="edit-the-kernel-command-line-like-grubby-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`edit(args, add, remove) changes a kernel command line.
+
+- args, add and remove are strings of space-separated options, such as "ro rhgb quiet crashkernel=1G-4G:192M".
+- First remove: an option in remove without "=" removes every option with that name (with or without a value). An option with "=" removes only that exact option.
+- Then add: if an option with the same name exists, replace it in place; otherwise append it.
+- Keep the original order otherwise. remove and add may be "-" for nothing.
+
+A words() helper that splits on spaces is already in the starter.`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+// Split a string on spaces.
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+
+string edit(const string& args, const string& add, const string& remove) {
+    return args + " " + add;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string all() {
+    stringstream ss;
+    ss << cin.rdbuf();
+    string s = ss.str();
+    s.erase(remove(s.begin(), s.end(), '\\r'), s.end());
+    return s;
+}
+vector<string> split(const string& s, char sep) {
+    vector<string> v;
+    string cur;
+    for (char c : s) {
+        if (c == sep) { v.push_back(cur); cur.clear(); }
+        else cur += c;
+    }
+    v.push_back(cur);
+    return v;
+}
+vector<string> lines(const string& s) { return split(s, '\\n'); }
+vector<string> nonblank(const vector<string>& v, size_t from = 0) {
+    vector<string> out;
+    for (size_t i = from; i < v.size(); i++)
+        if (v[i].find_first_not_of(" \\t") != string::npos) out.push_back(v[i]);
+    return out;
+}
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+string join(const vector<string>& v, const string& sep) {
+    string out;
+    for (size_t i = 0; i < v.size(); i++) out += (i ? sep : "") + v[i];
+    return out;
+}
+string trim(const string& s) {
+    size_t a = s.find_first_not_of(" \\t\\n"), b = s.find_last_not_of(" \\t\\n");
+    return a == string::npos ? "" : s.substr(a, b - a + 1);
+}
+}  // namespace labio
+
+int main() {
+    vector<string> lines = labio::lines(labio::all());
+    cout << edit(lines[0], lines[1], lines[2]) << endl;
+}
+`}
+    hint={`An option's name is the part before '=' (substr(0, find('='))). Build a new vector for each removal; for each addition, loop by reference and overwrite the first option with the same name.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+// Split a string on spaces.
+vector<string> words(const string& s) {
+    istringstream is(s);
+    vector<string> v;
+    string w;
+    while (is >> w) v.push_back(w);
+    return v;
+}
+
+string opt_name(const string& opt) {
+    return opt.substr(0, opt.find('='));
+}
+
+string edit(const string& args, const string& add, const string& remove) {
+    vector<string> opts = words(args);
+    if (remove != "-") {
+        for (const string& r : words(remove)) {
+            bool exact = r.find('=') != string::npos;
+            vector<string> kept;
+            for (const string& o : opts) {
+                bool drop = exact ? o == r : opt_name(o) == r;
+                if (!drop) kept.push_back(o);
+            }
+            opts = kept;
+        }
+    }
+    if (add != "-") {
+        for (const string& a : words(add)) {
+            bool replaced = false;
+            for (string& o : opts) {
+                if (opt_name(o) == opt_name(a)) {
+                    o = a;
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced) opts.push_back(a);
+        }
+    }
+    string out;
+    for (size_t i = 0; i < opts.size(); i++) out += (i ? " " : "") + opts[i];
+    return out;
+}
+`}
+    tests={[
+      {name: "show boot messages", stdin: "ro crashkernel=auto rhgb quiet\n-\nrhgb quiet", equals: "ro crashkernel=auto"},
+      {name: "add a console", stdin: "ro rhgb quiet\nconsole=ttyS0\n-", equals: "ro rhgb quiet console=ttyS0"},
+      {name: "replace a value in place", stdin: "ro console=tty0 quiet\nconsole=ttyS0,115200\n-", equals: "ro console=ttyS0,115200 quiet"},
+      {name: "remove by name", stdin: "ro crashkernel=1G-4G:192M quiet\n-\ncrashkernel", equals: "ro quiet"},
+      {name: "remove exact only", stdin: "ro selinux=0 quiet\n-\nselinux=1", equals: "ro selinux=0 quiet"},
+      {name: "remove then add", stdin: "ro rhgb quiet\nsystemd.unit=rescue.target\nrhgb quiet", equals: "ro systemd.unit=rescue.target"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="When will shutdown run?"
+    heading="When will shutdown run?"
+    lang="python"
+    filename="main.py"
+    prompt={`when(now, spec) returns the clock time (HH:MM) at which shutdown acts, given the current time now ("HH:MM") and its time argument spec.
+
+- "now" means now.
+- "+N" means N minutes from now.
+- "HH:MM" means that time today, or tomorrow if it is earlier than now (an equal time means now).
+
+Wrap past midnight. If the result is on the next day, add " tomorrow".`}
+    starter={`def when(now, spec):
+    return now
+`}
+    wrapSuffix={`
+import sys
+now, spec = sys.stdin.read().split()
+print(when(now, spec))
+`}
+    hint={`Work in minutes since midnight: h * 60 + m. For "+N", add N; for a clock time, add 24 * 60 if it is earlier than now. Divide the result by 24 * 60 to see the day.`}
+    solution={`def minutes(hhmm):
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+def when(now, spec):
+    start = minutes(now)
+    if spec == "now":
+        target = start
+    elif spec.startswith("+"):
+        target = start + int(spec[1:])
+    else:
+        target = minutes(spec)
+        if target < start:
+            target += 24 * 60
+    day, rest = divmod(target, 24 * 60)
+    text = "%02d:%02d" % divmod(rest, 60)
+    return text + (" tomorrow" if day >= 1 else "")
+`}
+    tests={[
+      {name: "now", stdin: "14:05 now", equals: "14:05"},
+      {name: "in 15 minutes", stdin: "14:05 +15", equals: "14:20"},
+      {name: "later today", stdin: "14:05 23:30", equals: "23:30"},
+      {name: "time already passed", stdin: "23:45 06:00", equals: "06:00 tomorrow"},
+      {name: "minutes past midnight", stdin: "23:50 +20", equals: "00:10 tomorrow"},
+      {name: "exactly now", stdin: "09:00 09:00", equals: "09:00"},
+    ]}
+  />
+  <CodeExercise
+    title="Edit the kernel command line like grubby"
+    heading="Edit the kernel command line like grubby"
+    lang="python"
+    filename="main.py"
+    prompt={`edit(args, add, remove) changes a kernel command line.
+
+- args, add and remove are strings of space-separated options, such as "ro rhgb quiet crashkernel=1G-4G:192M".
+- First remove: an option in remove without "=" removes every option with that name (with or without a value). An option with "=" removes only that exact option.
+- Then add: if an option with the same name exists, replace it in place; otherwise append it.
+- Keep the original order otherwise. remove and add may be "-" for nothing.`}
+    starter={`def edit(args, add, remove):
+    return args + " " + add
+`}
+    wrapSuffix={`
+import sys
+lines = sys.stdin.read().split("\\n")
+args, add, remove = lines[0], lines[1], lines[2]
+print(edit(args, add, remove))
+`}
+    hint={`The name of an option is the part before "=". Turn args into a list, filter it, then for each added option look for the same name.`}
+    solution={`def name(opt):
+    return opt.split("=", 1)[0]
+
+def edit(args, add, remove):
+    opts = args.split()
+    for r in ([] if remove == "-" else remove.split()):
+        if "=" in r:
+            opts = [o for o in opts if o != r]
+        else:
+            opts = [o for o in opts if name(o) != r]
+    for a in ([] if add == "-" else add.split()):
+        for i, o in enumerate(opts):
+            if name(o) == name(a):
+                opts[i] = a
+                break
+        else:
+            opts.append(a)
+    return " ".join(opts)
+`}
+    tests={[
+      {name: "show boot messages", stdin: "ro crashkernel=auto rhgb quiet\n-\nrhgb quiet", equals: "ro crashkernel=auto"},
+      {name: "add a console", stdin: "ro rhgb quiet\nconsole=ttyS0\n-", equals: "ro rhgb quiet console=ttyS0"},
+      {name: "replace a value in place", stdin: "ro console=tty0 quiet\nconsole=ttyS0,115200\n-", equals: "ro console=ttyS0,115200 quiet"},
+      {name: "remove by name", stdin: "ro crashkernel=1G-4G:192M quiet\n-\ncrashkernel", equals: "ro quiet"},
+      {name: "remove exact only", stdin: "ro selinux=0 quiet\n-\nselinux=1", equals: "ro selinux=0 quiet"},
+      {name: "remove then add", stdin: "ro rhgb quiet\nsystemd.unit=rescue.target\nrhgb quiet", equals: "ro systemd.unit=rescue.target"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+</Tabs>
+
+## Guided lab: boot, GRUB and power
+
+Take a snapshot of `servera` first. Use the VM's console, not SSH, because you will watch the boot.
+
+<GuidedLab id="lc-lab-boot" title="Guided lab: booting, GRUB, and power states">
+  <LabStep title="Firmware and kernels">
+
+```bash
+[ -d /sys/firmware/efi ] && echo UEFI || echo BIOS
+sudo efibootmgr -v 2>/dev/null | head
+ls /boot /boot/loader/entries
+sudo grubby --default-kernel
+uname -r
+```
+
+Is your VM booted with BIOS or UEFI? How many kernels are installed? Is the running kernel the default one?
+
+  </LabStep>
+  <LabStep title="Show the boot messages">
+
+```bash
+sudo grubby --update-kernel=ALL --remove-args="rhgb quiet"
+sudo grubby --info=DEFAULT | grep args
+sudo reboot
+```
+
+Watch the console during the boot. Take a screenshot of the startup messages. Then run `systemd-analyze` and `systemd-analyze blame | head -n 5`. Which unit took longest?
+
+  </LabStep>
+  <LabStep title="Boot into a different target once">
+
+Reboot. In the GRUB menu press **e**, find the line starting with `linux`, add `systemd.unit=rescue.target` at its end and press **Ctrl+X**. Log in with the root password and run `systemctl get-default`, `ip -brief addr` and `findmnt /`. What is different from a normal boot? Type `systemctl default` to continue to the normal target.
+
+  </LabStep>
+  <LabStep title="The GRUB shell">
+
+Reboot again. In the menu press **c**. At the `grub>` prompt run `ls`, then `ls (hd0,gpt2)/` (or the partition holding `/boot`), and `help`. Press **Esc** to return to the menu. Which partition holds your kernels?
+
+  </LabStep>
+  <LabStep title="Default target and scheduled shutdown">
+
+```bash
+sudo systemctl set-default multi-user.target
+sudo reboot                      # you get a text login now
+sudo systemctl set-default graphical.target
+sudo shutdown -r +5 "Lab reboot"
+sudo shutdown -c
+sudo systemctl mask ctrl-alt-del.target
+```
+
+Press **Ctrl+Alt+Delete** on a text console. What happened? Unmask the target when you are done.
+
+  </LabStep>
+</GuidedLab>
+
+<FigureMatchGame preset="lc-boot" />
+
+## Takeaways
+
+- Firmware (BIOS or UEFI) → GRUB → kernel and initramfs → systemd → default target.
+- In GRUB, **e** edits an entry for one boot and **c** opens the command line.
+- On RHEL, change boot entries with `grubby`, and general settings in `/etc/default/grub` followed by `grub2-mkconfig`.
+- Targets replace runlevels: `get-default`, `set-default`, `isolate`; `rescue` and `emergency` for repairs.
+- `systemd-analyze blame` finds slow boots. `shutdown +N`/`HH:MM` schedules, and `shutdown -c` cancels.
+
+## Check your understanding
+
+<MultipleChoice
+  id="lc-boot-check"
+  title="Check your understanding"
+  questions={[
+    {
+      prompt: "You need a root shell where / is mounted read-only and almost nothing else runs. Which target do you boot?",
+      choices: ["rescue.target", "emergency.target", "multi-user.target", "poweroff.target"],
+      answer: 1,
+      why: "emergency.target is the most minimal. rescue.target mounts all local file systems read-write.",
+    },
+    {
+      prompt: "Why should you not edit /boot/grub2/grub.cfg directly?",
+      choices: [
+        "GRUB cannot read edited files",
+        "It is regenerated by grub2-mkconfig and kernel updates, and your edits would be lost",
+        "It is encrypted",
+        "Only UEFI systems use it",
+      ],
+      answer: 1,
+      why: "Make lasting changes with grubby or in /etc/default/grub, then regenerate.",
+    },
+    {
+      prompt: "A new kernel panics at boot. What is the quickest way to get the server running?",
+      choices: [
+        "Reinstall the system",
+        "Pick the previous kernel in the GRUB menu, then set it as default with grubby",
+        "Boot to rescue.target with the new kernel",
+        "Remove the initramfs",
+      ],
+      answer: 1,
+      why: "RHEL keeps older kernels installed for exactly this reason.",
+    },
+    {
+      prompt: "Which command switches a running system to text mode without rebooting?",
+      choices: [
+        "systemctl set-default multi-user.target",
+        "systemctl isolate multi-user.target",
+        "shutdown -r multi-user",
+        "grubby --text",
+      ],
+      answer: 1,
+      why: "isolate changes the current state. set-default only affects the next boot.",
+    },
+    {
+      prompt: "It is 23:00. What does shutdown -h 22:00 do?",
+      choices: [
+        "Shuts down immediately because the time has passed",
+        "Shuts down at 22:00 tomorrow",
+        "Refuses with an error",
+        "Shuts down in 22 minutes",
+      ],
+      answer: 1,
+      why: "A clock time that has already passed today means that time tomorrow.",
+    },
+  ]}
+/>
+
+**Next:** [Partitions and File Systems](./partitions-and-filesystems.mdx)

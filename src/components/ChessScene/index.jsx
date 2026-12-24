@@ -4,6 +4,7 @@ import Link from '@docusaurus/Link';
 import loadKing from './loadKing';
 import lessons from './lessons';
 import {getCodeLevel, getRandomExercise} from './progress';
+import PagePreviews from './PagePreviews';
 import styles from './styles.module.css';
 
 const ROTATION_THRESHOLD = Math.PI / 2; // ~90° of turning triggers a new suggestion
@@ -214,6 +215,7 @@ export default function ChessScene() {
     <div className={styles.stage}>
       {codeLevel > 0 && <div className={styles.level}>code lv{codeLevel}</div>}
       <div ref={mountRef} className={styles.canvasHost} />
+      <PagePreviews />
       <div className={styles.footer}>
         
         {lesson && (

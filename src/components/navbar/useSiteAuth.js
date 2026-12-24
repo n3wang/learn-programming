@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
   SITE_AUTH_CHANGE_EVENT,
+  SITE_AUTH_STORAGE_KEY,
   isAdminAuth,
   loginWithAccount,
   logoutSiteAuth,
@@ -18,8 +19,18 @@ export function useSiteAuth() {
     const sync = (event) => {
       setAuth(event?.detail?.auth || readSiteAuth());
     };
+    const syncOtherTab = (event) => {
+      if (event.key && event.key !== SITE_AUTH_STORAGE_KEY) {
+        return;
+      }
+      setAuth(readSiteAuth());
+    };
     window.addEventListener(SITE_AUTH_CHANGE_EVENT, sync);
-    return () => window.removeEventListener(SITE_AUTH_CHANGE_EVENT, sync);
+    window.addEventListener('storage', syncOtherTab);
+    return () => {
+      window.removeEventListener(SITE_AUTH_CHANGE_EVENT, sync);
+      window.removeEventListener('storage', syncOtherTab);
+    };
   }, []);
 
   const login = useCallback((account, password) => {
