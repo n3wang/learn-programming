@@ -17,11 +17,14 @@ import styles from '../javaApiDrill/javaApiDrill.module.css';
  * The Check streak engine, shared by every language:
  *   JavaApiDrillSimulator → packs in javaApiDrill/
  *   PyApiDrillSimulator   → packs in pyApiDrill/
+ *   CppApiDrillSimulator  → packs in cppApiDrill/
  * A wrapper picks the pack and passes one of these language settings.
  */
 export const DRILL_LANGS = {
   java: {id: 'java', file: 'Main.java'},
   python: {id: 'python', file: 'main.py'},
+  // Prism has no 'c++' alias, so the solution block needs its own name.
+  cpp: {id: 'c++', file: 'main.cpp', highlight: 'cpp'},
 };
 
 function shuffleChallenges(pack) {
@@ -873,7 +876,7 @@ export default function ApiDrillCore({pack, lang = DRILL_LANGS.java, title}) {
                     {copiedSol ? 'Copied' : 'Copy'}
                   </button>
                 </div>
-                <CodeBlock language={lang.id} className={styles.solutionCode} showLineNumbers={false}>
+                <CodeBlock language={lang.highlight || lang.id} className={styles.solutionCode} showLineNumbers={false}>
                   {(challenge.solution || '(none)').replace(/\n+$/, '')}
                 </CodeBlock>
               </div>

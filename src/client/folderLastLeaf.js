@@ -7,7 +7,7 @@
  * folder's last leaf, and as the last leaf of each parent folder.
  */
 
-import {normalizePath} from './sectionLastPage';
+import {isMiscPath, normalizePath} from './sectionLastPage';
 
 const STORAGE_KEY = 'lp.folderLastLeaf.v1';
 
@@ -141,6 +141,7 @@ export function getServerFolderLastLeaves() {
 export function rememberFolderLeaf(localPath) {
   const timed = readFolderBookmarkTimes();
   const path = normalizePath(localPath);
+  if (isMiscPath(path)) return publish(timed);
   const folders = ancestorFolders(path);
   let changed = false;
   folders.forEach((folder) => {

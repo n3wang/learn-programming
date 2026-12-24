@@ -25,7 +25,6 @@ const lessons = [
   {subject: 'iOS', title: 'Lesson Notes', to: '/ios/lesson-notes'},
   {subject: 'Game Dev', title: 'Welcome', to: '/game-dev/intro'},
   {subject: 'Math', title: 'Lesson Notes', to: '/math/lesson-notes'},
-  {subject: 'Misc', title: 'Student reports', to: '/misc/student-reports'},
   {
     subject: 'Algorithms',
     title: 'Manhattan Distance',

@@ -186,6 +186,8 @@ class Main{ //”class” is a keyword which is used to define a class.
 
 ```
 
+<KeywordMatch course="javaBasics" words={['int', 'String[] args', 'System.out.println', '//']} />
+
 ### Rules for Defining Variables
 It is important to follow the below guidelines to name a variable in java.
 

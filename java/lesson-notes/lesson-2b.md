@@ -79,6 +79,8 @@ public static void main(String args[]) {
   }
 }
 ```
+
+<KeywordMatch course="javaBasics" words={['float', '1.0f', '(int)d']} />
 Output
 ```
 val = 1

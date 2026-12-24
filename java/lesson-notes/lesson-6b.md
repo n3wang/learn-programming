@@ -21,6 +21,8 @@ class Main {
 
 ```
 
+<KeywordMatch course="javaBasics" words={['int i = 1', 'i<3', 'i++']} />
+
 <PistonRunner
   lang="java"
   interactive={false}

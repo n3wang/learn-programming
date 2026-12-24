@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * Verify the AI Engineering Check cards (src/components/interactive/pyApiDrill):
+ * Verify the Check cards of AI Engineering (src/components/interactive/pyApiDrill)
+ * and intermediate C++ (…/cppApiDrill):
  * every solution prints its expected output, every starter fails, and every
  * docs link loads and can (or cannot) be embedded as its flag says.
  *
  *   node scripts/verify-ai-checks.mjs            # cards + links
  *   node scripts/verify-ai-checks.mjs aie4       # cards whose id contains "aie4"
+ *   node scripts/verify-ai-checks.mjs cpp        # the C++ cards
  *   node scripts/verify-ai-checks.mjs --links    # links only
  *
  * Cards run on the site's own Piston runner (PISTON_URL overrides it), because
@@ -17,18 +19,25 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = path.join(ROOT, 'src/components/interactive/pyApiDrill');
 const PISTON = process.env.PISTON_URL || 'https://piston.l.l0l.in/api/v2/execute';
 const arg = process.argv[2] || '';
 
-// Node needs file extensions and ESM; load a temp copy of the pack.
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-checks-'));
-for (const f of fs.readdirSync(SRC).filter((n) => n.endsWith('.js'))) {
-  const code = fs.readFileSync(path.join(SRC, f), 'utf8').replace(/from '(\.\/\w+)'/g, "from '$1.mjs'");
-  fs.writeFileSync(path.join(tmp, f.replace(/\.js$/, '.mjs')), code);
+/** Node needs file extensions and ESM; load a temp copy of a drill folder. */
+async function loadPacks(folder) {
+  const src = path.join(ROOT, 'src/components/interactive', folder);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-checks-'));
+  for (const f of fs.readdirSync(src).filter((n) => n.endsWith('.js'))) {
+    const code = fs.readFileSync(path.join(src, f), 'utf8').replace(/from '(\.\/\w+)'/g, "from '$1.mjs'");
+    fs.writeFileSync(path.join(tmp, f.replace(/\.js$/, '.mjs')), code);
+  }
+  const {DRILL_PACKS} = await import(pathToFileURL(path.join(tmp, 'packs.mjs')).href);
+  fs.rmSync(tmp, {recursive: true, force: true});
+  return Object.values(DRILL_PACKS);
 }
-const {DRILL_PACKS} = await import(pathToFileURL(path.join(tmp, 'packs.mjs')).href);
-fs.rmSync(tmp, {recursive: true, force: true});
+const DRILLS = [
+  {lang: 'python', file: 'main.py', packs: await loadPacks('pyApiDrill')},
+  {lang: 'c++', file: 'main.cpp', packs: await loadPacks('cppApiDrill')},
+];
 
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
 let failures = 0;
@@ -54,17 +63,20 @@ async function fetchPage(url) {
   return next ? fetchPage(new URL(next[1], res.url).href) : {res, html};
 }
 
-async function run(content) {
+async function run({language, file}, content) {
   const res = await fetch(PISTON, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({language: 'python', version: '*', files: [{name: 'main.py', content}], run_timeout: 15000, run_cpu_time: 10000}),
+    body: JSON.stringify({language, version: '*', files: [{name: file, content}], run_timeout: 15000, run_cpu_time: 10000}),
   });
   if (!res.ok) throw new Error(`runner: HTTP ${res.status}`);
-  return (await res.json()).run;
+  const {run: ran, compile} = await res.json();
+  if (compile?.code) return {code: compile.code, stdout: '', stderr: compile.stderr || compile.output || ''};
+  return ran;
 }
 
-const cards = Object.values(DRILL_PACKS).flatMap((p) => p.challenges);
+const cards = DRILLS.flatMap(({lang, file, packs}) =>
+  packs.flatMap((p) => p.challenges.map((c) => ({...c, language: lang, file}))));
 if (arg !== '--links') {
   const seen = new Set();
   await eachParallel(cards.filter((x) => x.id.includes(arg)), async (c) => {
@@ -72,27 +84,30 @@ if (arg !== '--links') {
     if (seen.has(c.id)) problems.push('duplicate id');
     seen.add(c.id);
     const want = c.tests[0].equals;
-    const good = await run(c.solution);
+    const good = await run(c, c.solution);
     if (good.code !== 0 || norm(good.stdout) !== norm(want)) {
       problems.push(`solution: want ${JSON.stringify(want)}`, `got ${JSON.stringify(good.stdout + good.stderr.slice(-400))}`);
     }
-    if (norm((await run(c.starter)).stdout) === norm(want)) problems.push('starter already passes');
+    if (norm((await run(c, c.starter)).stdout) === norm(want)) problems.push('starter already passes');
     for (const s of c.sourceChecks) {
       const re = new RegExp(s.pattern, s.flags || '');
-      if (!re.test(c.solution)) problems.push(`solution fails source check "${s.name}"`);
+      if (re.test(c.solution) !== (s.must !== false)) problems.push(`solution fails source check "${s.name}"`);
     }
     report(c.id, problems);
   });
 }
 
 if (!arg || arg === '--links') {
-  const apiDocs = Object.values(DRILL_PACKS)[0].apiDocs;
-  const used = new Set(cards.map((c) => c.api));
-  report('every card has docs, every docs entry is used', [
-    ...[...used].filter((a) => !apiDocs[a]).map((a) => `no docs: ${a}`),
-    ...Object.keys(apiDocs).filter((a) => !used.has(a)).map((a) => `unused docs: ${a}`),
-  ]);
-  const links = new Map(Object.values(apiDocs).flatMap((d) => d.links).map((l) => [l.url, l]));
+  const links = new Map();
+  for (const {lang, packs} of DRILLS) {
+    const {apiDocs} = packs[0];
+    const used = new Set(packs.flatMap((p) => p.challenges).map((c) => c.api));
+    report(`${lang}: every card has docs, every docs entry is used`, [
+      ...[...used].filter((a) => !apiDocs[a]).map((a) => `no docs: ${a}`),
+      ...Object.keys(apiDocs).filter((a) => !used.has(a)).map((a) => `unused docs: ${a}`),
+    ]);
+    Object.values(apiDocs).flatMap((d) => d.links).forEach((l) => links.set(l.url, l));
+  }
   await eachParallel(links.values(), async ({url, embed}) => {
     const problems = [];
     try {

@@ -42,6 +42,8 @@ model = AutoModelForSequenceClassification.from_pretrained(model_id, num_labels=
 tokenizer = AutoTokenizer.from_pretrained(model_id)
 ```
 
+<KeywordMatch words={['load_dataset', 'AutoModelForSequenceClassification', 'num_labels', 'AutoTokenizer']} />
+
 Tokenization looks like any other Hugging Face pipeline, plus a `DataCollator` that pads each batch to its longest sequence rather than a fixed global length:
 
 ```python
@@ -59,6 +61,8 @@ tokenized_train = train_data.map(preprocess_function, batched=True)
 tokenized_test = test_data.map(preprocess_function, batched=True)
 ```
 
+<KeywordMatch words={['DataCollatorWithPadding', 'truncation=True', '.map', 'batched=True']} />
+
 An evaluation metric ties it together — F1 here, so overfitting shows up as train/eval divergence during training:
 
 ```python
@@ -73,6 +77,8 @@ def compute_metrics(eval_pred):
     f1 = load_f1.compute(predictions=predictions, references=labels)["f1"]
     return {"f1": f1}
 ```
+
+<KeywordMatch words={['logits', 'np.argmax', 'axis=-1', 'load_metric', 'load_f1.compute']} />
 
 `TrainingArguments` defines the hyperparameters; `Trainer` runs the actual loop:
 
@@ -102,6 +108,8 @@ trainer = Trainer(
    compute_metrics=compute_metrics,
 )
 ```
+
+<KeywordMatch words={['TrainingArguments', 'learning_rate', 'weight_decay', 'save_strategy', 'Trainer']} />
 
 ```python
 trainer.evaluate()
@@ -178,6 +186,8 @@ trainer.evaluate()
  'eval_steps_per_second': 16.677,
  'epoch': 1.0}
 ```
+
+<KeywordMatch words={['named_parameters', 'name.startswith', 'requires_grad', 'trainer.train', 'trainer.evaluate']} />
 
 Training is noticeably faster — but F1 drops all the way to **0.63**, down from 0.85. The classification head alone, working from BERT's un-adapted general-purpose representations, just can't recover what fine-tuning the full model gave up.
 
@@ -294,6 +304,8 @@ from setfit import SetFitModel
 model = SetFitModel.from_pretrained("sentence-transformers/all-mpnet-base-v2")
 ```
 
+<KeywordMatch words={['sample_dataset', 'num_samples=16', 'SetFitModel']} />
+
 ```python
 from setfit import TrainingArguments as SetFitTrainingArguments
 from setfit import Trainer as SetFitTrainer
@@ -325,6 +337,8 @@ trainer.train()
   Num epochs = 3
   Total optimization steps = 240
 ```
+
+<KeywordMatch words={['SetFitTrainingArguments', 'num_epochs', 'num_iterations', 'SetFitTrainer', 'metric="f1"']} />
 
 That 1,280 comes from 20 pair combinations generated per sample × 32 samples = 640, doubled to 1,280 to account for both positive and negative pairs — a substantial contrastive training set generated from just 32 labeled sentences.
 
@@ -417,6 +431,8 @@ print("Sample negative pair:", negative[0])
 `}
 />
 
+<KeywordMatch words={['combinations', 'positive_pairs', 'negative_pairs']} />
+
 </details>
 
 ---
@@ -462,6 +478,8 @@ data_collator = DataCollatorForLanguageModeling(
     mlm_probability=0.15
 )
 ```
+
+<KeywordMatch words={['AutoModelForMaskedLM', 'remove_columns', 'DataCollatorForLanguageModeling', 'mlm=True', 'mlm_probability']} />
 
 :::tip Token masking vs. whole-word masking
 Randomly masking 15% of *tokens* can end up masking only part of a word (e.g. masking `##r` out of `home` + `##r`, without masking `home`). **Whole-word masking** masks every sub-token of a chosen word together, which is a harder — and generally more effective — prediction task, at the cost of slower convergence. `DataCollatorForWholeWordMask` swaps in for this; the example here sticks with plain token masking for faster training.
@@ -525,6 +543,8 @@ for pred in preds:
 >>> What a horrible day!
 >>> What a horrible thought!
 ```
+
+<KeywordMatch words={['save_pretrained', '"fill-mask"', '[MASK]', 'pred[\'sequence\']']} />
 
 ```python
 # Load and create predictions
@@ -627,6 +647,8 @@ label2id = {
 id2label = {index: label for label, index in label2id.items()}
 ```
 
+<KeywordMatch words={['"conll2003"', 'label2id', 'id2label', '"B-PER"', '"I-PER"']} />
+
 `B-` (beginning) marks the *start* of an entity phrase; `I-` (inside) marks tokens continuing that same phrase. In the example above, `Dean` is tagged `B-PER` and `Palmer` is tagged `I-PER` — together, that's how the model knows "Dean Palmer" is *one* person, not two separate entities.
 
 ### Aligning labels with subword tokens
@@ -657,6 +679,8 @@ sub_tokens
 ```
 ['[CLS]', 'Dean', 'Palmer', 'hit', 'his', '30th', 'home', '##r', 'for', 'the', 'Rangers', '.', '[SEP]']
 ```
+
+<KeywordMatch words={['AutoModelForTokenClassification', 'is_split_into_words', 'convert_ids_to_tokens']} />
 
 Consider a name like "Maarten" tagged `B-PER`, tokenized into `Ma`, `##arte`, `##n`. Giving all three sub-tokens the label `B-PER` would incorrectly imply three separate people; instead, only the *first* sub-token of a split word keeps the original `B-` label, and any continuation sub-tokens get the corresponding `I-` label:
 
@@ -693,6 +717,8 @@ def align_labels(examples):
 
 tokenized = dataset.map(align_labels, batched=True)
 ```
+
+<KeywordMatch words={['word_ids', 'previous_word_idx', '-100', 'updated_label % 2 == 1']} />
 
 Special tokens like `[CLS]` and `[SEP]` get the sentinel label `-100`, which the loss function is configured to ignore entirely — those positions never contribute to training or evaluation:
 
@@ -735,6 +761,8 @@ def compute_metrics(eval_pred):
     results = seqeval.compute(predictions=true_predictions, references=true_labels)
     return {"f1": results["overall_f1"]}
 ```
+
+<KeywordMatch words={['evaluate.load', '"seqeval"', 'axis=2', '"overall_f1"']} />
 
 ### Fine-tuning for NER
 
@@ -790,6 +818,8 @@ token_classifier("My name is Maarten.")
  {'entity': 'I-PER', 'score': 0.9928328, 'index': 5, 'word': '##arte', 'start': 13, 'end': 17},
  {'entity': 'I-PER', 'score': 0.9954301, 'index': 6, 'word': '##n', 'start': 17, 'end': 18}]
 ```
+
+<KeywordMatch words={['DataCollatorForTokenClassification', 'trainer.save_model', '"token-classification"']} />
 
 All three sub-tokens of "Maarten" get correctly tagged as a person — `B-PER` on the first, `I-PER` continuing through the rest — exactly the label-alignment scheme set up during preprocessing, now working end-to-end at inference time.
 

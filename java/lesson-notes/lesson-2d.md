@@ -75,6 +75,8 @@ public class Main
 }
 ```
 
+<KeywordMatch course="javaBasics" words={['char', 'Character.toUpperCase', 'Character.toLowerCase']} />
+
 
 <details>
 <summary>
