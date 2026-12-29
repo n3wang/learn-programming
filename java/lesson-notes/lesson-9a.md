@@ -59,6 +59,8 @@ public static int square(int n) {
   return n * n;
 }
 ```
+
+<KeywordMatch course="javaBasics" words={['int square', '(int n)', 'return', 'square(4)']} />
 - **Return type** — what kind of value comes back out (`int`, `double`, `String`, or `void` for nothing).
 - **Name** — how you call it, e.g. `square(...)`.
 - **Parameter(s)** — the inputs it needs, listed in parentheses. `n` here is a **parameter**; the `4` you pass in when calling is the **argument**.

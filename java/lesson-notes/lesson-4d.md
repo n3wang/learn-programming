@@ -75,6 +75,8 @@ System.out.println(s1.compareTo(s2)); //0 because both are equal
 System.out.println(s1.compareTo(s3)); //7 because "h" is 7 times greater than "a" 
 System.out.println(s1.compareTo(s4)); //-6 because "h" is 6 times lower than "n" 
 ```
+
+<KeywordMatch course="javaBasics" words={['.equals(', 'equalsIgnoreCase', 'compareTo']} />
 <details>
 <summary>
 🧪 Try the code out~!

@@ -3,6 +3,9 @@ sidebar_position: 11
 title: CPU Virtualization Summary
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 11, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -188,10 +191,156 @@ The Student’s best line: the OS is **paranoid but pragmatic**.
 
 One quick **Python** drill: is each item a **mechanism** (how) or **policy** (which)?
 
-<ExerciseSet
-  title="Exercise"
-  description="Mechanism vs policy — the split from Ch. 4."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Compare three schedulers"
+    heading="Compare three schedulers"
+    anchor="compare-three-schedulers-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`All jobs arrive at time 0. Run them on one CPU under a policy:
+
+- fifo: in the given order, each to completion
+- sjf: shortest first, each to completion (lowest index on a tie)
+- rr: round robin in the given order with a quantum of 1
+
+Return the sums over all jobs as "turnaround=X response=Y". Response is the time of a job's first tick. Turnaround is its completion time.
+
+Compare the results for the same jobs: which policy wins on each metric?
+
+Example: compare_policy("fifo", {10, 2, 3}) returns "turnaround=37 response=22"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string compare_policy(const string& policy, const vector<int>& lengths) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::line();
+    auto arg1 = labio::ints(labio::line());
+    cout << compare_policy(arg0, arg1) << endl;
+}
+`}
+    hint={`Treat fifo and sjf as one case: build an order, sort it for sjf, then run it. For rr, use a queue of indexes.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string compare_policy(const string& policy, const vector<int>& lengths) {
+    int n = lengths.size(), now = 0, turnaround = 0, response = 0;
+    vector<int> order(n);
+    iota(order.begin(), order.end(), 0);
+    if (policy == "sjf")
+        stable_sort(order.begin(), order.end(), [&](int a, int b) { return lengths[a] < lengths[b]; });
+    vector<int> left = lengths;
+    deque<int> ready(order.begin(), order.end());
+    while (!ready.empty()) {
+        int j = ready.front();
+        ready.pop_front();
+        if (left[j] == lengths[j]) response += now;
+        int run = policy == "rr" ? 1 : left[j];
+        now += run;
+        left[j] -= run;
+        if (left[j] == 0) turnaround += now;
+        else ready.push_back(j);
+    }
+    return "turnaround=" + to_string(turnaround) + " response=" + to_string(response);
+}
+`}
+    tests={[
+      {name: "FIFO convoy", stdin: "fifo\n10 2 3", equals: "turnaround=37 response=22"},
+      {name: "SJF on the same jobs", stdin: "sjf\n10 2 3", equals: "turnaround=22 response=7"},
+      {name: "RR on the same jobs", stdin: "rr\n10 2 3", equals: "turnaround=28 response=3"},
+      {name: "RR with equal jobs", stdin: "rr\n3 3 3", equals: "turnaround=24 response=3"},
+      {name: "SJF with a tie", stdin: "sjf\n2 1 2", equals: "turnaround=9 response=4"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Compare three schedulers"
+    heading="Compare three schedulers"
+    lang="python"
+    filename="main.py"
+    prompt={`All jobs arrive at time 0. Run them on one CPU under a policy:
+
+- fifo: in the given order, each to completion
+- sjf: shortest first, each to completion (lowest index on a tie)
+- rr: round robin in the given order with a quantum of 1
+
+Return the sums over all jobs as "turnaround=X response=Y". Response is the time of a job's first tick. Turnaround is its completion time.
+
+Compare the results for the same jobs: which policy wins on each metric?
+
+Example: compare_policy("fifo", [10, 2, 3]) returns "turnaround=37 response=22"`}
+    starter={`def compare_policy(policy, lengths):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = compare_policy(
+    _lines[0],
+    [int(x) for x in _lines[1].split()],
+)
+print(_result)
+`}
+    hint={`Treat fifo and sjf as one case: build an order, sort it for sjf, then run it. For rr, use a queue of indexes.`}
+    solution={`def compare_policy(policy, lengths):
+    ready = list(range(len(lengths)))
+    if policy == "sjf":
+        ready.sort(key=lambda i: lengths[i])
+    left = list(lengths)
+    now = turnaround = response = 0
+    while ready:
+        j = ready.pop(0)
+        if left[j] == lengths[j]:
+            response += now
+        run = 1 if policy == "rr" else left[j]
+        now += run
+        left[j] -= run
+        if left[j] == 0:
+            turnaround += now
+        else:
+            ready.append(j)
+    return "turnaround=" + str(turnaround) + " response=" + str(response)
+`}
+    tests={[
+      {name: "FIFO convoy", stdin: "fifo\n10 2 3", equals: "turnaround=37 response=22"},
+      {name: "SJF on the same jobs", stdin: "sjf\n10 2 3", equals: "turnaround=22 response=7"},
+      {name: "RR on the same jobs", stdin: "rr\n10 2 3", equals: "turnaround=28 response=3"},
+      {name: "RR with equal jobs", stdin: "rr\n3 3 3", equals: "turnaround=24 response=3"},
+      {name: "SJF with a tie", stdin: "sjf\n2 1 2", equals: "turnaround=9 response=4"},
+    ]}
+  />
   <CodeExercise
     title="mechanism or policy"
     heading="Challenge: layer_of"
@@ -234,6 +383,9 @@ def layer_of(name):
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Where you’ve been (links)
 

@@ -3,6 +3,9 @@ sidebar_position: 28
 title: Locks
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 28, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -202,7 +205,435 @@ High-priority spinner blocked on low-priority holder → hang (Pathfinder). Miti
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="TAS acquire, ticket turns, and lock evaluation helpers.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Broken flag versus test-and-set"
+    heading="Broken flag versus test-and-set"
+    anchor="broken-flag-versus-test-and-set-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Each thread takes a spin lock, enters the critical section, and releases the lock. The shared flag starts at 0. schedule lists which thread runs its next step. Each step is atomic:
+
+kind "flag" (the broken lock):
+1. test: if flag is 0, go to step 2. Otherwise stay here (spin).
+2. set flag to 1 and enter the critical section.
+3. leave the critical section and set flag to 0. The thread is done.
+
+kind "tas":
+1. TestAndSet: old = flag, flag = 1. If old was 0, enter the critical section. Otherwise stay here (spin).
+2. leave the critical section and set flag to 0. The thread is done.
+
+Skip entries for threads that are done. Return the largest number of threads that were in the critical section at the same time.
+
+Example: max_in_section("flag", 2, {0, 1, 0, 1}) returns 2`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+int max_in_section(const string& kind, int threads, const vector<int>& schedule) {
+    // TODO
+    return 0;
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::line();
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::ints(labio::line());
+    cout << max_in_section(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`Give each thread a state: trying, saw_free (only for the broken lock), inside, done. In C++ you can write the atomic step as flag.exchange(1) on an atomic<int>.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+int max_in_section(const string& kind, int threads, const vector<int>& schedule) {
+    enum State { TRYING, SAW_FREE, INSIDE, DONE };
+    atomic<int> flag{0};
+    vector<State> state(threads, TRYING);
+    int inside = 0, most = 0;
+    for (int t : schedule) {
+        if (state[t] == TRYING && kind == "tas") {
+            if (flag.exchange(1) == 0) {
+                state[t] = INSIDE;
+                inside++;
+            }
+        } else if (state[t] == TRYING) {
+            if (flag.load() == 0) state[t] = SAW_FREE;
+        } else if (state[t] == SAW_FREE) {
+            flag.store(1);
+            state[t] = INSIDE;
+            inside++;
+        } else if (state[t] == INSIDE) {
+            inside--;
+            flag.store(0);
+            state[t] = DONE;
+        }
+        most = max(most, inside);
+    }
+    return most;
+}
+`}
+    tests={[
+      {name: "unlucky interrupt breaks the flag", stdin: "flag\n2\n0 1 0 1", equals: "2"},
+      {name: "lucky schedule hides the bug", stdin: "flag\n2\n0 0 0 1 1 1", equals: "1"},
+      {name: "test-and-set, same schedule", stdin: "tas\n2\n0 1 0 1", equals: "1"},
+      {name: "three threads see a free flag", stdin: "flag\n3\n0 1 2 0 1 2", equals: "3"},
+      {name: "test-and-set with three threads", stdin: "tas\n3\n0 1 2 1 0 2 1 2 1", equals: "1"},
+      {name: "nobody runs", stdin: "tas\n2\n", equals: "0"},
+    ]}
+  />
+  <CodeExercise
+    title="Build a ticket lock"
+    heading="Build a ticket lock"
+    anchor="build-a-ticket-lock-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Implement a ticket lock with two counters, ticket and turn, both starting at 0.
+
+- "L2": thread 2 calls lock. It takes a ticket with FetchAndAdd(ticket). If its number equals turn, it owns the lock. Otherwise it spins.
+- "U": the owner calls unlock, which adds 1 to turn. The thread with that number, if there is one, now owns the lock.
+
+Return the thread that owns the lock after each event, or "-" if the lock is free. A thread never calls lock while it holds the lock or waits for it, and U occurs only when the lock is held.
+
+Example: ticket_lock({"L1", "L2", "L3", "U", "U", "U"}) returns {"1", "1", "1", "2", "3", "-"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> ticket_lock(const vector<string>& events) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::words(labio::line());
+    auto result = ticket_lock(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`FetchAndAdd returns the old value: fetch_add(1) in C++. Remember which thread has which number in a vector indexed by ticket number.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> ticket_lock(const vector<string>& events) {
+    atomic<int> ticket{0}, turn{0};
+    vector<string> holder;  // holder[number] = thread that drew this number
+    vector<string> out;
+    for (const string& event : events) {
+        if (event[0] == 'L') {
+            int my_turn = ticket.fetch_add(1);
+            holder.resize(my_turn + 1);
+            holder[my_turn] = event.substr(1);
+        } else {
+            turn.fetch_add(1);
+        }
+        int now = turn.load();
+        out.push_back(now < ticket.load() ? holder[now] : "-");
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "served in order of arrival", stdin: "L1 L2 L3 U U U", equals: "1 1 1 2 3 -"},
+      {name: "free between two uses", stdin: "L7 U L8 U", equals: "7 - 8 -"},
+      {name: "rejoining goes to the back", stdin: "L1 L2 U L1 U U", equals: "1 1 2 2 1 -"},
+      {name: "one owner, many waiters", stdin: "L5 L4 L3 L2 U", equals: "5 5 5 5 4"},
+    ]}
+  />
+  <CodeExercise
+    title="Sleep instead of spinning"
+    heading="Sleep instead of spinning"
+    anchor="sleep-instead-of-spinning-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Implement the queue lock with park and unpark. There is a flag, and a FIFO queue of sleeping threads.
+
+- "L2": thread 2 calls lock. If the flag is 0, set it to 1 and output "run2". Otherwise the thread joins the queue and sleeps: output "park2".
+- "U": the owner calls unlock. If the queue is empty, set the flag to 0 and output "free". Otherwise wake the first sleeper and output "unpark" and its number. The flag stays 1, because the lock passes directly to that thread.
+
+U occurs only when the lock is held. Return the outputs.
+
+Example: park_lock({"L1", "U", "L2", "U"}) returns {"run1", "free", "run2", "free"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> park_lock(const vector<string>& events) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::words(labio::line());
+    auto result = park_lock(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Do not clear the flag when you wake a thread. If you did, another thread could take the lock before the woken one runs.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> park_lock(const vector<string>& events) {
+    bool flag = false;
+    queue<string> sleepers;
+    vector<string> out;
+    for (const string& event : events) {
+        string id = event.substr(1);
+        if (event[0] == 'L') {
+            if (!flag) {
+                flag = true;
+                out.push_back("run" + id);
+            } else {
+                sleepers.push(id);
+                out.push_back("park" + id);
+            }
+        } else if (sleepers.empty()) {
+            flag = false;
+            out.push_back("free");
+        } else {
+            out.push_back("unpark" + sleepers.front());
+            sleepers.pop();
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "no contention", stdin: "L1 U L2 U", equals: "run1 free run2 free"},
+      {name: "lock is handed over", stdin: "L1 L2 U U", equals: "run1 park2 unpark2 free"},
+      {name: "newcomer cannot jump in", stdin: "L1 L2 U L3 U U", equals: "run1 park2 unpark2 park3 unpark3 free"},
+      {name: "long queue", stdin: "L1 L2 L3 L4 U U U U", equals: "run1 park2 park3 park4 unpark2 unpark3 unpark4 free"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Broken flag versus test-and-set"
+    heading="Broken flag versus test-and-set"
+    lang="python"
+    filename="main.py"
+    prompt={`Each thread takes a spin lock, enters the critical section, and releases the lock. The shared flag starts at 0. schedule lists which thread runs its next step. Each step is atomic:
+
+kind "flag" (the broken lock):
+1. test: if flag is 0, go to step 2. Otherwise stay here (spin).
+2. set flag to 1 and enter the critical section.
+3. leave the critical section and set flag to 0. The thread is done.
+
+kind "tas":
+1. TestAndSet: old = flag, flag = 1. If old was 0, enter the critical section. Otherwise stay here (spin).
+2. leave the critical section and set flag to 0. The thread is done.
+
+Skip entries for threads that are done. Return the largest number of threads that were in the critical section at the same time.
+
+Example: max_in_section("flag", 2, [0, 1, 0, 1]) returns 2`}
+    starter={`def max_in_section(kind, threads, schedule):
+    # TODO
+    return 0
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = max_in_section(
+    _lines[0],
+    int(_lines[1]),
+    [int(x) for x in _lines[2].split()],
+)
+print(_result)
+`}
+    hint={`Give each thread a state: trying, saw_free (only for the broken lock), inside, done. In C++ you can write the atomic step as flag.exchange(1) on an atomic<int>.`}
+    solution={`def max_in_section(kind, threads, schedule):
+    flag, inside, most = 0, 0, 0
+    state = ["trying"] * threads
+    for t in schedule:
+        if state[t] == "trying" and kind == "tas":
+            old, flag = flag, 1  # one atomic step
+            if old == 0:
+                state[t] = "inside"
+                inside += 1
+        elif state[t] == "trying":
+            if flag == 0:
+                state[t] = "saw_free"
+        elif state[t] == "saw_free":
+            flag = 1
+            state[t] = "inside"
+            inside += 1
+        elif state[t] == "inside":
+            inside -= 1
+            flag = 0
+            state[t] = "done"
+        most = max(most, inside)
+    return most
+`}
+    tests={[
+      {name: "unlucky interrupt breaks the flag", stdin: "flag\n2\n0 1 0 1", equals: "2"},
+      {name: "lucky schedule hides the bug", stdin: "flag\n2\n0 0 0 1 1 1", equals: "1"},
+      {name: "test-and-set, same schedule", stdin: "tas\n2\n0 1 0 1", equals: "1"},
+      {name: "three threads see a free flag", stdin: "flag\n3\n0 1 2 0 1 2", equals: "3"},
+      {name: "test-and-set with three threads", stdin: "tas\n3\n0 1 2 1 0 2 1 2 1", equals: "1"},
+      {name: "nobody runs", stdin: "tas\n2\n", equals: "0"},
+    ]}
+  />
+  <CodeExercise
+    title="Build a ticket lock"
+    heading="Build a ticket lock"
+    lang="python"
+    filename="main.py"
+    prompt={`Implement a ticket lock with two counters, ticket and turn, both starting at 0.
+
+- "L2": thread 2 calls lock. It takes a ticket with FetchAndAdd(ticket). If its number equals turn, it owns the lock. Otherwise it spins.
+- "U": the owner calls unlock, which adds 1 to turn. The thread with that number, if there is one, now owns the lock.
+
+Return the thread that owns the lock after each event, or "-" if the lock is free. A thread never calls lock while it holds the lock or waits for it, and U occurs only when the lock is held.
+
+Example: ticket_lock(["L1", "L2", "L3", "U", "U", "U"]) returns ["1", "1", "1", "2", "3", "-"]`}
+    starter={`def ticket_lock(events):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = ticket_lock(
+    _lines[0].split(),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`FetchAndAdd returns the old value: fetch_add(1) in C++. Remember which thread has which number in a vector indexed by ticket number.`}
+    solution={`def ticket_lock(events):
+    ticket, turn = 0, 0
+    holder, out = {}, []  # holder[number] = thread that drew this number
+    for event in events:
+        if event[0] == "L":
+            my_turn = ticket
+            ticket += 1
+            holder[my_turn] = event[1:]
+        else:
+            turn += 1
+        out.append(holder[turn] if turn < ticket else "-")
+    return out
+`}
+    tests={[
+      {name: "served in order of arrival", stdin: "L1 L2 L3 U U U", equals: "1 1 1 2 3 -"},
+      {name: "free between two uses", stdin: "L7 U L8 U", equals: "7 - 8 -"},
+      {name: "rejoining goes to the back", stdin: "L1 L2 U L1 U U", equals: "1 1 2 2 1 -"},
+      {name: "one owner, many waiters", stdin: "L5 L4 L3 L2 U", equals: "5 5 5 5 4"},
+    ]}
+  />
+  <CodeExercise
+    title="Sleep instead of spinning"
+    heading="Sleep instead of spinning"
+    lang="python"
+    filename="main.py"
+    prompt={`Implement the queue lock with park and unpark. There is a flag, and a FIFO queue of sleeping threads.
+
+- "L2": thread 2 calls lock. If the flag is 0, set it to 1 and output "run2". Otherwise the thread joins the queue and sleeps: output "park2".
+- "U": the owner calls unlock. If the queue is empty, set the flag to 0 and output "free". Otherwise wake the first sleeper and output "unpark" and its number. The flag stays 1, because the lock passes directly to that thread.
+
+U occurs only when the lock is held. Return the outputs.
+
+Example: park_lock(["L1", "U", "L2", "U"]) returns ["run1", "free", "run2", "free"]`}
+    starter={`def park_lock(events):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = park_lock(
+    _lines[0].split(),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Do not clear the flag when you wake a thread. If you did, another thread could take the lock before the woken one runs.`}
+    solution={`def park_lock(events):
+    flag, sleepers, out = False, [], []
+    for event in events:
+        if event[0] == "L":
+            if not flag:
+                flag = True
+                out.append("run" + event[1:])
+            else:
+                sleepers.append(event[1:])
+                out.append("park" + event[1:])
+        elif not sleepers:
+            flag = False
+            out.append("free")
+        else:
+            out.append("unpark" + sleepers.pop(0))
+    return out
+`}
+    tests={[
+      {name: "no contention", stdin: "L1 U L2 U", equals: "run1 free run2 free"},
+      {name: "lock is handed over", stdin: "L1 L2 U U", equals: "run1 park2 unpark2 free"},
+      {name: "newcomer cannot jump in", stdin: "L1 L2 U L3 U U", equals: "run1 park2 unpark2 park3 unpark3 free"},
+      {name: "long queue", stdin: "L1 L2 L3 L4 U U U U", equals: "run1 park2 park3 park4 unpark2 unpark3 unpark4 free"},
+    ]}
+  />
   <CodeExercise
     title="TAS try"
     heading="Challenge: tas_acquired"
@@ -342,6 +773,9 @@ print(unlock_action(False))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `x86.py` locks
 

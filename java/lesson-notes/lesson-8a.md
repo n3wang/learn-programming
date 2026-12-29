@@ -100,6 +100,8 @@ public class Main {
 }
 ```
 
+<KeywordMatch course="javaBasics" words={['int[]', 'scores[0]', 'scores.length', 'new int[5]', 'for (int s : scores)']} />
+
 <details>
 <summary>
 🧪 Try the code out!

@@ -3,6 +3,9 @@ sidebar_position: 10
 title: Multiprocessor Scheduling
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 10 (Advanced), Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -126,10 +129,271 @@ Historically: **O(1)** (priority / MLFQ-like, multi-queue), **CFS** (proportiona
 
 **Python** — matches `multi.py` reasoning about affinity and queues.
 
-<ExerciseSet
-  title="Exercises"
-  description="Affinity, SQMS pick, imbalance, work stealing."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Balance load by work stealing"
+    heading="Balance load by work stealing"
+    anchor="balance-load-by-work-stealing-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Each CPU has its own queue. queues[i] is the number of jobs on CPU i, and every job takes one tick. Repeat until all queues are empty:
+
+1. For each CPU from 0 up: if its queue is empty, it finds the queue with the most jobs (lowest index on a tie). If that queue has at least 2 jobs, it steals one.
+2. Every CPU with a job runs one job to completion.
+
+Return "ticks=T steals=S".
+
+Example: steal_work({6, 0}) returns "ticks=3 steals=3"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string steal_work(const vector<int>& queues) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::ints(labio::line());
+    cout << steal_work(arg0) << endl;
+}
+`}
+    hint={`The at-least-2 rule stops CPUs from stealing a job that its owner is about to run. Steals take effect at once, so later CPUs see the new queue lengths.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string steal_work(const vector<int>& queues) {
+    vector<int> q = queues;
+    int ticks = 0, steals = 0;
+    while (*max_element(q.begin(), q.end()) > 0) {
+        for (size_t i = 0; i < q.size(); i++) {
+            if (q[i] > 0) continue;
+            auto victim = max_element(q.begin(), q.end());
+            if (*victim >= 2) {
+                (*victim)--;
+                q[i]++;
+                steals++;
+            }
+        }
+        for (int& n : q)
+            if (n > 0) n--;
+        ticks++;
+    }
+    return "ticks=" + to_string(ticks) + " steals=" + to_string(steals);
+}
+`}
+    tests={[
+      {name: "one loaded CPU", stdin: "6 0", equals: "ticks=3 steals=3"},
+      {name: "already balanced", stdin: "3 3", equals: "ticks=3 steals=0"},
+      {name: "four CPUs", stdin: "8 0 0 0", equals: "ticks=2 steals=6"},
+      {name: "do not steal the last job", stdin: "1 0", equals: "ticks=1 steals=0"},
+      {name: "uneven queues", stdin: "5 1 0", equals: "ticks=2 steals=3"},
+    ]}
+  />
+  <CodeExercise
+    title="Keep caches coherent"
+    heading="Keep caches coherent"
+    anchor="keep-caches-coherent-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Each CPU has a private cache, and all of them use the same memory address. Caches are write-through and use bus snooping with write-invalidate. All caches start empty.
+
+An operation is a letter and a CPU number: "R0" means CPU 0 reads, "W2" means CPU 2 writes.
+
+- If the CPU's own cache has no valid copy, count one miss. Afterwards it has a valid copy.
+- A write also invalidates every valid copy in the other caches. Count each copy that is invalidated.
+
+Return "misses=M invalidations=I".
+
+Example: snoop(2, {"R0", "R1", "W0", "R1"}) returns "misses=3 invalidations=1"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string snoop(int cpus, const vector<string>& ops) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::words(labio::line());
+    cout << snoop(arg0, arg1) << endl;
+}
+`}
+    hint={`One bool per CPU is enough. Handle the miss first, then the invalidations if it is a write.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string snoop(int cpus, const vector<string>& ops) {
+    vector<bool> valid(cpus, false);
+    int misses = 0, invalidations = 0;
+    for (const string& op : ops) {
+        int cpu = stoi(op.substr(1));
+        if (!valid[cpu]) misses++;
+        valid[cpu] = true;
+        if (op[0] == 'W') {
+            for (int other = 0; other < cpus; other++) {
+                if (other != cpu && valid[other]) {
+                    valid[other] = false;
+                    invalidations++;
+                }
+            }
+        }
+    }
+    return "misses=" + to_string(misses) + " invalidations=" + to_string(invalidations);
+}
+`}
+    tests={[
+      {name: "write invalidates the reader", stdin: "2\nR0 R1 W0 R1", equals: "misses=3 invalidations=1"},
+      {name: "ping-pong between two writers", stdin: "2\nW0 W1 W0 W1", equals: "misses=4 invalidations=3"},
+      {name: "affinity: one CPU stays warm", stdin: "4\nR2 W2 R2 W2 R2", equals: "misses=1 invalidations=0"},
+      {name: "many readers then one write", stdin: "4\nR0 R1 R2 R3 W3 R0", equals: "misses=5 invalidations=3"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Balance load by work stealing"
+    heading="Balance load by work stealing"
+    lang="python"
+    filename="main.py"
+    prompt={`Each CPU has its own queue. queues[i] is the number of jobs on CPU i, and every job takes one tick. Repeat until all queues are empty:
+
+1. For each CPU from 0 up: if its queue is empty, it finds the queue with the most jobs (lowest index on a tie). If that queue has at least 2 jobs, it steals one.
+2. Every CPU with a job runs one job to completion.
+
+Return "ticks=T steals=S".
+
+Example: steal_work([6, 0]) returns "ticks=3 steals=3"`}
+    starter={`def steal_work(queues):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = steal_work(
+    [int(x) for x in _lines[0].split()],
+)
+print(_result)
+`}
+    hint={`The at-least-2 rule stops CPUs from stealing a job that its owner is about to run. Steals take effect at once, so later CPUs see the new queue lengths.`}
+    solution={`def steal_work(queues):
+    q = list(queues)
+    ticks = steals = 0
+    while max(q) > 0:
+        for i in range(len(q)):
+            if q[i] == 0:
+                victim = q.index(max(q))
+                if q[victim] >= 2:
+                    q[victim] -= 1
+                    q[i] += 1
+                    steals += 1
+        q = [max(0, n - 1) for n in q]
+        ticks += 1
+    return "ticks=" + str(ticks) + " steals=" + str(steals)
+`}
+    tests={[
+      {name: "one loaded CPU", stdin: "6 0", equals: "ticks=3 steals=3"},
+      {name: "already balanced", stdin: "3 3", equals: "ticks=3 steals=0"},
+      {name: "four CPUs", stdin: "8 0 0 0", equals: "ticks=2 steals=6"},
+      {name: "do not steal the last job", stdin: "1 0", equals: "ticks=1 steals=0"},
+      {name: "uneven queues", stdin: "5 1 0", equals: "ticks=2 steals=3"},
+    ]}
+  />
+  <CodeExercise
+    title="Keep caches coherent"
+    heading="Keep caches coherent"
+    lang="python"
+    filename="main.py"
+    prompt={`Each CPU has a private cache, and all of them use the same memory address. Caches are write-through and use bus snooping with write-invalidate. All caches start empty.
+
+An operation is a letter and a CPU number: "R0" means CPU 0 reads, "W2" means CPU 2 writes.
+
+- If the CPU's own cache has no valid copy, count one miss. Afterwards it has a valid copy.
+- A write also invalidates every valid copy in the other caches. Count each copy that is invalidated.
+
+Return "misses=M invalidations=I".
+
+Example: snoop(2, ["R0", "R1", "W0", "R1"]) returns "misses=3 invalidations=1"`}
+    starter={`def snoop(cpus, ops):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = snoop(
+    int(_lines[0]),
+    _lines[1].split(),
+)
+print(_result)
+`}
+    hint={`One bool per CPU is enough. Handle the miss first, then the invalidations if it is a write.`}
+    solution={`def snoop(cpus, ops):
+    valid = set()
+    misses = invalidations = 0
+    for op in ops:
+        cpu = int(op[1:])
+        if cpu not in valid:
+            misses += 1
+        valid.add(cpu)
+        if op[0] == "W":
+            invalidations += len(valid) - 1
+            valid = {cpu}
+    return "misses=" + str(misses) + " invalidations=" + str(invalidations)
+`}
+    tests={[
+      {name: "write invalidates the reader", stdin: "2\nR0 R1 W0 R1", equals: "misses=3 invalidations=1"},
+      {name: "ping-pong between two writers", stdin: "2\nW0 W1 W0 W1", equals: "misses=4 invalidations=3"},
+      {name: "affinity: one CPU stays warm", stdin: "4\nR2 W2 R2 W2 R2", equals: "misses=1 invalidations=0"},
+      {name: "many readers then one write", stdin: "4\nR0 R1 R2 R3 W3 R0", equals: "misses=5 invalidations=3"},
+    ]}
+  />
   <CodeExercise
     title="prefer same CPU"
     heading="Challenge: prefer_cpu"
@@ -264,6 +528,9 @@ print(q[1])
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `multi.py`
 

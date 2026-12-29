@@ -11,6 +11,7 @@ import TranslatableParagraph from '@site/src/components/Translate/TranslatablePa
 import BlockArrowScroll from '@site/src/components/BlockArrowScroll';
 import LessonFigure from '@site/src/components/LessonFigure';
 import Hl from '@site/src/components/Hl';
+import PracticeTable from '@site/src/components/PracticeTable';
 import {VarMath, VarText, VarKey} from '@site/src/components/lesson/VarMath';
 import PageTitle from '@site/src/components/ui/PageTitle';
 import {lazyMdxComponent} from '@site/src/components/lazyMdxComponent';
@@ -75,6 +76,7 @@ const StudentWorkGallery = lazyMdxComponent(() =>
 export default {
     ...MDXComponents,
     ...lazySimulators,
+    PracticeTable,
     PistonRunner,
     PythonBlocksEditor,
     CodeExercise,

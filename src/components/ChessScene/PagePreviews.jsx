@@ -5,6 +5,7 @@ import {useSectionLastPages} from '@site/src/client/useSectionLastPage';
 import {useFolderLastLeaves} from '@site/src/client/useFolderLastLeaf';
 import {
   forgetSectionPath,
+  isMiscPath,
   readSectionBookmarkTimes,
 } from '@site/src/client/sectionLastPage';
 import {
@@ -42,7 +43,7 @@ function shuffle(list) {
 function bookmarkedCards() {
   const byPath = new Map();
   const consider = (entry) => {
-    if (!entry?.path) return;
+    if (!entry?.path || isMiscPath(entry.path)) return;
     const prev = byPath.get(entry.path);
     if (!prev || entry.at > prev.at) byPath.set(entry.path, entry);
   };
@@ -177,20 +178,18 @@ function PreviewCard({card, spot, onRemove}) {
       className={styles.previewCard}
       style={{top: spot.top, left: spot.left, right: spot.right, bottom: spot.bottom}}
     >
-      {card.bookmark ? (
-        <button
-          type="button"
-          className={styles.previewClose}
-          aria-label={`Remove ${title}`}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onRemove(card);
-          }}
-        >
-          ×
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className={styles.previewClose}
+        aria-label={card.bookmark ? `Remove bookmark ${title}` : `Hide ${title}`}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onRemove(card);
+        }}
+      >
+        ×
+      </button>
       <Link to={card.to} className={styles.previewLink}>
         <span className={styles.previewSubject}>{card.subject}</span>
         <span className={styles.previewTitle}>{title}</span>

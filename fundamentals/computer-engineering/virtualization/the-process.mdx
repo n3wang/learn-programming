@@ -3,6 +3,9 @@ sidebar_position: 4
 title: The Process Abstraction
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 4, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -172,10 +175,310 @@ Blocking on I/O is what lets the OS keep the CPU useful. Without switching on I/
 
 Same ideas as `process-run.py`, in miniature — **Python** to match that homework’s language.
 
-<ExerciseSet
-  title="Exercises"
-  description="Process state transitions and CPU utilization."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Run a process mix"
+    heading="Run a process mix"
+    anchor="run-a-process-mix-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Simulate processes sharing one CPU, like process-run.py. Each program is a string of instructions: c uses the CPU for one tick, i spends one tick starting an I/O.
+
+- After its i tick, a process is blocked for io_len ticks, then it is ready again.
+- The running process keeps the CPU until it starts an I/O or finishes.
+- When the CPU is free, run the ready process with the lowest index. If none is ready, the CPU is idle for that tick.
+- The simulation ends when every program has finished and no I/O is pending.
+
+Return "time=T busy=B", where busy counts the ticks the CPU was in use.
+
+Example: run_mix({"ic", "cccc"}, 4) returns "time=6 busy=6"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string run_mix(const vector<string>& programs, int io_len) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::words(labio::line());
+    auto arg1 = stoi(labio::line());
+    cout << run_mix(arg0, arg1) << endl;
+}
+`}
+    hint={`For each process store its next instruction and the time it wakes up. A process is ready when it has instructions left and wake <= now.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string run_mix(const vector<string>& programs, int io_len) {
+    int n = programs.size();
+    vector<int> pos(n, 0), wake(n, 0);
+    int now = 0, busy = 0, cur = -1;
+    while (true) {
+        bool pending = false;
+        for (int i = 0; i < n; i++)
+            if (pos[i] < (int)programs[i].size() || wake[i] > now) pending = true;
+        if (!pending) break;
+        for (int i = 0; i < n && cur == -1; i++)
+            if (pos[i] < (int)programs[i].size() && wake[i] <= now) cur = i;
+        if (cur != -1) {
+            char op = programs[cur][pos[cur]++];
+            busy++;
+            if (op == 'i') {
+                wake[cur] = now + 1 + io_len;
+                cur = -1;
+            } else if (pos[cur] == (int)programs[cur].size()) {
+                cur = -1;
+            }
+        }
+        now++;
+    }
+    return "time=" + to_string(now) + " busy=" + to_string(busy);
+}
+`}
+    tests={[
+      {name: "I/O overlaps with CPU work", stdin: "ic cccc\n4", equals: "time=6 busy=6"},
+      {name: "same work in the other order", stdin: "cccc ic\n4", equals: "time=10 busy=6"},
+      {name: "CPU only", stdin: "ccc cc\n5", equals: "time=5 busy=5"},
+      {name: "I/O alone leaves the CPU idle", stdin: "i\n5", equals: "time=6 busy=1"},
+      {name: "returning process waits its turn", stdin: "ic cccccc\n2", equals: "time=8 busy=8"},
+      {name: "three processes", stdin: "ici cc cic\n3", equals: "time=10 busy=8"},
+    ]}
+  />
+  <CodeExercise
+    title="Validate process state changes"
+    heading="Validate process state changes"
+    anchor="validate-process-state-changes-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A process starts in state New. Apply the events in order:
+
+- admit: New to Ready
+- schedule: Ready to Running
+- deschedule: Running to Ready
+- io_start: Running to Blocked
+- io_done: Blocked to Ready
+- exit: Running to Zombie
+- wait: Zombie to Reaped
+
+An event that does not fit the current state is illegal: count it and leave the state alone.
+
+Return "STATE illegal=N".
+
+Example: track_state({"admit", "schedule", "io_start", "io_done"}) returns "Ready illegal=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string track_state(const vector<string>& events) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::words(labio::line());
+    cout << track_state(arg0) << endl;
+}
+`}
+    hint={`Put the legal moves in a map from (state, event) to the next state. Anything missing from the map is illegal.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string track_state(const vector<string>& events) {
+    const map<pair<string, string>, string> next = {
+        {{"New", "admit"}, "Ready"},
+        {{"Ready", "schedule"}, "Running"},
+        {{"Running", "deschedule"}, "Ready"},
+        {{"Running", "io_start"}, "Blocked"},
+        {{"Blocked", "io_done"}, "Ready"},
+        {{"Running", "exit"}, "Zombie"},
+        {{"Zombie", "wait"}, "Reaped"},
+    };
+    string state = "New";
+    int illegal = 0;
+    for (const string& event : events) {
+        auto it = next.find({state, event});
+        if (it == next.end()) illegal++;
+        else state = it->second;
+    }
+    return state + " illegal=" + to_string(illegal);
+}
+`}
+    tests={[
+      {name: "I/O returns to Ready", stdin: "admit schedule io_start io_done", equals: "Ready illegal=0"},
+      {name: "blocked cannot be scheduled", stdin: "admit schedule io_start schedule", equals: "Blocked illegal=1"},
+      {name: "full life", stdin: "admit schedule exit wait", equals: "Reaped illegal=0"},
+      {name: "zombie until the parent waits", stdin: "admit schedule deschedule schedule exit", equals: "Zombie illegal=0"},
+      {name: "cannot exit while Ready", stdin: "admit exit schedule", equals: "Running illegal=1"},
+      {name: "no events", stdin: "", equals: "New illegal=0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Run a process mix"
+    heading="Run a process mix"
+    lang="python"
+    filename="main.py"
+    prompt={`Simulate processes sharing one CPU, like process-run.py. Each program is a string of instructions: c uses the CPU for one tick, i spends one tick starting an I/O.
+
+- After its i tick, a process is blocked for io_len ticks, then it is ready again.
+- The running process keeps the CPU until it starts an I/O or finishes.
+- When the CPU is free, run the ready process with the lowest index. If none is ready, the CPU is idle for that tick.
+- The simulation ends when every program has finished and no I/O is pending.
+
+Return "time=T busy=B", where busy counts the ticks the CPU was in use.
+
+Example: run_mix(["ic", "cccc"], 4) returns "time=6 busy=6"`}
+    starter={`def run_mix(programs, io_len):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = run_mix(
+    _lines[0].split(),
+    int(_lines[1]),
+)
+print(_result)
+`}
+    hint={`For each process store its next instruction and the time it wakes up. A process is ready when it has instructions left and wake <= now.`}
+    solution={`def run_mix(programs, io_len):
+    n = len(programs)
+    pos, wake = [0] * n, [0] * n
+    now, busy, cur = 0, 0, -1
+    while any(pos[i] < len(programs[i]) or wake[i] > now for i in range(n)):
+        if cur == -1:
+            for i in range(n):
+                if pos[i] < len(programs[i]) and wake[i] <= now:
+                    cur = i
+                    break
+        if cur != -1:
+            op = programs[cur][pos[cur]]
+            pos[cur] += 1
+            busy += 1
+            if op == "i":
+                wake[cur] = now + 1 + io_len
+                cur = -1
+            elif pos[cur] == len(programs[cur]):
+                cur = -1
+        now += 1
+    return "time=" + str(now) + " busy=" + str(busy)
+`}
+    tests={[
+      {name: "I/O overlaps with CPU work", stdin: "ic cccc\n4", equals: "time=6 busy=6"},
+      {name: "same work in the other order", stdin: "cccc ic\n4", equals: "time=10 busy=6"},
+      {name: "CPU only", stdin: "ccc cc\n5", equals: "time=5 busy=5"},
+      {name: "I/O alone leaves the CPU idle", stdin: "i\n5", equals: "time=6 busy=1"},
+      {name: "returning process waits its turn", stdin: "ic cccccc\n2", equals: "time=8 busy=8"},
+      {name: "three processes", stdin: "ici cc cic\n3", equals: "time=10 busy=8"},
+    ]}
+  />
+  <CodeExercise
+    title="Validate process state changes"
+    heading="Validate process state changes"
+    lang="python"
+    filename="main.py"
+    prompt={`A process starts in state New. Apply the events in order:
+
+- admit: New to Ready
+- schedule: Ready to Running
+- deschedule: Running to Ready
+- io_start: Running to Blocked
+- io_done: Blocked to Ready
+- exit: Running to Zombie
+- wait: Zombie to Reaped
+
+An event that does not fit the current state is illegal: count it and leave the state alone.
+
+Return "STATE illegal=N".
+
+Example: track_state(["admit", "schedule", "io_start", "io_done"]) returns "Ready illegal=0"`}
+    starter={`def track_state(events):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = track_state(
+    _lines[0].split(),
+)
+print(_result)
+`}
+    hint={`Put the legal moves in a map from (state, event) to the next state. Anything missing from the map is illegal.`}
+    solution={`def track_state(events):
+    moves = {
+        ("New", "admit"): "Ready",
+        ("Ready", "schedule"): "Running",
+        ("Running", "deschedule"): "Ready",
+        ("Running", "io_start"): "Blocked",
+        ("Blocked", "io_done"): "Ready",
+        ("Running", "exit"): "Zombie",
+        ("Zombie", "wait"): "Reaped",
+    }
+    state, illegal = "New", 0
+    for event in events:
+        if (state, event) in moves:
+            state = moves[(state, event)]
+        else:
+            illegal += 1
+    return state + " illegal=" + str(illegal)
+`}
+    tests={[
+      {name: "I/O returns to Ready", stdin: "admit schedule io_start io_done", equals: "Ready illegal=0"},
+      {name: "blocked cannot be scheduled", stdin: "admit schedule io_start schedule", equals: "Blocked illegal=1"},
+      {name: "full life", stdin: "admit schedule exit wait", equals: "Reaped illegal=0"},
+      {name: "zombie until the parent waits", stdin: "admit schedule deschedule schedule exit", equals: "Zombie illegal=0"},
+      {name: "cannot exit while Ready", stdin: "admit exit schedule", equals: "Running illegal=1"},
+      {name: "no events", stdin: "", equals: "New illegal=0"},
+    ]}
+  />
   <CodeExercise
     title="next process state"
     heading="Challenge: next_state"
@@ -249,6 +552,9 @@ print(cpu_busy(["P0", "P0", None, "P1", "P1"]))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `process-run.py`
 

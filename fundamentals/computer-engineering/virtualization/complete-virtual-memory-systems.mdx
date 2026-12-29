@@ -3,6 +3,9 @@ sidebar_position: 23
 title: Complete Virtual Memory Systems
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 23, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -206,7 +209,322 @@ Modern difference vs VMS: **networked attackers**.
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="RSS caps, COW accounting, Linux split, and 2Q promotion.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Copy-on-write fork"
+    heading="Copy-on-write fork"
+    anchor="copy-on-write-fork-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Process 0 starts with the given number of pages, each in its own frame. Track the frames when fork uses copy-on-write:
+
+- "fork P C": C gets the same frames as P. Nothing is copied.
+- "write P V": P writes to its page V. If another process shares that frame, P first gets a private copy in a new frame. Otherwise it writes in place.
+- "exit P": P gives up its frames. A frame is free when nobody uses it.
+
+Return "frames=F copies=C": the frames in use at the end and the number of page copies made.
+
+Example: cow(4, {"fork 0 1", "exit 1"}) returns "frames=4 copies=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string cow(int pages, const vector<string>& ops) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::parts(labio::line());
+    cout << cow(arg0, arg1) << endl;
+}
+`}
+    hint={`Keep a reference count per frame, and a vector of frame numbers per process. A write copies only if the count is above 1.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string cow(int pages, const vector<string>& ops) {
+    map<int, vector<int>> table;
+    map<int, int> refs;
+    int next_frame = 0, copies = 0;
+    for (int v = 0; v < pages; v++) {
+        table[0].push_back(next_frame);
+        refs[next_frame++] = 1;
+    }
+    for (const string& line : ops) {
+        istringstream in(line);
+        string op;
+        int p = 0, arg = 0;
+        in >> op >> p >> arg;
+        if (op == "fork") {
+            vector<int> shared = table[p];
+            for (int f : shared) refs[f]++;
+            table[arg] = shared;
+        } else if (op == "write") {
+            int& frame = table[p][arg];
+            if (refs[frame] > 1) {
+                refs[frame]--;
+                frame = next_frame++;
+                refs[frame] = 1;
+                copies++;
+            }
+        } else {
+            for (int f : table[p])
+                if (--refs[f] == 0) refs.erase(f);
+            table.erase(p);
+        }
+    }
+    return "frames=" + to_string(refs.size()) + " copies=" + to_string(copies);
+}
+`}
+    tests={[
+      {name: "fork then exec copies nothing", stdin: "4\nfork 0 1, exit 1", equals: "frames=4 copies=0"},
+      {name: "one write copies one page", stdin: "4\nfork 0 1, write 1 2", equals: "frames=5 copies=1"},
+      {name: "second write is free", stdin: "4\nfork 0 1, write 1 2, write 1 2, write 0 2", equals: "frames=5 copies=1"},
+      {name: "three sharers", stdin: "2\nfork 0 1, fork 1 2, write 0 0, write 1 0, write 2 0", equals: "frames=4 copies=2"},
+      {name: "parent exits first", stdin: "3\nfork 0 1, write 1 0, exit 0", equals: "frames=3 copies=1"},
+    ]}
+  />
+  <CodeExercise
+    title="Active and inactive lists"
+    heading="Active and inactive lists"
+    anchor="active-and-inactive-lists-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Linux protects popular pages from one big scan with a version of 2Q. Both lists are ordered from oldest to newest:
+
+- Page not in memory: add it to the back of the inactive list.
+- Page in the inactive list: move it to the back of the active list.
+- Page in the active list: move it to the back of that list.
+
+After each access: if the active list is over active_size, move its oldest page to the back of the inactive list. Then, if the inactive list is over inactive_size, evict its oldest page.
+
+Return "active=... inactive=...", each list from oldest to newest, joined with commas, or none.
+
+Example: two_lists(2, 2, {1, 1, 2, 2, 10, 11, 12, 13}) returns "active=1,2 inactive=12,13"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string two_lists(int inactive_size, int active_size, const vector<int>& trace) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::ints(labio::line());
+    cout << two_lists(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`Write the access first and the two size checks after it, in that order. An active page that is pushed out gets a second chance on the inactive list.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string two_lists(int inactive_size, int active_size, const vector<int>& trace) {
+    list<int> active, inactive;
+    for (int page : trace) {
+        if (find(active.begin(), active.end(), page) != active.end()) {
+            active.remove(page);
+            active.push_back(page);
+        } else if (find(inactive.begin(), inactive.end(), page) != inactive.end()) {
+            inactive.remove(page);
+            active.push_back(page);
+        } else {
+            inactive.push_back(page);
+        }
+        if ((int)active.size() > active_size) {
+            inactive.push_back(active.front());
+            active.pop_front();
+        }
+        if ((int)inactive.size() > inactive_size) inactive.pop_front();
+    }
+    auto show = [](const list<int>& pages) {
+        string s;
+        for (int p : pages) s += (s.empty() ? "" : ",") + to_string(p);
+        return s.empty() ? string("none") : s;
+    };
+    return "active=" + show(active) + " inactive=" + show(inactive);
+}
+`}
+    tests={[
+      {name: "scan does not remove hot pages", stdin: "2\n2\n1 1 2 2 10 11 12 13", equals: "active=1,2 inactive=12,13"},
+      {name: "second use promotes", stdin: "2\n2\n1 2 1", equals: "active=1 inactive=2"},
+      {name: "active list overflows", stdin: "2\n2\n1 1 2 2 3 3", equals: "active=2,3 inactive=1"},
+      {name: "used once only", stdin: "3\n2\n1 2 3 4", equals: "active=none inactive=2,3,4"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Copy-on-write fork"
+    heading="Copy-on-write fork"
+    lang="python"
+    filename="main.py"
+    prompt={`Process 0 starts with the given number of pages, each in its own frame. Track the frames when fork uses copy-on-write:
+
+- "fork P C": C gets the same frames as P. Nothing is copied.
+- "write P V": P writes to its page V. If another process shares that frame, P first gets a private copy in a new frame. Otherwise it writes in place.
+- "exit P": P gives up its frames. A frame is free when nobody uses it.
+
+Return "frames=F copies=C": the frames in use at the end and the number of page copies made.
+
+Example: cow(4, ["fork 0 1", "exit 1"]) returns "frames=4 copies=0"`}
+    starter={`def cow(pages, ops):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = cow(
+    int(_lines[0]),
+    [x.strip() for x in _lines[1].split(",") if x.strip()],
+)
+print(_result)
+`}
+    hint={`Keep a reference count per frame, and a vector of frame numbers per process. A write copies only if the count is above 1.`}
+    solution={`def cow(pages, ops):
+    table = {0: list(range(pages))}
+    refs = {f: 1 for f in range(pages)}
+    next_frame, copies = pages, 0
+    for line in ops:
+        op, p, *rest = line.split()
+        p = int(p)
+        if op == "fork":
+            table[int(rest[0])] = list(table[p])
+            for f in table[p]:
+                refs[f] += 1
+        elif op == "write":
+            v = int(rest[0])
+            if refs[table[p][v]] > 1:
+                refs[table[p][v]] -= 1
+                table[p][v] = next_frame
+                refs[next_frame] = 1
+                next_frame += 1
+                copies += 1
+        else:
+            for f in table.pop(p):
+                refs[f] -= 1
+                if refs[f] == 0:
+                    del refs[f]
+    return "frames=" + str(len(refs)) + " copies=" + str(copies)
+`}
+    tests={[
+      {name: "fork then exec copies nothing", stdin: "4\nfork 0 1, exit 1", equals: "frames=4 copies=0"},
+      {name: "one write copies one page", stdin: "4\nfork 0 1, write 1 2", equals: "frames=5 copies=1"},
+      {name: "second write is free", stdin: "4\nfork 0 1, write 1 2, write 1 2, write 0 2", equals: "frames=5 copies=1"},
+      {name: "three sharers", stdin: "2\nfork 0 1, fork 1 2, write 0 0, write 1 0, write 2 0", equals: "frames=4 copies=2"},
+      {name: "parent exits first", stdin: "3\nfork 0 1, write 1 0, exit 0", equals: "frames=3 copies=1"},
+    ]}
+  />
+  <CodeExercise
+    title="Active and inactive lists"
+    heading="Active and inactive lists"
+    lang="python"
+    filename="main.py"
+    prompt={`Linux protects popular pages from one big scan with a version of 2Q. Both lists are ordered from oldest to newest:
+
+- Page not in memory: add it to the back of the inactive list.
+- Page in the inactive list: move it to the back of the active list.
+- Page in the active list: move it to the back of that list.
+
+After each access: if the active list is over active_size, move its oldest page to the back of the inactive list. Then, if the inactive list is over inactive_size, evict its oldest page.
+
+Return "active=... inactive=...", each list from oldest to newest, joined with commas, or none.
+
+Example: two_lists(2, 2, [1, 1, 2, 2, 10, 11, 12, 13]) returns "active=1,2 inactive=12,13"`}
+    starter={`def two_lists(inactive_size, active_size, trace):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = two_lists(
+    int(_lines[0]),
+    int(_lines[1]),
+    [int(x) for x in _lines[2].split()],
+)
+print(_result)
+`}
+    hint={`Write the access first and the two size checks after it, in that order. An active page that is pushed out gets a second chance on the inactive list.`}
+    solution={`def two_lists(inactive_size, active_size, trace):
+    active, inactive = [], []
+    for page in trace:
+        if page in active:
+            active.remove(page)
+            active.append(page)
+        elif page in inactive:
+            inactive.remove(page)
+            active.append(page)
+        else:
+            inactive.append(page)
+        if len(active) > active_size:
+            inactive.append(active.pop(0))
+        if len(inactive) > inactive_size:
+            inactive.pop(0)
+
+    def show(pages):
+        return ",".join(map(str, pages)) or "none"
+
+    return "active=" + show(active) + " inactive=" + show(inactive)
+`}
+    tests={[
+      {name: "scan does not remove hot pages", stdin: "2\n2\n1 1 2 2 10 11 12 13", equals: "active=1,2 inactive=12,13"},
+      {name: "second use promotes", stdin: "2\n2\n1 2 1", equals: "active=1 inactive=2"},
+      {name: "active list overflows", stdin: "2\n2\n1 1 2 2 3 3", equals: "active=2,3 inactive=1"},
+      {name: "used once only", stdin: "3\n2\n1 2 3 4", equals: "active=none inactive=2,3,4"},
+    ]}
+  />
   <CodeExercise
     title="RSS overflow"
     heading="Challenge: rss_overflow"
@@ -357,6 +675,9 @@ print(twq_on_access(["a"], ["b"], "c"))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: read Levy & Lipman
 

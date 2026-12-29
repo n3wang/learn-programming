@@ -3,6 +3,9 @@ sidebar_position: 7
 title: Scheduling Introduction
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 7, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -228,10 +231,324 @@ How to behave like SJF/STCF **without** an oracle? How to keep RR-like **respons
 
 **Python** helpers that mirror the metrics and policy reasoning in `scheduler.py`.
 
-<ExerciseSet
-  title="Exercises"
-  description="Turnaround, response, and ordering."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Shortest time to completion first"
+    heading="Shortest time to completion first"
+    anchor="shortest-time-to-completion-first-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Simulate STCF, the preemptive version of SJF. Each job is {arrival, length}.
+
+At every tick, run the job that has arrived and has the least time remaining. Break ties with the lowest index. If no job is available, the CPU is idle for that tick.
+
+turnaround = completion - arrival. response = first run - arrival.
+
+Return the sums over all jobs as "turnaround=X response=Y".
+
+Example: stcf({{0, 100}, {10, 10}, {10, 10}}) returns "turnaround=150 response=10"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string stcf(const vector<vector<int>>& jobs) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    cout << stcf(arg0) << endl;
+}
+`}
+    hint={`Go tick by tick. Store the remaining time and the first run time (-1 until it runs) for each job.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string stcf(const vector<vector<int>>& jobs) {
+    int n = jobs.size(), done = 0, turnaround = 0, response = 0;
+    vector<int> left(n);
+    vector<bool> started(n, false);
+    for (int i = 0; i < n; i++) left[i] = jobs[i][1];
+    for (int now = 0; done < n; now++) {
+        int best = -1;
+        for (int i = 0; i < n; i++) {
+            if (jobs[i][0] > now || left[i] == 0) continue;
+            if (best == -1 || left[i] < left[best]) best = i;
+        }
+        if (best == -1) continue;
+        if (!started[best]) {
+            started[best] = true;
+            response += now - jobs[best][0];
+        }
+        if (--left[best] == 0) {
+            done++;
+            turnaround += now + 1 - jobs[best][0];
+        }
+    }
+    return "turnaround=" + to_string(turnaround) + " response=" + to_string(response);
+}
+`}
+    tests={[
+      {name: "short jobs preempt a long one", stdin: "0 100, 10 10, 10 10", equals: "turnaround=150 response=10"},
+      {name: "all arrive together", stdin: "0 5, 0 2, 0 3", equals: "turnaround=17 response=7"},
+      {name: "idle gap", stdin: "0 2, 5 2", equals: "turnaround=4 response=0"},
+      {name: "tie keeps the lower index", stdin: "0 4, 1 3", equals: "turnaround=10 response=3"},
+      {name: "one job", stdin: "3 4", equals: "turnaround=4 response=0"},
+    ]}
+  />
+  <CodeExercise
+    title="Round robin"
+    heading="Round robin"
+    anchor="round-robin-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Simulate round robin. Each job is {arrival, length}, listed in order of arrival.
+
+- Run the job at the front of the queue for up to quantum ticks, or until it finishes.
+- An unfinished job then goes to the back of the queue. Jobs that arrived during its slice, including at the moment the slice ends, enter the queue before it.
+- If the queue is empty, skip ahead to the next arrival.
+
+Return the sums over all jobs as "turnaround=X response=Y", with turnaround = completion - arrival and response = first run - arrival.
+
+Example: round_robin({{0, 5}, {0, 5}, {0, 5}}, 1) returns "turnaround=42 response=3"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string round_robin(const vector<vector<int>>& jobs, int quantum) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    auto arg1 = stoi(labio::line());
+    cout << round_robin(arg0, arg1) << endl;
+}
+`}
+    hint={`Keep an index of the next job to arrive. After each slice, first admit every job with arrival <= now, then requeue the unfinished job.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string round_robin(const vector<vector<int>>& jobs, int quantum) {
+    int n = jobs.size(), now = 0, turnaround = 0, response = 0;
+    int next = 0;
+    vector<int> left(n);
+    for (int i = 0; i < n; i++) left[i] = jobs[i][1];
+    queue<int> ready;
+    while (next < n || !ready.empty()) {
+        if (ready.empty()) now = max(now, jobs[next][0]);
+        while (next < n && jobs[next][0] <= now) ready.push(next++);
+        int j = ready.front();
+        ready.pop();
+        if (left[j] == jobs[j][1]) response += now - jobs[j][0];
+        int run = min(quantum, left[j]);
+        now += run;
+        left[j] -= run;
+        while (next < n && jobs[next][0] <= now) ready.push(next++);
+        if (left[j] > 0) ready.push(j);
+        else turnaround += now - jobs[j][0];
+    }
+    return "turnaround=" + to_string(turnaround) + " response=" + to_string(response);
+}
+`}
+    tests={[
+      {name: "three equal jobs", stdin: "0 5, 0 5, 0 5\n1", equals: "turnaround=42 response=3"},
+      {name: "long quantum acts like FIFO", stdin: "0 5, 0 5, 0 5\n10", equals: "turnaround=30 response=15"},
+      {name: "arrival enters before the requeued job", stdin: "0 4, 2 2\n2", equals: "turnaround=8 response=0"},
+      {name: "idle gap", stdin: "0 1, 6 3\n2", equals: "turnaround=4 response=0"},
+      {name: "job shorter than the quantum", stdin: "0 3, 0 1, 1 2\n2", equals: "turnaround=13 response=4"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Shortest time to completion first"
+    heading="Shortest time to completion first"
+    lang="python"
+    filename="main.py"
+    prompt={`Simulate STCF, the preemptive version of SJF. Each job is {arrival, length}.
+
+At every tick, run the job that has arrived and has the least time remaining. Break ties with the lowest index. If no job is available, the CPU is idle for that tick.
+
+turnaround = completion - arrival. response = first run - arrival.
+
+Return the sums over all jobs as "turnaround=X response=Y".
+
+Example: stcf([[0, 100], [10, 10], [10, 10]]) returns "turnaround=150 response=10"`}
+    starter={`def stcf(jobs):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = stcf(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+)
+print(_result)
+`}
+    hint={`Go tick by tick. Store the remaining time and the first run time (-1 until it runs) for each job.`}
+    solution={`def stcf(jobs):
+    left = [length for _, length in jobs]
+    started = [False] * len(jobs)
+    now = turnaround = response = 0
+    while any(left):
+        ready = [i for i in range(len(jobs)) if jobs[i][0] <= now and left[i] > 0]
+        if ready:
+            best = min(ready, key=lambda i: (left[i], i))
+            if not started[best]:
+                started[best] = True
+                response += now - jobs[best][0]
+            left[best] -= 1
+            if left[best] == 0:
+                turnaround += now + 1 - jobs[best][0]
+        now += 1
+    return "turnaround=" + str(turnaround) + " response=" + str(response)
+`}
+    tests={[
+      {name: "short jobs preempt a long one", stdin: "0 100, 10 10, 10 10", equals: "turnaround=150 response=10"},
+      {name: "all arrive together", stdin: "0 5, 0 2, 0 3", equals: "turnaround=17 response=7"},
+      {name: "idle gap", stdin: "0 2, 5 2", equals: "turnaround=4 response=0"},
+      {name: "tie keeps the lower index", stdin: "0 4, 1 3", equals: "turnaround=10 response=3"},
+      {name: "one job", stdin: "3 4", equals: "turnaround=4 response=0"},
+    ]}
+  />
+  <CodeExercise
+    title="Round robin"
+    heading="Round robin"
+    lang="python"
+    filename="main.py"
+    prompt={`Simulate round robin. Each job is {arrival, length}, listed in order of arrival.
+
+- Run the job at the front of the queue for up to quantum ticks, or until it finishes.
+- An unfinished job then goes to the back of the queue. Jobs that arrived during its slice, including at the moment the slice ends, enter the queue before it.
+- If the queue is empty, skip ahead to the next arrival.
+
+Return the sums over all jobs as "turnaround=X response=Y", with turnaround = completion - arrival and response = first run - arrival.
+
+Example: round_robin([[0, 5], [0, 5], [0, 5]], 1) returns "turnaround=42 response=3"`}
+    starter={`def round_robin(jobs, quantum):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = round_robin(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+    int(_lines[1]),
+)
+print(_result)
+`}
+    hint={`Keep an index of the next job to arrive. After each slice, first admit every job with arrival <= now, then requeue the unfinished job.`}
+    solution={`def round_robin(jobs, quantum):
+    left = [length for _, length in jobs]
+    now = turnaround = response = 0
+    nxt, ready = 0, []
+    while nxt < len(jobs) or ready:
+        if not ready:
+            now = max(now, jobs[nxt][0])
+        while nxt < len(jobs) and jobs[nxt][0] <= now:
+            ready.append(nxt)
+            nxt += 1
+        j = ready.pop(0)
+        if left[j] == jobs[j][1]:
+            response += now - jobs[j][0]
+        run = min(quantum, left[j])
+        now += run
+        left[j] -= run
+        while nxt < len(jobs) and jobs[nxt][0] <= now:
+            ready.append(nxt)
+            nxt += 1
+        if left[j] > 0:
+            ready.append(j)
+        else:
+            turnaround += now - jobs[j][0]
+    return "turnaround=" + str(turnaround) + " response=" + str(response)
+`}
+    tests={[
+      {name: "three equal jobs", stdin: "0 5, 0 5, 0 5\n1", equals: "turnaround=42 response=3"},
+      {name: "long quantum acts like FIFO", stdin: "0 5, 0 5, 0 5\n10", equals: "turnaround=30 response=15"},
+      {name: "arrival enters before the requeued job", stdin: "0 4, 2 2\n2", equals: "turnaround=8 response=0"},
+      {name: "idle gap", stdin: "0 1, 6 3\n2", equals: "turnaround=4 response=0"},
+      {name: "job shorter than the quantum", stdin: "0 3, 0 1, 1 2\n2", equals: "turnaround=13 response=4"},
+    ]}
+  />
   <CodeExercise
     title="turnaround"
     heading="Challenge: avg_turnaround"
@@ -349,6 +666,9 @@ print(*compare_fifo_sjf([100, 10, 10]))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `scheduler.py`
 

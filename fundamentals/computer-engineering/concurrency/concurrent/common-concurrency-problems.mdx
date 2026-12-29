@@ -3,6 +3,9 @@ sidebar_position: 32
 title: Common Concurrency Problems
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 32, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -174,7 +177,301 @@ If `do_something(m1, m2)` might be called with swapped args, lock in high-to-low
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Classify bugs and Coffman conditions.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Detect a deadlock"
+    heading="Detect a deadlock"
+    anchor="detect-a-deadlock-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Each row of holds is {thread, lock}: that thread holds that lock. Each row of wants is {thread, lock}: that thread is blocked until it gets that lock. A lock has at most one holder and a thread wants at most one lock.
+
+A thread waits for the holder of the lock it wants. A deadlock is a cycle of threads that wait for each other.
+
+Return the threads that are part of a cycle, in increasing order. A thread that waits for a deadlocked thread, but is not in the cycle itself, does not count.
+
+Example: find_deadlock({{1, 10}, {2, 20}}, {{1, 20}, {2, 10}}) returns {1, 2}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> find_deadlock(const vector<vector<int>>& holds, const vector<vector<int>>& wants) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    auto arg1 = labio::rows(labio::line());
+    auto result = find_deadlock(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Every thread waits for at most one other thread. Start at each thread and follow the chain: if you come back to the start, it is in a cycle. Stop after as many steps as there are waiting threads.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> find_deadlock(const vector<vector<int>>& holds, const vector<vector<int>>& wants) {
+    map<int, int> holder, waits_for;
+    for (const auto& row : holds) holder[row[1]] = row[0];
+    for (const auto& row : wants)
+        if (holder.count(row[1])) waits_for[row[0]] = holder[row[1]];
+    vector<int> out;
+    for (const auto& entry : waits_for) {
+        int start = entry.first, cur = entry.second;
+        for (size_t i = 0; i < waits_for.size() && cur != start; i++) {
+            auto it = waits_for.find(cur);
+            if (it == waits_for.end()) break;
+            cur = it->second;
+        }
+        if (cur == start) out.push_back(start);
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "two threads, two locks", stdin: "1 10, 2 20\n1 20, 2 10", equals: "1 2"},
+      {name: "waiting is not a deadlock", stdin: "1 10, 2 20\n2 10", equals: "(empty)"},
+      {name: "cycle of three", stdin: "1 10, 2 20, 3 30\n1 20, 2 30, 3 10", equals: "1 2 3"},
+      {name: "outsider waits for the cycle", stdin: "1 10, 2 20, 3 30\n1 20, 2 10, 3 10", equals: "1 2"},
+      {name: "self-deadlock", stdin: "4 10\n4 10", equals: "4"},
+    ]}
+  />
+  <CodeExercise
+    title="Find a safe lock order"
+    heading="Find a safe lock order"
+    anchor="find-a-safe-lock-order-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Each row of paths lists the locks that one code path acquires, in order, holding all of them until the end. If two paths take the same locks in opposite orders, a deadlock is possible.
+
+Find one global order that every path already follows. If there are several, return the one that is smallest at the first position where they differ (always take the lowest lock number that is possible).
+
+Return the locks joined with " < ", such as "1 < 2 < 3", or "cycle" if no such order exists.
+
+Example: lock_order({{1, 2}, {2, 3}, {1, 3}}) returns "1 < 2 < 3"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string lock_order(const vector<vector<int>>& paths) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    cout << lock_order(arg0) << endl;
+}
+`}
+    hint={`Neighbouring locks in a path give an edge from the first to the second. Do a topological sort with a set of locks that have no remaining predecessors, and take the smallest each time.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string lock_order(const vector<vector<int>>& paths) {
+    map<int, set<int>> after;
+    map<int, int> before_count;
+    for (const auto& path : paths) {
+        for (size_t i = 0; i < path.size(); i++) {
+            before_count[path[i]];  // make sure the lock is known
+            if (i > 0 && after[path[i - 1]].insert(path[i]).second) before_count[path[i]]++;
+        }
+    }
+    set<int> ready;
+    for (const auto& entry : before_count)
+        if (entry.second == 0) ready.insert(entry.first);
+    string out;
+    size_t placed = 0;
+    while (!ready.empty()) {
+        int lock = *ready.begin();
+        ready.erase(ready.begin());
+        out += (placed++ ? " < " : "") + to_string(lock);
+        for (int other : after[lock])
+            if (--before_count[other] == 0) ready.insert(other);
+    }
+    return placed == before_count.size() ? out : "cycle";
+}
+`}
+    tests={[
+      {name: "consistent order", stdin: "1 2, 2 3, 1 3", equals: "1 < 2 < 3"},
+      {name: "opposite orders", stdin: "1 2, 2 1", equals: "cycle"},
+      {name: "cycle over three paths", stdin: "1 2, 2 3, 3 1", equals: "cycle"},
+      {name: "not sorted by number", stdin: "5 1, 1 3", equals: "5 < 1 < 3"},
+      {name: "independent locks", stdin: "4 2, 1", equals: "1 < 4 < 2"},
+      {name: "long path", stdin: "3 1 2, 3 2 4", equals: "3 < 1 < 2 < 4"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Detect a deadlock"
+    heading="Detect a deadlock"
+    lang="python"
+    filename="main.py"
+    prompt={`Each row of holds is {thread, lock}: that thread holds that lock. Each row of wants is {thread, lock}: that thread is blocked until it gets that lock. A lock has at most one holder and a thread wants at most one lock.
+
+A thread waits for the holder of the lock it wants. A deadlock is a cycle of threads that wait for each other.
+
+Return the threads that are part of a cycle, in increasing order. A thread that waits for a deadlocked thread, but is not in the cycle itself, does not count.
+
+Example: find_deadlock([[1, 10], [2, 20]], [[1, 20], [2, 10]]) returns [1, 2]`}
+    starter={`def find_deadlock(holds, wants):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = find_deadlock(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+    [[int(x) for x in row.split()] for row in _lines[1].split(",") if row.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Every thread waits for at most one other thread. Start at each thread and follow the chain: if you come back to the start, it is in a cycle. Stop after as many steps as there are waiting threads.`}
+    solution={`def find_deadlock(holds, wants):
+    holder = {lock: thread for thread, lock in holds}
+    waits_for = {t: holder[lock] for t, lock in wants if lock in holder}
+    out = []
+    for start in sorted(waits_for):
+        cur = waits_for[start]
+        for _ in range(len(waits_for)):
+            if cur == start or cur not in waits_for:
+                break
+            cur = waits_for[cur]
+        if cur == start:
+            out.append(start)
+    return out
+`}
+    tests={[
+      {name: "two threads, two locks", stdin: "1 10, 2 20\n1 20, 2 10", equals: "1 2"},
+      {name: "waiting is not a deadlock", stdin: "1 10, 2 20\n2 10", equals: "(empty)"},
+      {name: "cycle of three", stdin: "1 10, 2 20, 3 30\n1 20, 2 30, 3 10", equals: "1 2 3"},
+      {name: "outsider waits for the cycle", stdin: "1 10, 2 20, 3 30\n1 20, 2 10, 3 10", equals: "1 2"},
+      {name: "self-deadlock", stdin: "4 10\n4 10", equals: "4"},
+    ]}
+  />
+  <CodeExercise
+    title="Find a safe lock order"
+    heading="Find a safe lock order"
+    lang="python"
+    filename="main.py"
+    prompt={`Each row of paths lists the locks that one code path acquires, in order, holding all of them until the end. If two paths take the same locks in opposite orders, a deadlock is possible.
+
+Find one global order that every path already follows. If there are several, return the one that is smallest at the first position where they differ (always take the lowest lock number that is possible).
+
+Return the locks joined with " < ", such as "1 < 2 < 3", or "cycle" if no such order exists.
+
+Example: lock_order([[1, 2], [2, 3], [1, 3]]) returns "1 < 2 < 3"`}
+    starter={`def lock_order(paths):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = lock_order(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+)
+print(_result)
+`}
+    hint={`Neighbouring locks in a path give an edge from the first to the second. Do a topological sort with a set of locks that have no remaining predecessors, and take the smallest each time.`}
+    solution={`def lock_order(paths):
+    locks = {lock for path in paths for lock in path}
+    edges = {(a, b) for path in paths for a, b in zip(path, path[1:])}
+    order = []
+    while len(order) < len(locks):
+        blocked = {b for a, b in edges if a not in order}
+        ready = [lock for lock in locks if lock not in order and lock not in blocked]
+        if not ready:
+            return "cycle"
+        order.append(min(ready))
+    return " < ".join(map(str, order))
+`}
+    tests={[
+      {name: "consistent order", stdin: "1 2, 2 3, 1 3", equals: "1 < 2 < 3"},
+      {name: "opposite orders", stdin: "1 2, 2 1", equals: "cycle"},
+      {name: "cycle over three paths", stdin: "1 2, 2 3, 3 1", equals: "cycle"},
+      {name: "not sorted by number", stdin: "5 1, 1 3", equals: "5 < 1 < 3"},
+      {name: "independent locks", stdin: "4 2, 1", equals: "1 < 4 < 2"},
+      {name: "long path", stdin: "3 1 2, 3 2 4", equals: "3 < 1 < 2 < 4"},
+    ]}
+  />
   <CodeExercise
     title="classify bug"
     heading="Challenge: classify_bug"
@@ -306,6 +603,9 @@ print(breaks_condition("cas_lock_free"))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: vector deadlock variants
 

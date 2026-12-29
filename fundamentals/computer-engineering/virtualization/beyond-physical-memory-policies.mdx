@@ -3,6 +3,9 @@ sidebar_position: 22
 title: Beyond Physical Memory — Policies
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 22, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -196,7 +199,313 @@ Modern policies add tweaks (e.g. **scan resistance** / ARC [MM03]) to avoid LRU�
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Hit rate, AMAT, OPT/FIFO/LRU helpers, and Clock.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="FIFO, LRU and the optimal policy"
+    heading="FIFO, LRU and the optimal policy"
+    anchor="fifo-lru-and-the-optimal-policy-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Count the hits of three replacement policies on the same trace of page numbers. Each starts with an empty cache of the given number of frames.
+
+- FIFO evicts the page that was loaded first.
+- LRU evicts the page that was used least recently.
+- OPT evicts the page whose next use is furthest in the future. A page that is never used again is the best victim.
+
+Return "fifo=X lru=Y opt=Z".
+
+Example: compare_replacement(3, {0, 1, 2, 0, 1, 3, 0, 3, 1, 2, 1}) returns "fifo=4 lru=6 opt=6"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string compare_replacement(int frames, const vector<int>& trace) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::ints(labio::line());
+    cout << compare_replacement(arg0, arg1) << endl;
+}
+`}
+    hint={`Write one function with the policy as a parameter. Keep the cache as a list: FIFO never reorders it, LRU moves a page to the back on a hit, and OPT searches for the victim.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string compare_replacement(int frames, const vector<int>& trace) {
+    auto hits = [&](const string& policy) {
+        vector<int> cache;
+        int count = 0;
+        for (size_t t = 0; t < trace.size(); t++) {
+            auto it = find(cache.begin(), cache.end(), trace[t]);
+            if (it != cache.end()) {
+                count++;
+                if (policy == "lru") {
+                    cache.erase(it);
+                    cache.push_back(trace[t]);
+                }
+                continue;
+            }
+            if ((int)cache.size() == frames) {
+                int victim = 0;
+                if (policy == "opt") {
+                    long furthest = -1;
+                    for (int i = 0; i < frames; i++) {
+                        long next_use = find(trace.begin() + t, trace.end(), cache[i]) - trace.begin();
+                        if (next_use > furthest) {
+                            furthest = next_use;
+                            victim = i;
+                        }
+                    }
+                }
+                cache.erase(cache.begin() + victim);
+            }
+            cache.push_back(trace[t]);
+        }
+        return count;
+    };
+    return "fifo=" + to_string(hits("fifo")) + " lru=" + to_string(hits("lru")) +
+           " opt=" + to_string(hits("opt"));
+}
+`}
+    tests={[
+      {name: "trace in the lecture", stdin: "3\n0 1 2 0 1 3 0 3 1 2 1", equals: "fifo=4 lru=6 opt=6"},
+      {name: "looping workload", stdin: "4\n0 1 2 3 4 0 1 2 3 4", equals: "fifo=0 lru=0 opt=4"},
+      {name: "loop that fits", stdin: "5\n0 1 2 3 4 0 1 2 3 4", equals: "fifo=5 lru=5 opt=5"},
+      {name: "80-20 style", stdin: "2\n1 1 2 1 1 3 1 1 4 1", equals: "fifo=5 lru=6 opt=6"},
+      {name: "Belady's anomaly, 3 frames", stdin: "3\n1 2 3 4 1 2 5 1 2 3 4 5", equals: "fifo=3 lru=2 opt=5"},
+      {name: "Belady's anomaly, 4 frames", stdin: "4\n1 2 3 4 1 2 5 1 2 3 4 5", equals: "fifo=2 lru=4 opt=6"},
+    ]}
+  />
+  <CodeExercise
+    title="Approximate LRU with a clock"
+    heading="Approximate LRU with a clock"
+    anchor="approximate-lru-with-a-clock-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Implement the clock algorithm. The frames form a circle. The hand starts at frame 0 and each frame has a use bit.
+
+- Hit: set the use bit of that frame to 1.
+- Miss with an empty frame: load the page into the lowest empty frame and set its use bit. The hand does not move.
+- Miss with all frames full: look at the frame under the hand. While its use bit is 1, clear the bit and move the hand forward. When the bit is 0, evict that page, load the new page there with use bit 1, and move the hand forward by one.
+
+Return the evicted pages in order.
+
+Example: clock_evictions(3, {1, 2, 3, 4}) returns {1}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> clock_evictions(int frames, const vector<int>& trace) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::ints(labio::line());
+    auto result = clock_evictions(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Two arrays, page and use, plus the hand. The loop always ends, because one full turn clears every bit.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> clock_evictions(int frames, const vector<int>& trace) {
+    vector<int> page, use, evicted;
+    int hand = 0;
+    for (int p : trace) {
+        auto it = find(page.begin(), page.end(), p);
+        if (it != page.end()) {
+            use[it - page.begin()] = 1;
+        } else if ((int)page.size() < frames) {
+            page.push_back(p);
+            use.push_back(1);
+        } else {
+            while (use[hand] == 1) {
+                use[hand] = 0;
+                hand = (hand + 1) % frames;
+            }
+            evicted.push_back(page[hand]);
+            page[hand] = p;
+            use[hand] = 1;
+            hand = (hand + 1) % frames;
+        }
+    }
+    return evicted;
+}
+`}
+    tests={[
+      {name: "all bits set acts like FIFO", stdin: "3\n1 2 3 4", equals: "1"},
+      {name: "recently used page survives", stdin: "3\n1 2 3 4 2 5", equals: "1 3"},
+      {name: "several evictions", stdin: "3\n1 2 3 4 1 2 5 1 2", equals: "1 2 3 4"},
+      {name: "two frames", stdin: "2\n7 8 7 9 7 8", equals: "7 8 9"},
+      {name: "no evictions", stdin: "3\n1 2 3 1 2 3", equals: "(empty)"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="FIFO, LRU and the optimal policy"
+    heading="FIFO, LRU and the optimal policy"
+    lang="python"
+    filename="main.py"
+    prompt={`Count the hits of three replacement policies on the same trace of page numbers. Each starts with an empty cache of the given number of frames.
+
+- FIFO evicts the page that was loaded first.
+- LRU evicts the page that was used least recently.
+- OPT evicts the page whose next use is furthest in the future. A page that is never used again is the best victim.
+
+Return "fifo=X lru=Y opt=Z".
+
+Example: compare_replacement(3, [0, 1, 2, 0, 1, 3, 0, 3, 1, 2, 1]) returns "fifo=4 lru=6 opt=6"`}
+    starter={`def compare_replacement(frames, trace):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = compare_replacement(
+    int(_lines[0]),
+    [int(x) for x in _lines[1].split()],
+)
+print(_result)
+`}
+    hint={`Write one function with the policy as a parameter. Keep the cache as a list: FIFO never reorders it, LRU moves a page to the back on a hit, and OPT searches for the victim.`}
+    solution={`def compare_replacement(frames, trace):
+    def hits(policy):
+        cache, count = [], 0
+        for t, page in enumerate(trace):
+            if page in cache:
+                count += 1
+                if policy == "lru":
+                    cache.remove(page)
+                    cache.append(page)
+                continue
+            if len(cache) == frames:
+                victim = 0
+                if policy == "opt":
+                    future = trace[t:]
+                    next_use = [future.index(p) if p in future else len(trace) for p in cache]
+                    victim = next_use.index(max(next_use))
+                cache.pop(victim)
+            cache.append(page)
+        return count
+
+    return "fifo={} lru={} opt={}".format(hits("fifo"), hits("lru"), hits("opt"))
+`}
+    tests={[
+      {name: "trace in the lecture", stdin: "3\n0 1 2 0 1 3 0 3 1 2 1", equals: "fifo=4 lru=6 opt=6"},
+      {name: "looping workload", stdin: "4\n0 1 2 3 4 0 1 2 3 4", equals: "fifo=0 lru=0 opt=4"},
+      {name: "loop that fits", stdin: "5\n0 1 2 3 4 0 1 2 3 4", equals: "fifo=5 lru=5 opt=5"},
+      {name: "80-20 style", stdin: "2\n1 1 2 1 1 3 1 1 4 1", equals: "fifo=5 lru=6 opt=6"},
+      {name: "Belady's anomaly, 3 frames", stdin: "3\n1 2 3 4 1 2 5 1 2 3 4 5", equals: "fifo=3 lru=2 opt=5"},
+      {name: "Belady's anomaly, 4 frames", stdin: "4\n1 2 3 4 1 2 5 1 2 3 4 5", equals: "fifo=2 lru=4 opt=6"},
+    ]}
+  />
+  <CodeExercise
+    title="Approximate LRU with a clock"
+    heading="Approximate LRU with a clock"
+    lang="python"
+    filename="main.py"
+    prompt={`Implement the clock algorithm. The frames form a circle. The hand starts at frame 0 and each frame has a use bit.
+
+- Hit: set the use bit of that frame to 1.
+- Miss with an empty frame: load the page into the lowest empty frame and set its use bit. The hand does not move.
+- Miss with all frames full: look at the frame under the hand. While its use bit is 1, clear the bit and move the hand forward. When the bit is 0, evict that page, load the new page there with use bit 1, and move the hand forward by one.
+
+Return the evicted pages in order.
+
+Example: clock_evictions(3, [1, 2, 3, 4]) returns [1]`}
+    starter={`def clock_evictions(frames, trace):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = clock_evictions(
+    int(_lines[0]),
+    [int(x) for x in _lines[1].split()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Two arrays, page and use, plus the hand. The loop always ends, because one full turn clears every bit.`}
+    solution={`def clock_evictions(frames, trace):
+    page, use, evicted, hand = [], [], [], 0
+    for p in trace:
+        if p in page:
+            use[page.index(p)] = 1
+        elif len(page) < frames:
+            page.append(p)
+            use.append(1)
+        else:
+            while use[hand] == 1:
+                use[hand] = 0
+                hand = (hand + 1) % frames
+            evicted.append(page[hand])
+            page[hand] = p
+            use[hand] = 1
+            hand = (hand + 1) % frames
+    return evicted
+`}
+    tests={[
+      {name: "all bits set acts like FIFO", stdin: "3\n1 2 3 4", equals: "1"},
+      {name: "recently used page survives", stdin: "3\n1 2 3 4 2 5", equals: "1 3"},
+      {name: "several evictions", stdin: "3\n1 2 3 4 1 2 5 1 2", equals: "1 2 3 4"},
+      {name: "two frames", stdin: "2\n7 8 7 9 7 8", equals: "7 8 9"},
+      {name: "no evictions", stdin: "3\n1 2 3 1 2 3", equals: "(empty)"},
+    ]}
+  />
   <CodeExercise
     title="hit rate"
     heading="Challenge: hit_rate_percent"
@@ -353,6 +662,9 @@ print(clock_victim([1, 1], 1))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `paging-policy.py`
 

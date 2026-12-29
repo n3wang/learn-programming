@@ -3,6 +3,9 @@ sidebar_position: 30
 title: Condition Variables
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 30, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -177,7 +180,321 @@ Memory allocator: waiters need different sizes. `signal` may wake the wrong thre
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Wait predicates, buffer fullness, and join state.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Producer and consumer with a bounded buffer"
+    heading="Producer and consumer with a bounded buffer"
+    anchor="producer-and-consumer-with-a-bounded-buffer-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Simulate a bounded buffer with two condition variables, empty and fill.
+
+- "p7": a producer wants to put 7. If the buffer is full, it sleeps on empty. Otherwise it puts 7 and signals fill.
+- "c": a consumer wants to get. If the buffer is empty, it sleeps on fill. Otherwise it gets the oldest value and signals empty.
+
+A signal wakes the first sleeper on that condition variable. In this simulation the woken thread runs at once, before the next event: it finishes its put or get, and sends its own signal.
+
+Return "got=... buffer=... sleeping=P,C": the values in the order consumed, the buffer from oldest to newest (comma-separated, or none), and the numbers of sleeping producers and consumers.
+
+Example: bounded_buffer(1, {"c", "p7"}) returns "got=7 buffer=none sleeping=0,0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string bounded_buffer(int capacity, const vector<string>& events) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::words(labio::line());
+    cout << bounded_buffer(arg0, arg1) << endl;
+}
+`}
+    hint={`Queue the sleeping producers' values and count the sleeping consumers. After each event, loop: while a producer sleeps and there is room, or a consumer sleeps and there is a value, let it run.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string bounded_buffer(int capacity, const vector<string>& events) {
+    deque<string> buffer, producers;
+    int consumers = 0;
+    string got;
+    auto add = [](string& s, const string& v) { s += (s.empty() ? "" : ",") + v; };
+    for (const string& event : events) {
+        if (event[0] == 'p') producers.push_back(event.substr(1));
+        else consumers++;
+        bool progress = true;
+        while (progress) {
+            progress = false;
+            if (!producers.empty() && (int)buffer.size() < capacity) {
+                buffer.push_back(producers.front());
+                producers.pop_front();
+                progress = true;
+            }
+            if (consumers > 0 && !buffer.empty()) {
+                add(got, buffer.front());
+                buffer.pop_front();
+                consumers--;
+                progress = true;
+            }
+        }
+    }
+    string rest;
+    for (const string& v : buffer) add(rest, v);
+    return "got=" + (got.empty() ? string("none") : got) + " buffer=" + (rest.empty() ? string("none") : rest) +
+           " sleeping=" + to_string(producers.size()) + "," + to_string(consumers);
+}
+`}
+    tests={[
+      {name: "consumer waits for data", stdin: "1\nc p7", equals: "got=7 buffer=none sleeping=0,0"},
+      {name: "producer waits for space", stdin: "1\np1 p2 c", equals: "got=1 buffer=2 sleeping=0,0"},
+      {name: "everyone sleeps on the right side", stdin: "2\np1 p2 p3 p4", equals: "got=none buffer=1,2 sleeping=2,0"},
+      {name: "many consumers wait", stdin: "2\nc c c p1 p2", equals: "got=1,2 buffer=none sleeping=0,1"},
+      {name: "order is kept", stdin: "2\np1 p2 p3 c c c", equals: "got=1,2,3 buffer=none sleeping=0,0"},
+    ]}
+  />
+  <CodeExercise
+    title="Why wait needs a while loop"
+    heading="Why wait needs a while loop"
+    anchor="why-wait-needs-a-while-loop-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`With Mesa semantics, a signal only makes a sleeping thread ready. The state can change before it runs. Simulate consumers on a shared count of items (0 at first):
+
+- "p": a producer adds one item and moves the first sleeping consumer, if any, to the ready list.
+- "c": a new consumer runs. If count > 0 it takes an item. Otherwise it goes to sleep.
+- "r": the first ready consumer runs, if there is one. It returns from wait:
+  - check = "if": it takes an item without looking. If count is 0, that is an error, and nothing is taken.
+  - check = "while": it tests count again. If count is 0, it goes back to sleep. Otherwise it takes an item.
+
+Return "taken=T errors=E sleeping=S".
+
+Example: mesa("if", {"c", "p", "c", "r"}) returns "taken=1 errors=1 sleeping=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string mesa(const string& check, const vector<string>& events) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::line();
+    auto arg1 = labio::words(labio::line());
+    cout << mesa(arg0, arg1) << endl;
+}
+`}
+    hint={`The consumers are all alike, so three counters are enough: count, sleeping and ready.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string mesa(const string& check, const vector<string>& events) {
+    int count = 0, sleeping = 0, ready = 0, taken = 0, errors = 0;
+    for (const string& event : events) {
+        if (event == "p") {
+            count++;
+            if (sleeping > 0) {
+                sleeping--;
+                ready++;
+            }
+        } else if (event == "c") {
+            if (count > 0) {
+                count--;
+                taken++;
+            } else {
+                sleeping++;
+            }
+        } else if (ready > 0) {
+            ready--;
+            if (count > 0) {
+                count--;
+                taken++;
+            } else if (check == "while") {
+                sleeping++;
+            } else {
+                errors++;
+            }
+        }
+    }
+    return "taken=" + to_string(taken) + " errors=" + to_string(errors) + " sleeping=" + to_string(sleeping);
+}
+`}
+    tests={[
+      {name: "second consumer sneaks in, if", stdin: "if\nc p c r", equals: "taken=1 errors=1 sleeping=0"},
+      {name: "second consumer sneaks in, while", stdin: "while\nc p c r", equals: "taken=1 errors=0 sleeping=1"},
+      {name: "woken consumer runs in time", stdin: "if\nc p r c", equals: "taken=1 errors=0 sleeping=1"},
+      {name: "sleeps again, then succeeds", stdin: "while\nc p c r p r", equals: "taken=2 errors=0 sleeping=0"},
+      {name: "two sleepers, two items", stdin: "while\nc c p p r r", equals: "taken=2 errors=0 sleeping=0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Producer and consumer with a bounded buffer"
+    heading="Producer and consumer with a bounded buffer"
+    lang="python"
+    filename="main.py"
+    prompt={`Simulate a bounded buffer with two condition variables, empty and fill.
+
+- "p7": a producer wants to put 7. If the buffer is full, it sleeps on empty. Otherwise it puts 7 and signals fill.
+- "c": a consumer wants to get. If the buffer is empty, it sleeps on fill. Otherwise it gets the oldest value and signals empty.
+
+A signal wakes the first sleeper on that condition variable. In this simulation the woken thread runs at once, before the next event: it finishes its put or get, and sends its own signal.
+
+Return "got=... buffer=... sleeping=P,C": the values in the order consumed, the buffer from oldest to newest (comma-separated, or none), and the numbers of sleeping producers and consumers.
+
+Example: bounded_buffer(1, ["c", "p7"]) returns "got=7 buffer=none sleeping=0,0"`}
+    starter={`def bounded_buffer(capacity, events):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = bounded_buffer(
+    int(_lines[0]),
+    _lines[1].split(),
+)
+print(_result)
+`}
+    hint={`Queue the sleeping producers' values and count the sleeping consumers. After each event, loop: while a producer sleeps and there is room, or a consumer sleeps and there is a value, let it run.`}
+    solution={`def bounded_buffer(capacity, events):
+    buffer, producers, got = [], [], []
+    consumers = 0
+    for event in events:
+        if event[0] == "p":
+            producers.append(event[1:])
+        else:
+            consumers += 1
+        progress = True
+        while progress:
+            progress = False
+            if producers and len(buffer) < capacity:
+                buffer.append(producers.pop(0))
+                progress = True
+            if consumers > 0 and buffer:
+                got.append(buffer.pop(0))
+                consumers -= 1
+                progress = True
+    return "got={} buffer={} sleeping={},{}".format(
+        ",".join(got) or "none", ",".join(buffer) or "none", len(producers), consumers)
+`}
+    tests={[
+      {name: "consumer waits for data", stdin: "1\nc p7", equals: "got=7 buffer=none sleeping=0,0"},
+      {name: "producer waits for space", stdin: "1\np1 p2 c", equals: "got=1 buffer=2 sleeping=0,0"},
+      {name: "everyone sleeps on the right side", stdin: "2\np1 p2 p3 p4", equals: "got=none buffer=1,2 sleeping=2,0"},
+      {name: "many consumers wait", stdin: "2\nc c c p1 p2", equals: "got=1,2 buffer=none sleeping=0,1"},
+      {name: "order is kept", stdin: "2\np1 p2 p3 c c c", equals: "got=1,2,3 buffer=none sleeping=0,0"},
+    ]}
+  />
+  <CodeExercise
+    title="Why wait needs a while loop"
+    heading="Why wait needs a while loop"
+    lang="python"
+    filename="main.py"
+    prompt={`With Mesa semantics, a signal only makes a sleeping thread ready. The state can change before it runs. Simulate consumers on a shared count of items (0 at first):
+
+- "p": a producer adds one item and moves the first sleeping consumer, if any, to the ready list.
+- "c": a new consumer runs. If count > 0 it takes an item. Otherwise it goes to sleep.
+- "r": the first ready consumer runs, if there is one. It returns from wait:
+  - check = "if": it takes an item without looking. If count is 0, that is an error, and nothing is taken.
+  - check = "while": it tests count again. If count is 0, it goes back to sleep. Otherwise it takes an item.
+
+Return "taken=T errors=E sleeping=S".
+
+Example: mesa("if", ["c", "p", "c", "r"]) returns "taken=1 errors=1 sleeping=0"`}
+    starter={`def mesa(check, events):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = mesa(
+    _lines[0],
+    _lines[1].split(),
+)
+print(_result)
+`}
+    hint={`The consumers are all alike, so three counters are enough: count, sleeping and ready.`}
+    solution={`def mesa(check, events):
+    count = sleeping = ready = taken = errors = 0
+    for event in events:
+        if event == "p":
+            count += 1
+            if sleeping > 0:
+                sleeping -= 1
+                ready += 1
+        elif event == "c":
+            if count > 0:
+                count -= 1
+                taken += 1
+            else:
+                sleeping += 1
+        elif ready > 0:
+            ready -= 1
+            if count > 0:
+                count -= 1
+                taken += 1
+            elif check == "while":
+                sleeping += 1
+            else:
+                errors += 1
+    return "taken={} errors={} sleeping={}".format(taken, errors, sleeping)
+`}
+    tests={[
+      {name: "second consumer sneaks in, if", stdin: "if\nc p c r", equals: "taken=1 errors=1 sleeping=0"},
+      {name: "second consumer sneaks in, while", stdin: "while\nc p c r", equals: "taken=1 errors=0 sleeping=1"},
+      {name: "woken consumer runs in time", stdin: "if\nc p r c", equals: "taken=1 errors=0 sleeping=1"},
+      {name: "sleeps again, then succeeds", stdin: "while\nc p c r p r", equals: "taken=2 errors=0 sleeping=0"},
+      {name: "two sleepers, two items", stdin: "while\nc c p p r r", equals: "taken=2 errors=0 sleeping=0"},
+    ]}
+  />
   <CodeExercise
     title="should wait?"
     heading="Challenge: should_wait_join"
@@ -315,6 +632,9 @@ print(next_ptr(0, 3))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: producer/consumer variants
 

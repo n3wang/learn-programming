@@ -3,6 +3,9 @@ sidebar_position: 33
 title: Event-based Concurrency
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 33, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -171,7 +174,280 @@ Threads keep `sd` on the stack across `read(fd)` then `write(sd,…)`. Events mu
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Event-loop rules and continuation lookup.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Blocking versus asynchronous I/O"
+    heading="Blocking versus asynchronous I/O"
+    anchor="blocking-versus-asynchronous-i-o-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A single-threaded server handles requests in order of arrival. Each request is {arrival, cpu, io}: it needs cpu ms of computation and then io ms of disk time.
+
+- Blocking: the handler waits for its I/O. The next request starts only after that.
+- Async: the handler starts the I/O and returns to the event loop. The CPU can start the next request at once. I/Os do not slow each other down, and handling the completion costs no time.
+
+Return "blocking=B async=A", the time at which the last response is complete in each version.
+
+Example: server_finish({{0, 1, 10}, {0, 1, 10}, {0, 1, 10}}) returns "blocking=33 async=13"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string server_finish(const vector<vector<int>>& requests) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    cout << server_finish(arg0) << endl;
+}
+`}
+    hint={`Keep the time at which the CPU is free. In the blocking version the I/O is part of that time. In the async version it only delays this one response.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string server_finish(const vector<vector<int>>& requests) {
+    int blocking = 0, cpu_free = 0, last = 0;
+    for (const auto& r : requests) {
+        blocking = max(blocking, r[0]) + r[1] + r[2];
+        cpu_free = max(cpu_free, r[0]) + r[1];
+        last = max(last, cpu_free + r[2]);
+    }
+    return "blocking=" + to_string(blocking) + " async=" + to_string(last);
+}
+`}
+    tests={[
+      {name: "three disk reads", stdin: "0 1 10, 0 1 10, 0 1 10", equals: "blocking=33 async=13"},
+      {name: "no I/O, no difference", stdin: "0 5 0, 0 5 0", equals: "blocking=10 async=10"},
+      {name: "idle server", stdin: "0 1 2, 100 1 2", equals: "blocking=103 async=103"},
+      {name: "early request finishes last", stdin: "0 1 50, 0 1 5", equals: "blocking=57 async=51"},
+    ]}
+  />
+  <CodeExercise
+    title="Keep state in a continuation"
+    heading="Keep state in a continuation"
+    anchor="keep-state-in-a-continuation-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`An event-based server cannot keep a request's state on a thread stack. Instead it saves the state in a table (a continuation) until the I/O completes.
+
+- "request SD FD": a client on socket SD wants the file FD. Start an asynchronous read of FD and save which socket needs it. If a read of FD is already in progress, just add this socket to those that wait for it. No output.
+- "close SD": the client is gone. Forget this socket wherever it waits. No output.
+- "done FD": the read of FD is complete. Output "FD>SD" for each waiting socket, in the order of the requests, and delete the entry. Output "FD>none" if nobody waits.
+
+Return all outputs.
+
+Example: continuations({"request s1 f1", "request s2 f2", "done f2", "done f1"}) returns {"f2>s2", "f1>s1"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> continuations(const vector<string>& events) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::parts(labio::line());
+    auto result = continuations(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`map<string, vector<string>> from FD to the waiting sockets is the continuation table.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> continuations(const vector<string>& events) {
+    map<string, vector<string>> waiting;
+    vector<string> out;
+    for (const string& event : events) {
+        istringstream in(event);
+        string op, a, b;
+        in >> op >> a >> b;
+        if (op == "request") {
+            waiting[b].push_back(a);
+        } else if (op == "close") {
+            for (auto& entry : waiting) {
+                vector<string>& sockets = entry.second;
+                sockets.erase(remove(sockets.begin(), sockets.end(), a), sockets.end());
+            }
+        } else {
+            for (const string& sd : waiting[a]) out.push_back(a + ">" + sd);
+            if (waiting[a].empty()) out.push_back(a + ">none");
+            waiting.erase(a);
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "completions out of order", stdin: "request s1 f1, request s2 f2, done f2, done f1", equals: "f2>s2 f1>s1"},
+      {name: "two clients share one read", stdin: "request s1 f1, request s2 f1, done f1", equals: "f1>s1 f1>s2"},
+      {name: "client left", stdin: "request s1 f1, close s1, done f1", equals: "f1>none"},
+      {name: "descriptor is reused", stdin: "request s1 f1, done f1, request s2 f1, done f1", equals: "f1>s1 f1>s2"},
+      {name: "unknown completion", stdin: "done f9", equals: "f9>none"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Blocking versus asynchronous I/O"
+    heading="Blocking versus asynchronous I/O"
+    lang="python"
+    filename="main.py"
+    prompt={`A single-threaded server handles requests in order of arrival. Each request is {arrival, cpu, io}: it needs cpu ms of computation and then io ms of disk time.
+
+- Blocking: the handler waits for its I/O. The next request starts only after that.
+- Async: the handler starts the I/O and returns to the event loop. The CPU can start the next request at once. I/Os do not slow each other down, and handling the completion costs no time.
+
+Return "blocking=B async=A", the time at which the last response is complete in each version.
+
+Example: server_finish([[0, 1, 10], [0, 1, 10], [0, 1, 10]]) returns "blocking=33 async=13"`}
+    starter={`def server_finish(requests):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = server_finish(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+)
+print(_result)
+`}
+    hint={`Keep the time at which the CPU is free. In the blocking version the I/O is part of that time. In the async version it only delays this one response.`}
+    solution={`def server_finish(requests):
+    blocking = cpu_free = last = 0
+    for arrival, cpu, io in requests:
+        blocking = max(blocking, arrival) + cpu + io
+        cpu_free = max(cpu_free, arrival) + cpu
+        last = max(last, cpu_free + io)
+    return "blocking=" + str(blocking) + " async=" + str(last)
+`}
+    tests={[
+      {name: "three disk reads", stdin: "0 1 10, 0 1 10, 0 1 10", equals: "blocking=33 async=13"},
+      {name: "no I/O, no difference", stdin: "0 5 0, 0 5 0", equals: "blocking=10 async=10"},
+      {name: "idle server", stdin: "0 1 2, 100 1 2", equals: "blocking=103 async=103"},
+      {name: "early request finishes last", stdin: "0 1 50, 0 1 5", equals: "blocking=57 async=51"},
+    ]}
+  />
+  <CodeExercise
+    title="Keep state in a continuation"
+    heading="Keep state in a continuation"
+    lang="python"
+    filename="main.py"
+    prompt={`An event-based server cannot keep a request's state on a thread stack. Instead it saves the state in a table (a continuation) until the I/O completes.
+
+- "request SD FD": a client on socket SD wants the file FD. Start an asynchronous read of FD and save which socket needs it. If a read of FD is already in progress, just add this socket to those that wait for it. No output.
+- "close SD": the client is gone. Forget this socket wherever it waits. No output.
+- "done FD": the read of FD is complete. Output "FD>SD" for each waiting socket, in the order of the requests, and delete the entry. Output "FD>none" if nobody waits.
+
+Return all outputs.
+
+Example: continuations(["request s1 f1", "request s2 f2", "done f2", "done f1"]) returns ["f2>s2", "f1>s1"]`}
+    starter={`def continuations(events):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = continuations(
+    [x.strip() for x in _lines[0].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`map<string, vector<string>> from FD to the waiting sockets is the continuation table.`}
+    solution={`def continuations(events):
+    waiting, out = {}, []
+    for event in events:
+        op, *args = event.split()
+        if op == "request":
+            sd, fd = args
+            waiting.setdefault(fd, []).append(sd)
+        elif op == "close":
+            for fd in waiting:
+                waiting[fd] = [sd for sd in waiting[fd] if sd != args[0]]
+        else:
+            fd = args[0]
+            sockets = waiting.pop(fd, [])
+            out.extend(fd + ">" + sd for sd in sockets)
+            if not sockets:
+                out.append(fd + ">none")
+    return out
+`}
+    tests={[
+      {name: "completions out of order", stdin: "request s1 f1, request s2 f2, done f2, done f1", equals: "f2>s2 f1>s1"},
+      {name: "two clients share one read", stdin: "request s1 f1, request s2 f1, done f1", equals: "f1>s1 f1>s2"},
+      {name: "client left", stdin: "request s1 f1, close s1, done f1", equals: "f1>none"},
+      {name: "descriptor is reused", stdin: "request s1 f1, done f1, request s2 f1, done f1", equals: "f1>s1 f1>s2"},
+      {name: "unknown completion", stdin: "done f9", equals: "f9>none"},
+    ]}
+  />
   <CodeExercise
     title="ready FDs"
     heading="Challenge: ready_fds"
@@ -287,6 +563,9 @@ print(select_timeout_mode(1))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: event server sketch
 

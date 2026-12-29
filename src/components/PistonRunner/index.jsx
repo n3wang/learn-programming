@@ -349,7 +349,7 @@ export default function PistonRunner({
             </EditorToolbar>
 
             <SplitPanes split={split} minHeight={height}>
-                <div className={chrome.editorPane}>
+                <div className={chrome.editorPane} data-lesson-code>
                     <CodeEditor
                         value={solutionOpen ? code : ''}
                         onChange={(next) => editable && solutionOpen && setCode(next)}

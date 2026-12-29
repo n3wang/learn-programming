@@ -3,6 +3,9 @@ sidebar_position: 21
 title: Beyond Physical Memory — Mechanisms
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 21, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -173,7 +176,276 @@ Background reclaim (and buffered writes) groups I/O, improves latency, and uses 
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Present-bit checks, fault outcomes, and watermarks.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Handle page faults with swap"
+    heading="Handle page faults with swap"
+    anchor="handle-page-faults-with-swap-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Physical memory has the given number of frames. An access is "rP" (read page P) or "wP" (write page P).
+
+- If page P is present, there is no fault.
+- Otherwise it is a page fault. If all frames are in use, evict the page that was loaded first (FIFO). If the victim is dirty, write it to swap first. Then load P as a clean page.
+- A write makes the page dirty.
+
+Return "faults=F writebacks=W".
+
+Example: swap_sim(3, {"r1", "w2", "r3", "r1", "w2"}) returns "faults=3 writebacks=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string swap_sim(int frames, const vector<string>& accesses) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::words(labio::line());
+    cout << swap_sim(arg0, arg1) << endl;
+}
+`}
+    hint={`Use a queue of pages in load order plus a set of dirty pages. Remove the victim from the dirty set.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string swap_sim(int frames, const vector<string>& accesses) {
+    deque<int> loaded;
+    set<int> dirty;
+    int faults = 0, writebacks = 0;
+    for (const string& access : accesses) {
+        int page = stoi(access.substr(1));
+        if (find(loaded.begin(), loaded.end(), page) == loaded.end()) {
+            faults++;
+            if ((int)loaded.size() == frames) {
+                writebacks += dirty.erase(loaded.front());
+                loaded.pop_front();
+            }
+            loaded.push_back(page);
+        }
+        if (access[0] == 'w') dirty.insert(page);
+    }
+    return "faults=" + to_string(faults) + " writebacks=" + to_string(writebacks);
+}
+`}
+    tests={[
+      {name: "everything fits", stdin: "3\nr1 w2 r3 r1 w2", equals: "faults=3 writebacks=0"},
+      {name: "clean pages are dropped", stdin: "2\nr1 r2 r3 r4", equals: "faults=4 writebacks=0"},
+      {name: "dirty victim", stdin: "2\nw1 r2 r3 r4", equals: "faults=4 writebacks=1"},
+      {name: "page is clean after reloading", stdin: "1\nw1 r2 r1 r2", equals: "faults=4 writebacks=1"},
+      {name: "write hit makes it dirty", stdin: "2\nr1 w1 r2 r3", equals: "faults=3 writebacks=1"},
+    ]}
+  />
+  <CodeExercise
+    title="Run the swap daemon"
+    heading="Run the swap daemon"
+    anchor="run-the-swap-daemon-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`The OS keeps some memory free with two watermarks. For each request of n pages:
+
+1. If n is larger than the number of free pages, the request fails and takes nothing.
+2. Otherwise the pages are taken.
+3. In both cases, if fewer than low pages are free now, the swap daemon wakes up and evicts pages until high pages are free.
+
+Return "free=F wakeups=W evicted=E failed=X".
+
+Example: swap_daemon(100, 20, 40, {30, 30}) returns "free=40 wakeups=0 evicted=0 failed=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string swap_daemon(int free_pages, int low, int high, const vector<int>& requests) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    auto arg3 = labio::ints(labio::line());
+    cout << swap_daemon(arg0, arg1, arg2, arg3) << endl;
+}
+`}
+    hint={`The daemon works in the background, after the request. That is why a request larger than the free memory fails even though the daemon could have helped.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string swap_daemon(int free_pages, int low, int high, const vector<int>& requests) {
+    int wakeups = 0, evicted = 0, failed = 0;
+    for (int n : requests) {
+        if (n > free_pages) failed++;
+        else free_pages -= n;
+        if (free_pages < low) {
+            wakeups++;
+            evicted += high - free_pages;
+            free_pages = high;
+        }
+    }
+    return "free=" + to_string(free_pages) + " wakeups=" + to_string(wakeups) +
+           " evicted=" + to_string(evicted) + " failed=" + to_string(failed);
+}
+`}
+    tests={[
+      {name: "stays above the low mark", stdin: "100\n20\n40\n30 30", equals: "free=40 wakeups=0 evicted=0 failed=0"},
+      {name: "one wakeup frees a cluster", stdin: "50\n20\n40\n10 10 15 5", equals: "free=35 wakeups=1 evicted=25 failed=0"},
+      {name: "exactly at the low mark", stdin: "30\n20\n40\n10", equals: "free=20 wakeups=0 evicted=0 failed=0"},
+      {name: "request is too large", stdin: "30\n10\n20\n31 25", equals: "free=20 wakeups=1 evicted=15 failed=1"},
+      {name: "steady pressure", stdin: "40\n20\n40\n25 25 25", equals: "free=40 wakeups=3 evicted=75 failed=0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Handle page faults with swap"
+    heading="Handle page faults with swap"
+    lang="python"
+    filename="main.py"
+    prompt={`Physical memory has the given number of frames. An access is "rP" (read page P) or "wP" (write page P).
+
+- If page P is present, there is no fault.
+- Otherwise it is a page fault. If all frames are in use, evict the page that was loaded first (FIFO). If the victim is dirty, write it to swap first. Then load P as a clean page.
+- A write makes the page dirty.
+
+Return "faults=F writebacks=W".
+
+Example: swap_sim(3, ["r1", "w2", "r3", "r1", "w2"]) returns "faults=3 writebacks=0"`}
+    starter={`def swap_sim(frames, accesses):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = swap_sim(
+    int(_lines[0]),
+    _lines[1].split(),
+)
+print(_result)
+`}
+    hint={`Use a queue of pages in load order plus a set of dirty pages. Remove the victim from the dirty set.`}
+    solution={`def swap_sim(frames, accesses):
+    loaded, dirty = [], set()
+    faults = writebacks = 0
+    for access in accesses:
+        page = int(access[1:])
+        if page not in loaded:
+            faults += 1
+            if len(loaded) == frames:
+                victim = loaded.pop(0)
+                if victim in dirty:
+                    dirty.remove(victim)
+                    writebacks += 1
+            loaded.append(page)
+        if access[0] == "w":
+            dirty.add(page)
+    return "faults=" + str(faults) + " writebacks=" + str(writebacks)
+`}
+    tests={[
+      {name: "everything fits", stdin: "3\nr1 w2 r3 r1 w2", equals: "faults=3 writebacks=0"},
+      {name: "clean pages are dropped", stdin: "2\nr1 r2 r3 r4", equals: "faults=4 writebacks=0"},
+      {name: "dirty victim", stdin: "2\nw1 r2 r3 r4", equals: "faults=4 writebacks=1"},
+      {name: "page is clean after reloading", stdin: "1\nw1 r2 r1 r2", equals: "faults=4 writebacks=1"},
+      {name: "write hit makes it dirty", stdin: "2\nr1 w1 r2 r3", equals: "faults=3 writebacks=1"},
+    ]}
+  />
+  <CodeExercise
+    title="Run the swap daemon"
+    heading="Run the swap daemon"
+    lang="python"
+    filename="main.py"
+    prompt={`The OS keeps some memory free with two watermarks. For each request of n pages:
+
+1. If n is larger than the number of free pages, the request fails and takes nothing.
+2. Otherwise the pages are taken.
+3. In both cases, if fewer than low pages are free now, the swap daemon wakes up and evicts pages until high pages are free.
+
+Return "free=F wakeups=W evicted=E failed=X".
+
+Example: swap_daemon(100, 20, 40, [30, 30]) returns "free=40 wakeups=0 evicted=0 failed=0"`}
+    starter={`def swap_daemon(free_pages, low, high, requests):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = swap_daemon(
+    int(_lines[0]),
+    int(_lines[1]),
+    int(_lines[2]),
+    [int(x) for x in _lines[3].split()],
+)
+print(_result)
+`}
+    hint={`The daemon works in the background, after the request. That is why a request larger than the free memory fails even though the daemon could have helped.`}
+    solution={`def swap_daemon(free_pages, low, high, requests):
+    wakeups = evicted = failed = 0
+    for n in requests:
+        if n > free_pages:
+            failed += 1
+        else:
+            free_pages -= n
+        if free_pages < low:
+            wakeups += 1
+            evicted += high - free_pages
+            free_pages = high
+    return "free={} wakeups={} evicted={} failed={}".format(free_pages, wakeups, evicted, failed)
+`}
+    tests={[
+      {name: "stays above the low mark", stdin: "100\n20\n40\n30 30", equals: "free=40 wakeups=0 evicted=0 failed=0"},
+      {name: "one wakeup frees a cluster", stdin: "50\n20\n40\n10 10 15 5", equals: "free=35 wakeups=1 evicted=25 failed=0"},
+      {name: "exactly at the low mark", stdin: "30\n20\n40\n10", equals: "free=20 wakeups=0 evicted=0 failed=0"},
+      {name: "request is too large", stdin: "30\n10\n20\n31 25", equals: "free=20 wakeups=1 evicted=15 failed=1"},
+      {name: "steady pressure", stdin: "40\n20\n40\n25 25 25", equals: "free=40 wakeups=3 evicted=75 failed=0"},
+    ]}
+  />
   <CodeExercise
     title="present check"
     heading="Challenge: access_outcome"
@@ -298,6 +570,9 @@ print(pages_to_reclaim(8, 6))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `vmstat` / `mem.c`
 

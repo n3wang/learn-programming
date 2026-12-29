@@ -3,6 +3,9 @@ sidebar_position: 29
 title: Lock-based Concurrent Data Structures
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) â€” Chapter 29, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -155,7 +158,287 @@ Start with **one big lock**. Refine only when measurement says you must. Linuxâ€
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Sloppy counters, buckets, and lag bounds.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Approximate counter"
+    heading="Approximate counter"
+    anchor="approximate-counter-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Implement an approximate counter. There is one local counter per CPU and one global counter, all starting at 0.
+
+updates lists the CPU that does each increment. Increment that CPU's local counter. When it reaches threshold, add it to the global counter and reset it to 0. This transfer is the only time the global lock is taken.
+
+Return "global=G actual=A transfers=T", where actual is the true total, including the local counters.
+
+Example: approx_counter(2, 5, {0, 0, 0, 0, 1, 1, 1, 1}) returns "global=0 actual=8 transfers=0"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string approx_counter(int cpus, int threshold, const vector<int>& updates) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::ints(labio::line());
+    cout << approx_counter(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`The global value may lag behind the true total by at most cpus * (threshold - 1).`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string approx_counter(int cpus, int threshold, const vector<int>& updates) {
+    vector<int> local(cpus, 0);
+    int global = 0, transfers = 0;
+    for (int cpu : updates) {
+        if (++local[cpu] >= threshold) {
+            global += local[cpu];
+            local[cpu] = 0;
+            transfers++;
+        }
+    }
+    int actual = accumulate(local.begin(), local.end(), global);
+    return "global=" + to_string(global) + " actual=" + to_string(actual) +
+           " transfers=" + to_string(transfers);
+}
+`}
+    tests={[
+      {name: "global value lags behind", stdin: "2\n5\n0 0 0 0 1 1 1 1", equals: "global=0 actual=8 transfers=0"},
+      {name: "transfer at the threshold", stdin: "2\n3\n0 0 0 1 0", equals: "global=3 actual=5 transfers=1"},
+      {name: "threshold 1 is exact", stdin: "2\n1\n0 1 0 1", equals: "global=4 actual=4 transfers=4"},
+      {name: "one busy CPU", stdin: "4\n2\n3 3 3 3 3", equals: "global=4 actual=5 transfers=2"},
+    ]}
+  />
+  <CodeExercise
+    title="The two-lock queue"
+    heading="The two-lock queue"
+    anchor="the-two-lock-queue-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`The Michael and Scott queue is a linked list with a dummy node. head always points at the dummy and tail at the last node. Because of the dummy, enqueue only touches tail and dequeue only touches head, so each can have its own lock.
+
+Build it from linked nodes, without a library queue:
+
+- "eX": enqueue: append a node with value X after tail and move tail.
+- "d": dequeue: if the dummy has no next node, output "empty". Otherwise output the value of the next node. That node becomes the new dummy, and the old dummy is removed.
+
+Return the outputs of the dequeues.
+
+Example: two_lock_queue({"e1", "e2", "e3", "d", "d", "d"}) returns {"1", "2", "3"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> two_lock_queue(const vector<string>& ops) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::words(labio::line());
+    auto result = two_lock_queue(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Never return the value of head itself: read head->next->value, then move head. tail never needs a special case in dequeue.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> two_lock_queue(const vector<string>& ops) {
+    struct Node {
+        string value;
+        Node* next;
+    };
+    Node* head = new Node{"", nullptr};
+    Node* tail = head;
+    vector<string> out;
+    for (const string& op : ops) {
+        if (op[0] == 'e') {
+            // the tail lock protects these two lines
+            tail->next = new Node{op.substr(1), nullptr};
+            tail = tail->next;
+        } else {
+            // the head lock protects this part
+            Node* first = head->next;
+            if (first == nullptr) {
+                out.push_back("empty");
+                continue;
+            }
+            out.push_back(first->value);
+            delete head;
+            head = first;
+        }
+    }
+    while (head != nullptr) {
+        Node* after = head->next;
+        delete head;
+        head = after;
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "first in, first out", stdin: "e1 e2 e3 d d d", equals: "1 2 3"},
+      {name: "empty queue", stdin: "d e5 d d", equals: "empty 5 empty"},
+      {name: "queue works after it was empty", stdin: "e1 d d e2 e3 d d", equals: "1 empty 2 3"},
+      {name: "interleaved", stdin: "e1 e2 d e3 d e4 d d", equals: "1 2 3 4"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Approximate counter"
+    heading="Approximate counter"
+    lang="python"
+    filename="main.py"
+    prompt={`Implement an approximate counter. There is one local counter per CPU and one global counter, all starting at 0.
+
+updates lists the CPU that does each increment. Increment that CPU's local counter. When it reaches threshold, add it to the global counter and reset it to 0. This transfer is the only time the global lock is taken.
+
+Return "global=G actual=A transfers=T", where actual is the true total, including the local counters.
+
+Example: approx_counter(2, 5, [0, 0, 0, 0, 1, 1, 1, 1]) returns "global=0 actual=8 transfers=0"`}
+    starter={`def approx_counter(cpus, threshold, updates):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = approx_counter(
+    int(_lines[0]),
+    int(_lines[1]),
+    [int(x) for x in _lines[2].split()],
+)
+print(_result)
+`}
+    hint={`The global value may lag behind the true total by at most cpus * (threshold - 1).`}
+    solution={`def approx_counter(cpus, threshold, updates):
+    local = [0] * cpus
+    total = transfers = 0
+    for cpu in updates:
+        local[cpu] += 1
+        if local[cpu] >= threshold:
+            total += local[cpu]
+            local[cpu] = 0
+            transfers += 1
+    return "global={} actual={} transfers={}".format(total, total + sum(local), transfers)
+`}
+    tests={[
+      {name: "global value lags behind", stdin: "2\n5\n0 0 0 0 1 1 1 1", equals: "global=0 actual=8 transfers=0"},
+      {name: "transfer at the threshold", stdin: "2\n3\n0 0 0 1 0", equals: "global=3 actual=5 transfers=1"},
+      {name: "threshold 1 is exact", stdin: "2\n1\n0 1 0 1", equals: "global=4 actual=4 transfers=4"},
+      {name: "one busy CPU", stdin: "4\n2\n3 3 3 3 3", equals: "global=4 actual=5 transfers=2"},
+    ]}
+  />
+  <CodeExercise
+    title="The two-lock queue"
+    heading="The two-lock queue"
+    lang="python"
+    filename="main.py"
+    prompt={`The Michael and Scott queue is a linked list with a dummy node. head always points at the dummy and tail at the last node. Because of the dummy, enqueue only touches tail and dequeue only touches head, so each can have its own lock.
+
+Build it from linked nodes, without a library queue:
+
+- "eX": enqueue: append a node with value X after tail and move tail.
+- "d": dequeue: if the dummy has no next node, output "empty". Otherwise output the value of the next node. That node becomes the new dummy, and the old dummy is removed.
+
+Return the outputs of the dequeues.
+
+Example: two_lock_queue(["e1", "e2", "e3", "d", "d", "d"]) returns ["1", "2", "3"]`}
+    starter={`def two_lock_queue(ops):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = two_lock_queue(
+    _lines[0].split(),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Never return the value of head itself: read head->next->value, then move head. tail never needs a special case in dequeue.`}
+    solution={`def two_lock_queue(ops):
+    class Node:
+        def __init__(self, value):
+            self.value = value
+            self.next = None
+
+    head = tail = Node(None)
+    out = []
+    for op in ops:
+        if op[0] == "e":
+            # the tail lock protects these two lines
+            tail.next = Node(op[1:])
+            tail = tail.next
+        else:
+            # the head lock protects this part
+            first = head.next
+            if first is None:
+                out.append("empty")
+            else:
+                out.append(first.value)
+                head = first
+    return out
+`}
+    tests={[
+      {name: "first in, first out", stdin: "e1 e2 e3 d d d", equals: "1 2 3"},
+      {name: "empty queue", stdin: "d e5 d d", equals: "empty 5 empty"},
+      {name: "queue works after it was empty", stdin: "e1 d d e2 e3 d d", equals: "1 empty 2 3"},
+      {name: "interleaved", stdin: "e1 e2 d e3 d e4 d d", equals: "1 2 3 4"},
+    ]}
+  />
   <CodeExercise
     title="bucket index"
     heading="Challenge: hash_bucket"
@@ -303,6 +586,9 @@ print(ms_queue_empty(False))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: measure concurrent structures
 

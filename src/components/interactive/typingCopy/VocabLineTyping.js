@@ -1,10 +1,11 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {pinyin} from 'pinyin-pro';
 import Box from '@site/src/components/ui/Box';
 import Button from '@site/src/components/ui/Button';
 import Typography from '@site/src/components/ui/Typography';
 import {CATEGORIES, DECKS, getCards} from '@site/src/data/cards';
 import {shuffle, speak} from '../HskVocab';
-import LineDiffPreview from './LineDiffPreview';
+import LineDiffPreview, {diffTokens} from './LineDiffPreview';
 
 const CHINESE_DECKS = DECKS.filter(
   (deck) =>
@@ -12,6 +13,11 @@ const CHINESE_DECKS = DECKS.filter(
     deck.cards.some((card) => card.translations?.['zh-Hans']?.term),
 );
 const DEFAULT_DECK = CHINESE_DECKS.find((deck) => deck.id === 'hsk-5a') || CHINESE_DECKS[0];
+const TYPING_CHARACTER = /[\p{L}\p{N}]/u;
+
+function comparableText(value) {
+  return Array.from(value).filter((char) => TYPING_CHARACTER.test(char)).join('');
+}
 
 const selectStyle = {
   maxWidth: '100%',
@@ -53,11 +59,32 @@ function toSentence(card) {
     id: card.id,
     term: translation.term,
     sentence,
+    answer: comparableText(sentence),
     english,
     meaning: card.term,
     definition: translation.definition || '',
     image: card.image || '',
   };
+}
+
+function sentenceAudioUrl(sentence) {
+  const params = new URLSearchParams({ie: 'UTF-8', client: 'tw-ob', tl: 'zh-CN', q: sentence});
+  return `https://translate.google.com/translate_tts?${params}`;
+}
+
+function missingPinyin(expected, typed) {
+  try {
+    const diff = diffTokens(expected, typed, true).expected;
+    const readings = pinyin(expected, {toneType: 'none', type: 'all', v: true});
+    return diff.flatMap((part, index) => {
+      const reading = readings[index];
+      return part.type === 'del' && reading?.isZh
+        ? [{char: reading.origin, pinyin: reading.pinyin}]
+        : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 function VocabSession({sentences, onAdvance, onComplete}) {
@@ -70,13 +97,45 @@ function VocabSession({sentences, onAdvance, onComplete}) {
   const [done, setDone] = useState(false);
   const inputRef = useRef(null);
   const busy = useRef(false);
+  const audioRef = useRef(null);
   const current = sentences[index];
 
-  useEffect(() => {
-    if (current && round === 'listen') speak(current.sentence);
-  }, [current, index, round]);
+  const stopAudio = useCallback(() => {
+    audioRef.current?.pause();
+    audioRef.current = null;
+    window.speechSynthesis?.cancel();
+  }, []);
 
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  const playSentence = useCallback(() => {
+    if (!current) return;
+    stopAudio();
+    setNotice('');
+    const audio = new Audio(sentenceAudioUrl(current.sentence));
+    audio.preload = 'auto';
+    audioRef.current = audio;
+    const useSpeechFallback = () => {
+      if (audioRef.current !== audio) return;
+      audioRef.current = null;
+      setNotice('在线音频不可用，正在尝试浏览器语音。');
+      speak(current.sentence);
+    };
+    audio.onerror = useSpeechFallback;
+    const playback = audio.play();
+    playback?.catch((error) => {
+      if (audioRef.current !== audio) return;
+      if (error.name === 'NotAllowedError') {
+        setNotice('浏览器阻止了自动播放，请点击“播放 / 重播句子音频”。');
+        return;
+      }
+      useSpeechFallback();
+    });
+  }, [current, stopAudio]);
+
+  useEffect(() => {
+    if (current && round === 'listen') playSentence();
+  }, [current, index, round, playSentence]);
+
+  useEffect(() => () => stopAudio(), [stopAudio]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -84,11 +143,11 @@ function VocabSession({sentences, onAdvance, onComplete}) {
 
   const advanceAttempt = () => {
     if (round === 'listen') {
-      window.speechSynthesis?.cancel();
+      stopAudio();
       setRound('recall');
       setBuffer('');
       setWrong(false);
-      setNotice('第二遍：不看答案、没有音频，根据意思再输入一次。');
+      setNotice('第二遍：没有音频，再输入一次完整句子。');
       return;
     }
     const clean = !hadMistake;
@@ -96,7 +155,7 @@ function VocabSession({sentences, onAdvance, onComplete}) {
     onAdvance?.(clean ? 1 : 0, clean ? 0 : 1);
     if (next >= sentences.length) {
       setDone(true);
-      window.speechSynthesis?.cancel();
+      stopAudio();
       onComplete?.();
       return;
     }
@@ -114,17 +173,18 @@ function VocabSession({sentences, onAdvance, onComplete}) {
     queueMicrotask(() => {
       busy.current = false;
     });
-    if (value.trim() === current.sentence) {
+    const typed = comparableText(value);
+    if (typed === current.answer) {
       advanceAttempt();
       return;
     }
-    if (!value.trim()) {
-      setNotice('先输入整个中文句子。');
+    if (!typed) {
+      setNotice('先输入中文句子，标点符号可省略。');
       return;
     }
     setWrong(true);
     setHadMistake(true);
-    setNotice('还不对。对照差异修改，粘贴和拖入文字已禁用。');
+    setNotice('还不对。对照差异和漏字拼音提示修改，粘贴和拖入文字已禁用。');
   };
 
   const reveal = () => {
@@ -139,6 +199,7 @@ function VocabSession({sentences, onAdvance, onComplete}) {
     return <Typography sx={{m: 0, fontWeight: 700}}>本组例句已完成。</Typography>;
   }
   if (!current) return null;
+  const missingHints = wrong ? missingPinyin(current.answer, comparableText(buffer)) : [];
 
   return (
     <Box sx={{display: 'flex', gap: 1.5, alignItems: 'flex-start', width: '100%', minWidth: 0}}>
@@ -157,18 +218,18 @@ function VocabSession({sentences, onAdvance, onComplete}) {
           }}
         >
           <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
-            输入包含这些生词的完整中文句子，不显示拼音
+            对照输入完整中文句子；只比较汉字、字母和数字，标点可省略，不显示拼音
           </Typography>
-          <Typography sx={{m: 0, fontSize: '1.8rem', fontWeight: 700}} lang="zh-CN">
-            {current.term}
+          <Typography sx={{m: 0, fontSize: '1.8rem', fontWeight: 700, lineHeight: 1.5}} lang="zh-CN">
+            {current.sentence}
           </Typography>
           <Typography variant="body2" sx={{m: 0, mt: 0.75}}>
             {current.english}
           </Typography>
         </Box>
         {round === 'listen' ? (
-          <Button size="small" variant="text" onClick={() => speak(current.sentence)}>
-            重播句子音频
+          <Button size="small" variant="text" onClick={playSentence}>
+            播放 / 重播句子音频
           </Button>
         ) : null}
         <Box sx={{position: 'relative', maxWidth: 420}}>
@@ -185,7 +246,7 @@ function VocabSession({sentences, onAdvance, onComplete}) {
               setBuffer(value);
               setWrong(false);
               setNotice('');
-              if (!event.nativeEvent.isComposing && value.trim() === current.sentence) submit(value);
+              if (!event.nativeEvent.isComposing && comparableText(value) === current.answer) submit(value);
             }}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -205,7 +266,7 @@ function VocabSession({sentences, onAdvance, onComplete}) {
               event.preventDefault();
               setNotice('已阻止拖入文字。请用中文输入法输入整个句子。');
             }}
-            placeholder="输入完整中文句子…"
+            placeholder="输入完整中文句子，标点可省略…"
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -228,9 +289,23 @@ function VocabSession({sentences, onAdvance, onComplete}) {
             }}
           />
         </Box>
-        {wrong ? <LineDiffPreview expected={current.sentence} typed={buffer} byChar /> : null}
+        {wrong ? (
+          <>
+            <LineDiffPreview expected={current.answer} typed={comparableText(buffer)} byChar />
+            {missingHints.length ? (
+              <Typography variant="body2" sx={{m: 0}}>
+                漏字输入（无需声调）：{' '}
+                {missingHints.map((hint, hintIndex) => (
+                  <span key={`${hintIndex}-${hint.char}`} style={{display: 'inline-block', marginRight: 12, whiteSpace: 'nowrap'}}>
+                    <strong lang="zh-CN">{hint.char}</strong>{' = '}<code>{hint.pinyin}</code>
+                  </span>
+                ))}
+              </Typography>
+            ) : null}
+          </>
+        ) : null}
         <Typography variant="caption" color="text.secondary" sx={{m: 0}}>
-          {notice || '完整句子打对后自动进入下一遍。Enter 检查；Tab 显示答案。禁止粘贴。'}
+          {notice || '完整句子打对后自动进入下一遍。Enter 检查；Tab 显示答案。禁止粘贴。未听到音频时可点击播放按钮。'}
         </Typography>
         <Box sx={{display: 'flex', gap: 1}}>
           <Button size="small" variant="outlined" onClick={() => submit()}>

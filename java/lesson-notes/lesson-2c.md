@@ -51,6 +51,8 @@ public static void main(String[] args)
 
 ```
 
+<KeywordMatch course="javaBasics" words={['Math.min', 'Math.max', 'Math.pow', 'Math.sqrt', 'Math.round']} />
+
 <details>
 <summary>
 🧪 Try the code out!

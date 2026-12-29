@@ -3,6 +3,9 @@ sidebar_position: 46
 title: Persistence Dialogue
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 46, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -149,7 +152,155 @@ You’ve covered **devices → file systems → crash consistency → LFS → fl
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Label the persistence stack.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which data survives a crash?"
+    heading="Which data survives a crash?"
+    anchor="which-data-survives-a-crash-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`write only changes the page cache in memory. fsync copies it to disk. Run the operations:
+
+- "write F V": file F now has the value V in the page cache.
+- "fsync F": the cached value of F, if there is one, is copied to disk.
+- "crash": the page cache is lost. The disk keeps its data.
+- "read F": output the cached value. If F is not cached, load it from disk into the cache first. Output "missing" if it is not on disk either.
+
+Return the outputs of the reads.
+
+Example: crash_test({"write a 1", "read a", "crash", "read a"}) returns {"1", "missing"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> crash_test(const vector<string>& ops) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::parts(labio::line());
+    auto result = crash_test(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Two maps: cache and disk. A crash clears only one of them.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> crash_test(const vector<string>& ops) {
+    map<string, string> cache, disk;
+    vector<string> out;
+    for (const string& line : ops) {
+        istringstream in(line);
+        string op, file, value;
+        in >> op >> file >> value;
+        if (op == "write") {
+            cache[file] = value;
+        } else if (op == "fsync") {
+            if (cache.count(file)) disk[file] = cache[file];
+        } else if (op == "crash") {
+            cache.clear();
+        } else {
+            if (!cache.count(file) && disk.count(file)) cache[file] = disk[file];
+            out.push_back(cache.count(file) ? cache[file] : "missing");
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "write is not durable", stdin: "write a 1, read a, crash, read a", equals: "1 missing"},
+      {name: "fsync makes it durable", stdin: "write a 1, fsync a, crash, read a", equals: "1"},
+      {name: "old version comes back", stdin: "write a 1, fsync a, write a 2, crash, read a", equals: "1"},
+      {name: "fsync is per file", stdin: "write a 1, write b 2, fsync b, crash, read a, read b", equals: "missing 2"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Which data survives a crash?"
+    heading="Which data survives a crash?"
+    lang="python"
+    filename="main.py"
+    prompt={`write only changes the page cache in memory. fsync copies it to disk. Run the operations:
+
+- "write F V": file F now has the value V in the page cache.
+- "fsync F": the cached value of F, if there is one, is copied to disk.
+- "crash": the page cache is lost. The disk keeps its data.
+- "read F": output the cached value. If F is not cached, load it from disk into the cache first. Output "missing" if it is not on disk either.
+
+Return the outputs of the reads.
+
+Example: crash_test(["write a 1", "read a", "crash", "read a"]) returns ["1", "missing"]`}
+    starter={`def crash_test(ops):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = crash_test(
+    [x.strip() for x in _lines[0].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Two maps: cache and disk. A crash clears only one of them.`}
+    solution={`def crash_test(ops):
+    cache, disk, out = {}, {}, []
+    for line in ops:
+        op, *args = line.split()
+        if op == "write":
+            cache[args[0]] = args[1]
+        elif op == "fsync":
+            if args[0] in cache:
+                disk[args[0]] = cache[args[0]]
+        elif op == "crash":
+            cache = {}
+        else:
+            f = args[0]
+            if f not in cache and f in disk:
+                cache[f] = disk[f]
+            out.append(cache.get(f, "missing"))
+    return out
+`}
+    tests={[
+      {name: "write is not durable", stdin: "write a 1, read a, crash, read a", equals: "1 missing"},
+      {name: "fsync makes it durable", stdin: "write a 1, fsync a, crash, read a", equals: "1"},
+      {name: "old version comes back", stdin: "write a 1, fsync a, write a 2, crash, read a", equals: "1"},
+      {name: "fsync is per file", stdin: "write a 1, write b 2, fsync b, crash, read a, read b", equals: "missing 2"},
+    ]}
+  />
   <CodeExercise
     title="layer of topic"
     heading="Challenge: persist_layer"
@@ -251,6 +402,9 @@ print(uses_log_structuring("ftl"))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Summary
 

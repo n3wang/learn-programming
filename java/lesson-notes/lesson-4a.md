@@ -156,6 +156,8 @@ class Main{
 }
 ```
 
+<KeywordMatch course="javaBasics" words={['boolean', '!=', '>=', '<=']} />
+
 
 <details>
 <summary>

@@ -3,6 +3,9 @@ sidebar_position: 39
 title: Files and Directories
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 39, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -161,7 +164,343 @@ Time-of-check to time-of-use races (e.g. `lstat` then `open`) let attackers swap
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Paths, offsets, and link counts.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Shared file offsets"
+    heading="Shared file offsets"
+    anchor="shared-file-offsets-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`All descriptors refer to one file of file_size bytes. The current offset lives in the open file table entry, not in the descriptor.
+
+- "open": create a new open file table entry with offset 0. The new descriptor is the lowest free number, starting at 3. No output.
+- "dup FD": the lowest free descriptor shares FD's open file table entry. No output.
+- "lseek FD N": set the offset to N. No output.
+- "read FD N": read up to N bytes at the offset and move it forward. Output the number of bytes read (0 at or after the end).
+- "close FD": free the descriptor. No output.
+
+After fork, parent and child share offsets in the same way as after dup. Return the outputs of the reads.
+
+Example: offsets(300, {"open", "read 3 100", "read 3 100", "read 3 100", "read 3 100"}) returns {"100", "100", "100", "0"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> offsets(int file_size, const vector<string>& calls) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::parts(labio::line());
+    auto result = offsets(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Let descriptors point at a shared integer: map<int, shared_ptr<int>>. dup copies the pointer, not the number.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> offsets(int file_size, const vector<string>& calls) {
+    map<int, shared_ptr<int>> fds;
+    auto lowest = [&]() {
+        int fd = 3;
+        while (fds.count(fd)) fd++;
+        return fd;
+    };
+    vector<string> out;
+    for (const string& call : calls) {
+        istringstream in(call);
+        string op;
+        int fd = 0, n = 0;
+        in >> op >> fd >> n;
+        if (op == "open") {
+            int fresh = lowest();
+            fds[fresh] = make_shared<int>(0);
+        } else if (op == "dup") {
+            shared_ptr<int> entry = fds[fd];
+            int fresh = lowest();
+            fds[fresh] = entry;
+        } else if (op == "lseek") {
+            *fds[fd] = n;
+        } else if (op == "close") {
+            fds.erase(fd);
+        } else {
+            int& offset = *fds[fd];
+            int got = max(0, min(n, file_size - offset));
+            offset += got;
+            out.push_back(to_string(got));
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "three reads of 100 bytes", stdin: "300\nopen, read 3 100, read 3 100, read 3 100, read 3 100", equals: "100 100 100 0"},
+      {name: "two opens, two offsets", stdin: "100\nopen, open, read 3 80, read 4 80", equals: "80 80"},
+      {name: "dup shares the offset", stdin: "100\nopen, dup 3, read 3 80, read 4 80", equals: "80 20"},
+      {name: "seek past the end", stdin: "50\nopen, lseek 3 60, read 3 10, lseek 3 45, read 3 10", equals: "0 5"},
+      {name: "descriptor is reused", stdin: "100\nopen, dup 3, close 3, read 4 70, open, read 3 50, read 4 50", equals: "70 50 30"},
+    ]}
+  />
+  <CodeExercise
+    title="Hard links and symbolic links"
+    heading="Hard links and symbolic links"
+    anchor="hard-links-and-symbolic-links-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Model one directory that maps names to inodes.
+
+- "create F": make a new file. Inode numbers are 1, 2, 3, ... in order. No output.
+- "ln F G": G becomes a hard link: a second name for the same inode as F. No output.
+- "symlink F G": G becomes a symbolic link that stores the name F. No output.
+- "rm F": remove the name F. A file's inode is freed when its last name is gone. No output.
+- "stat F": follow symbolic links. Output "inode:links", such as "1:2", or "ENOENT" if a name does not exist.
+
+New names are always unused, and there are no loops of links. Return the outputs of the stats.
+
+Example: links({"create a", "ln a b", "stat a", "rm a", "stat b", "stat a"}) returns {"1:2", "1:1", "ENOENT"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> links(const vector<string>& ops) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::parts(labio::line());
+    auto result = links(arg0);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Keep two maps: name to inode, and symlink name to target name. The link count of an inode is the number of names that map to it.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> links(const vector<string>& ops) {
+    map<string, int> inode;
+    map<string, string> target;
+    int next_inode = 1;
+    vector<string> out;
+    for (const string& line : ops) {
+        istringstream in(line);
+        string op, f, g;
+        in >> op >> f >> g;
+        if (op == "create") {
+            inode[f] = next_inode++;
+        } else if (op == "ln") {
+            inode[g] = inode[f];
+        } else if (op == "symlink") {
+            target[g] = f;
+        } else if (op == "rm") {
+            inode.erase(f);
+            target.erase(f);
+        } else {
+            while (target.count(f)) f = target[f];
+            if (!inode.count(f)) {
+                out.push_back("ENOENT");
+                continue;
+            }
+            int links = 0;
+            for (const auto& entry : inode)
+                if (entry.second == inode[f]) links++;
+            out.push_back(to_string(inode[f]) + ":" + to_string(links));
+        }
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "hard link survives rm", stdin: "create a, ln a b, stat a, rm a, stat b, stat a", equals: "1:2 1:1 ENOENT"},
+      {name: "dangling symbolic link", stdin: "create a, symlink a s, stat s, rm a, stat s", equals: "1:1 ENOENT"},
+      {name: "symbolic link finds a new file", stdin: "create a, symlink a s, rm a, create a, stat s", equals: "2:1"},
+      {name: "chain of links", stdin: "create a, symlink a s, symlink s t, ln a b, stat t", equals: "1:2"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Shared file offsets"
+    heading="Shared file offsets"
+    lang="python"
+    filename="main.py"
+    prompt={`All descriptors refer to one file of file_size bytes. The current offset lives in the open file table entry, not in the descriptor.
+
+- "open": create a new open file table entry with offset 0. The new descriptor is the lowest free number, starting at 3. No output.
+- "dup FD": the lowest free descriptor shares FD's open file table entry. No output.
+- "lseek FD N": set the offset to N. No output.
+- "read FD N": read up to N bytes at the offset and move it forward. Output the number of bytes read (0 at or after the end).
+- "close FD": free the descriptor. No output.
+
+After fork, parent and child share offsets in the same way as after dup. Return the outputs of the reads.
+
+Example: offsets(300, ["open", "read 3 100", "read 3 100", "read 3 100", "read 3 100"]) returns ["100", "100", "100", "0"]`}
+    starter={`def offsets(file_size, calls):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = offsets(
+    int(_lines[0]),
+    [x.strip() for x in _lines[1].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Let descriptors point at a shared integer: map<int, shared_ptr<int>>. dup copies the pointer, not the number.`}
+    solution={`def offsets(file_size, calls):
+    fds, out = {}, []  # descriptor -> [offset], a shared one-element list
+
+    def lowest():
+        fd = 3
+        while fd in fds:
+            fd += 1
+        return fd
+
+    for call in calls:
+        op, *args = call.split()
+        args = [int(a) for a in args]
+        if op == "open":
+            fds[lowest()] = [0]
+        elif op == "dup":
+            fds[lowest()] = fds[args[0]]
+        elif op == "lseek":
+            fds[args[0]][0] = args[1]
+        elif op == "close":
+            del fds[args[0]]
+        else:
+            entry = fds[args[0]]
+            got = max(0, min(args[1], file_size - entry[0]))
+            entry[0] += got
+            out.append(str(got))
+    return out
+`}
+    tests={[
+      {name: "three reads of 100 bytes", stdin: "300\nopen, read 3 100, read 3 100, read 3 100, read 3 100", equals: "100 100 100 0"},
+      {name: "two opens, two offsets", stdin: "100\nopen, open, read 3 80, read 4 80", equals: "80 80"},
+      {name: "dup shares the offset", stdin: "100\nopen, dup 3, read 3 80, read 4 80", equals: "80 20"},
+      {name: "seek past the end", stdin: "50\nopen, lseek 3 60, read 3 10, lseek 3 45, read 3 10", equals: "0 5"},
+      {name: "descriptor is reused", stdin: "100\nopen, dup 3, close 3, read 4 70, open, read 3 50, read 4 50", equals: "70 50 30"},
+    ]}
+  />
+  <CodeExercise
+    title="Hard links and symbolic links"
+    heading="Hard links and symbolic links"
+    lang="python"
+    filename="main.py"
+    prompt={`Model one directory that maps names to inodes.
+
+- "create F": make a new file. Inode numbers are 1, 2, 3, ... in order. No output.
+- "ln F G": G becomes a hard link: a second name for the same inode as F. No output.
+- "symlink F G": G becomes a symbolic link that stores the name F. No output.
+- "rm F": remove the name F. A file's inode is freed when its last name is gone. No output.
+- "stat F": follow symbolic links. Output "inode:links", such as "1:2", or "ENOENT" if a name does not exist.
+
+New names are always unused, and there are no loops of links. Return the outputs of the stats.
+
+Example: links(["create a", "ln a b", "stat a", "rm a", "stat b", "stat a"]) returns ["1:2", "1:1", "ENOENT"]`}
+    starter={`def links(ops):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = links(
+    [x.strip() for x in _lines[0].split(",") if x.strip()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Keep two maps: name to inode, and symlink name to target name. The link count of an inode is the number of names that map to it.`}
+    solution={`def links(ops):
+    inode, target, next_inode, out = {}, {}, 1, []
+    for line in ops:
+        op, *names = line.split()
+        f = names[0]
+        if op == "create":
+            inode[f] = next_inode
+            next_inode += 1
+        elif op == "ln":
+            inode[names[1]] = inode[f]
+        elif op == "symlink":
+            target[names[1]] = f
+        elif op == "rm":
+            inode.pop(f, None)
+            target.pop(f, None)
+        else:
+            while f in target:
+                f = target[f]
+            if f not in inode:
+                out.append("ENOENT")
+            else:
+                count = list(inode.values()).count(inode[f])
+                out.append(str(inode[f]) + ":" + str(count))
+    return out
+`}
+    tests={[
+      {name: "hard link survives rm", stdin: "create a, ln a b, stat a, rm a, stat b, stat a", equals: "1:2 1:1 ENOENT"},
+      {name: "dangling symbolic link", stdin: "create a, symlink a s, stat s, rm a, stat s", equals: "1:1 ENOENT"},
+      {name: "symbolic link finds a new file", stdin: "create a, symlink a s, rm a, create a, stat s", equals: "2:1"},
+      {name: "chain of links", stdin: "create a, symlink a s, symlink s t, ln a b, stat t", equals: "1:2"},
+    ]}
+  />
   <CodeExercise
     title="join path"
     heading="Challenge: join_path"
@@ -275,6 +614,9 @@ print(owner_rw(0o400))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: FS API practice
 

@@ -3,6 +3,9 @@ sidebar_position: 19
 title: TLBs
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 19, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -193,7 +196,281 @@ Random access across more pages than the TLB covers can be **much** slower than 
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Hit rate, lookup, and ASID matching.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="TLB with ASIDs and LRU"
+    heading="TLB with ASIDs and LRU"
+    anchor="tlb-with-asids-and-lru-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Simulate a fully associative TLB with the given number of entries. An access is {asid, vpn}. A TLB entry matches only if both the ASID and the VPN match.
+
+On a miss, insert the translation and evict the least recently used entry if the TLB is full.
+
+Return one letter per access: H for a hit, M for a miss.
+
+Example: tlb_sim(4, {{1, 10}, {2, 10}, {1, 10}, {2, 10}}) returns "MMHH"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string tlb_sim(int entries, const vector<vector<int>>& accesses) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::rows(labio::line());
+    cout << tlb_sim(arg0, arg1) << endl;
+}
+`}
+    hint={`Keep a list of pairs from least to most recently used. The pair (asid, vpn) is the tag.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string tlb_sim(int entries, const vector<vector<int>>& accesses) {
+    list<pair<int, int>> tlb;
+    string out;
+    for (const auto& access : accesses) {
+        pair<int, int> tag = {access[0], access[1]};
+        auto it = find(tlb.begin(), tlb.end(), tag);
+        if (it != tlb.end()) {
+            out += 'H';
+            tlb.erase(it);
+        } else {
+            out += 'M';
+            if ((int)tlb.size() == entries) tlb.pop_front();
+        }
+        tlb.push_back(tag);
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "same VPN, other process", stdin: "4\n1 10, 2 10, 1 10, 2 10", equals: "MMHH"},
+      {name: "LRU corner case: loop too long", stdin: "3\n1 0, 1 1, 1 2, 1 3, 1 0, 1 1", equals: "MMMMMM"},
+      {name: "hit refreshes the entry", stdin: "2\n1 0, 1 1, 1 0, 1 2, 1 0", equals: "MMHMH"},
+      {name: "no flush on a context switch", stdin: "4\n1 5, 2 6, 1 5", equals: "MMH"},
+    ]}
+  />
+  <CodeExercise
+    title="TLB hit rate of an array loop"
+    heading="TLB hit rate of an array loop"
+    anchor="tlb-hit-rate-of-an-array-loop-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A loop reads an array of count elements, from first to last, and repeats this passes times. Element i is at virtual address base + i * elem_bytes, and no element crosses a page boundary.
+
+The TLB is fully associative with LRU replacement and starts empty.
+
+Return "hits=H misses=M". Compare the first pass (spatial locality) with the later ones (temporal locality).
+
+Example: array_hits(100, 10, 4, 16, 4, 1) returns "hits=7 misses=3"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string array_hits(int base, int count, int elem_bytes, int page_size, int entries, int passes) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    auto arg3 = stoi(labio::line());
+    auto arg4 = stoi(labio::line());
+    auto arg5 = stoi(labio::line());
+    cout << array_hits(arg0, arg1, arg2, arg3, arg4, arg5) << endl;
+}
+`}
+    hint={`Simulate it: compute the VPN for each access and keep an LRU list of VPNs. What happens when the array spans more pages than the TLB has entries?`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string array_hits(int base, int count, int elem_bytes, int page_size, int entries, int passes) {
+    list<int> tlb;
+    int hits = 0, misses = 0;
+    for (int p = 0; p < passes; p++) {
+        for (int i = 0; i < count; i++) {
+            int vpn = (base + i * elem_bytes) / page_size;
+            auto it = find(tlb.begin(), tlb.end(), vpn);
+            if (it != tlb.end()) {
+                hits++;
+                tlb.erase(it);
+            } else {
+                misses++;
+                if ((int)tlb.size() == entries) tlb.pop_front();
+            }
+            tlb.push_back(vpn);
+        }
+    }
+    return "hits=" + to_string(hits) + " misses=" + to_string(misses);
+}
+`}
+    tests={[
+      {name: "array in the lecture", stdin: "100\n10\n4\n16\n4\n1", equals: "hits=7 misses=3"},
+      {name: "second pass hits every time", stdin: "100\n10\n4\n16\n4\n2", equals: "hits=17 misses=3"},
+      {name: "TLB too small for the array", stdin: "0\n16\n4\n16\n3\n2", equals: "hits=24 misses=8"},
+      {name: "one element per page", stdin: "0\n8\n16\n16\n4\n1", equals: "hits=0 misses=8"},
+      {name: "larger pages", stdin: "0\n16\n4\n64\n1\n3", equals: "hits=47 misses=1"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="TLB with ASIDs and LRU"
+    heading="TLB with ASIDs and LRU"
+    lang="python"
+    filename="main.py"
+    prompt={`Simulate a fully associative TLB with the given number of entries. An access is {asid, vpn}. A TLB entry matches only if both the ASID and the VPN match.
+
+On a miss, insert the translation and evict the least recently used entry if the TLB is full.
+
+Return one letter per access: H for a hit, M for a miss.
+
+Example: tlb_sim(4, [[1, 10], [2, 10], [1, 10], [2, 10]]) returns "MMHH"`}
+    starter={`def tlb_sim(entries, accesses):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = tlb_sim(
+    int(_lines[0]),
+    [[int(x) for x in row.split()] for row in _lines[1].split(",") if row.strip()],
+)
+print(_result)
+`}
+    hint={`Keep a list of pairs from least to most recently used. The pair (asid, vpn) is the tag.`}
+    solution={`def tlb_sim(entries, accesses):
+    tlb, out = [], ""
+    for asid, vpn in accesses:
+        tag = (asid, vpn)
+        if tag in tlb:
+            out += "H"
+            tlb.remove(tag)
+        else:
+            out += "M"
+            if len(tlb) == entries:
+                tlb.pop(0)
+        tlb.append(tag)
+    return out
+`}
+    tests={[
+      {name: "same VPN, other process", stdin: "4\n1 10, 2 10, 1 10, 2 10", equals: "MMHH"},
+      {name: "LRU corner case: loop too long", stdin: "3\n1 0, 1 1, 1 2, 1 3, 1 0, 1 1", equals: "MMMMMM"},
+      {name: "hit refreshes the entry", stdin: "2\n1 0, 1 1, 1 0, 1 2, 1 0", equals: "MMHMH"},
+      {name: "no flush on a context switch", stdin: "4\n1 5, 2 6, 1 5", equals: "MMH"},
+    ]}
+  />
+  <CodeExercise
+    title="TLB hit rate of an array loop"
+    heading="TLB hit rate of an array loop"
+    lang="python"
+    filename="main.py"
+    prompt={`A loop reads an array of count elements, from first to last, and repeats this passes times. Element i is at virtual address base + i * elem_bytes, and no element crosses a page boundary.
+
+The TLB is fully associative with LRU replacement and starts empty.
+
+Return "hits=H misses=M". Compare the first pass (spatial locality) with the later ones (temporal locality).
+
+Example: array_hits(100, 10, 4, 16, 4, 1) returns "hits=7 misses=3"`}
+    starter={`def array_hits(base, count, elem_bytes, page_size, entries, passes):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = array_hits(
+    int(_lines[0]),
+    int(_lines[1]),
+    int(_lines[2]),
+    int(_lines[3]),
+    int(_lines[4]),
+    int(_lines[5]),
+)
+print(_result)
+`}
+    hint={`Simulate it: compute the VPN for each access and keep an LRU list of VPNs. What happens when the array spans more pages than the TLB has entries?`}
+    solution={`def array_hits(base, count, elem_bytes, page_size, entries, passes):
+    tlb, hits, misses = [], 0, 0
+    for _ in range(passes):
+        for i in range(count):
+            vpn = (base + i * elem_bytes) // page_size
+            if vpn in tlb:
+                hits += 1
+                tlb.remove(vpn)
+            else:
+                misses += 1
+                if len(tlb) == entries:
+                    tlb.pop(0)
+            tlb.append(vpn)
+    return "hits=" + str(hits) + " misses=" + str(misses)
+`}
+    tests={[
+      {name: "array in the lecture", stdin: "100\n10\n4\n16\n4\n1", equals: "hits=7 misses=3"},
+      {name: "second pass hits every time", stdin: "100\n10\n4\n16\n4\n2", equals: "hits=17 misses=3"},
+      {name: "TLB too small for the array", stdin: "0\n16\n4\n16\n3\n2", equals: "hits=24 misses=8"},
+      {name: "one element per page", stdin: "0\n8\n16\n16\n4\n1", equals: "hits=0 misses=8"},
+      {name: "larger pages", stdin: "0\n16\n4\n64\n1\n3", equals: "hits=47 misses=1"},
+    ]}
+  />
   <CodeExercise
     title="hit rate"
     heading="Challenge: hit_rate"
@@ -325,6 +602,9 @@ print(",".join(simulate_tlb([6, 6, 6, 7, 7, 7, 7, 8, 8, 8], 3)))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: measure the TLB
 

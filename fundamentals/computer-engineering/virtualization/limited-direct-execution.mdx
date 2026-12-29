@@ -3,6 +3,9 @@ sidebar_position: 6
 title: Limited Direct Execution
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 6, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -182,10 +185,276 @@ Two save/restore layers: hardware (user → kernel) and software (process A ↔ 
 
 Conceptual drills in **Python** (no traps in Piston). The measurement homework below is still C on your machine.
 
-<ExerciseSet
-  title="Exercises"
-  description="Modes, traps, timers, and context switches."
->
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Enforce user and kernel mode"
+    heading="Enforce user and kernel mode"
+    anchor="enforce-user-and-kernel-mode-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A process starts in user mode. Follow the trace:
+
+- add: allowed in any mode
+- trap: a system call. The CPU enters kernel mode.
+- timer: a timer interrupt. In user mode the CPU enters kernel mode. In kernel mode interrupts are off, so nothing happens.
+- rett, io, set_timer: privileged. In user mode the OS kills the process and the trace stops. In kernel mode, rett (return-from-trap) goes back to user mode and the others are simply allowed.
+
+Count every switch from user to kernel mode, not including the one that kills the process.
+
+Return "MODE entries=N", or "killed at I entries=N" where I is the 0-based position of the illegal instruction.
+
+Example: run_modes({"add", "trap", "io", "rett", "add"}) returns "user entries=1"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string run_modes(const vector<string>& trace) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<string> words(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string w;
+    while (in >> w) v.push_back(w);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::words(labio::line());
+    cout << run_modes(arg0) << endl;
+}
+`}
+    hint={`Check for a privileged instruction in user mode first and return at once. Then handle the mode changes.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string run_modes(const vector<string>& trace) {
+    bool kernel = false;
+    int entries = 0;
+    for (size_t i = 0; i < trace.size(); i++) {
+        const string& op = trace[i];
+        bool privileged = op == "rett" || op == "io" || op == "set_timer";
+        if (privileged && !kernel)
+            return "killed at " + to_string(i) + " entries=" + to_string(entries);
+        if ((op == "trap" || op == "timer") && !kernel) {
+            kernel = true;
+            entries++;
+        } else if (op == "rett") {
+            kernel = false;
+        }
+    }
+    return string(kernel ? "kernel" : "user") + " entries=" + to_string(entries);
+}
+`}
+    tests={[
+      {name: "system call", stdin: "add trap io rett add", equals: "user entries=1"},
+      {name: "direct I/O is illegal", stdin: "add io add", equals: "killed at 1 entries=0"},
+      {name: "timer regains control", stdin: "add add timer set_timer rett add timer", equals: "kernel entries=2"},
+      {name: "interrupts off in the kernel", stdin: "trap timer rett", equals: "user entries=1"},
+      {name: "user cannot return from trap", stdin: "trap rett rett", equals: "killed at 2 entries=1"},
+    ]}
+  />
+  <CodeExercise
+    title="Save and restore registers"
+    heading="Save and restore registers"
+    anchor="save-and-restore-registers-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`One CPU has one register, shared by all processes. Every tick, the running process p adds increments[p] to the register.
+
+After every quantum ticks a timer interrupt fires: save the register in the running process's PCB, move to the next process (round robin), and load the register from its PCB. All PCB values start at 0. Process 0 runs first.
+
+After the given number of ticks, save the running process one last time. Return the PCB values.
+
+The register must be a single variable: the point is that the switch, not the process, keeps the values apart.
+
+Example: context_switch({1, 10}, 2, 8) returns {4, 40}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> context_switch(const vector<int>& increments, int quantum, int ticks) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::ints(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = stoi(labio::line());
+    auto result = context_switch(arg0, arg1, arg2);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`Loop over the ticks. When (t + 1) % quantum == 0, do save, choose next, restore, in that order.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<int> context_switch(const vector<int>& increments, int quantum, int ticks) {
+    vector<int> pcb(increments.size(), 0);
+    size_t cur = 0;
+    int reg = pcb[cur];
+    for (int t = 0; t < ticks; t++) {
+        reg += increments[cur];
+        if ((t + 1) % quantum == 0) {
+            pcb[cur] = reg;
+            cur = (cur + 1) % pcb.size();
+            reg = pcb[cur];
+        }
+    }
+    pcb[cur] = reg;
+    return pcb;
+}
+`}
+    tests={[
+      {name: "two processes", stdin: "1 10\n2\n8", equals: "4 40"},
+      {name: "stopped inside a quantum", stdin: "1 10 100\n3\n7", equals: "3 30 100"},
+      {name: "one process", stdin: "5\n2\n5", equals: "25"},
+      {name: "switch every tick", stdin: "1 2 3\n1\n7", equals: "3 4 6"},
+      {name: "no timer before the end", stdin: "4 9\n100\n6", equals: "24 0"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Enforce user and kernel mode"
+    heading="Enforce user and kernel mode"
+    lang="python"
+    filename="main.py"
+    prompt={`A process starts in user mode. Follow the trace:
+
+- add: allowed in any mode
+- trap: a system call. The CPU enters kernel mode.
+- timer: a timer interrupt. In user mode the CPU enters kernel mode. In kernel mode interrupts are off, so nothing happens.
+- rett, io, set_timer: privileged. In user mode the OS kills the process and the trace stops. In kernel mode, rett (return-from-trap) goes back to user mode and the others are simply allowed.
+
+Count every switch from user to kernel mode, not including the one that kills the process.
+
+Return "MODE entries=N", or "killed at I entries=N" where I is the 0-based position of the illegal instruction.
+
+Example: run_modes(["add", "trap", "io", "rett", "add"]) returns "user entries=1"`}
+    starter={`def run_modes(trace):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = run_modes(
+    _lines[0].split(),
+)
+print(_result)
+`}
+    hint={`Check for a privileged instruction in user mode first and return at once. Then handle the mode changes.`}
+    solution={`def run_modes(trace):
+    kernel, entries = False, 0
+    for i, op in enumerate(trace):
+        if op in ("rett", "io", "set_timer") and not kernel:
+            return "killed at " + str(i) + " entries=" + str(entries)
+        if op in ("trap", "timer") and not kernel:
+            kernel = True
+            entries += 1
+        elif op == "rett":
+            kernel = False
+    return ("kernel" if kernel else "user") + " entries=" + str(entries)
+`}
+    tests={[
+      {name: "system call", stdin: "add trap io rett add", equals: "user entries=1"},
+      {name: "direct I/O is illegal", stdin: "add io add", equals: "killed at 1 entries=0"},
+      {name: "timer regains control", stdin: "add add timer set_timer rett add timer", equals: "kernel entries=2"},
+      {name: "interrupts off in the kernel", stdin: "trap timer rett", equals: "user entries=1"},
+      {name: "user cannot return from trap", stdin: "trap rett rett", equals: "killed at 2 entries=1"},
+    ]}
+  />
+  <CodeExercise
+    title="Save and restore registers"
+    heading="Save and restore registers"
+    lang="python"
+    filename="main.py"
+    prompt={`One CPU has one register, shared by all processes. Every tick, the running process p adds increments[p] to the register.
+
+After every quantum ticks a timer interrupt fires: save the register in the running process's PCB, move to the next process (round robin), and load the register from its PCB. All PCB values start at 0. Process 0 runs first.
+
+After the given number of ticks, save the running process one last time. Return the PCB values.
+
+The register must be a single variable: the point is that the switch, not the process, keeps the values apart.
+
+Example: context_switch([1, 10], 2, 8) returns [4, 40]`}
+    starter={`def context_switch(increments, quantum, ticks):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = context_switch(
+    [int(x) for x in _lines[0].split()],
+    int(_lines[1]),
+    int(_lines[2]),
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`Loop over the ticks. When (t + 1) % quantum == 0, do save, choose next, restore, in that order.`}
+    solution={`def context_switch(increments, quantum, ticks):
+    pcb = [0] * len(increments)
+    cur = 0
+    reg = pcb[cur]
+    for t in range(ticks):
+        reg += increments[cur]
+        if (t + 1) % quantum == 0:
+            pcb[cur] = reg
+            cur = (cur + 1) % len(pcb)
+            reg = pcb[cur]
+    pcb[cur] = reg
+    return pcb
+`}
+    tests={[
+      {name: "two processes", stdin: "1 10\n2\n8", equals: "4 40"},
+      {name: "stopped inside a quantum", stdin: "1 10 100\n3\n7", equals: "3 30 100"},
+      {name: "one process", stdin: "5\n2\n5", equals: "25"},
+      {name: "switch every tick", stdin: "1 2 3\n1\n7", equals: "3 4 6"},
+      {name: "no timer before the end", stdin: "4 9\n100\n6", equals: "24 0"},
+    ]}
+  />
   <CodeExercise
     title="user vs privileged"
     heading="Challenge: is_privileged"
@@ -304,6 +573,9 @@ print(resume_after_switch(7, 7))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: measure syscall & context-switch cost
 

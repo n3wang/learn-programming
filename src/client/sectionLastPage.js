@@ -71,6 +71,12 @@ export function sectionKey(localPath) {
   return `/${parts[0]}`;
 }
 
+/** Misc pages (student reports, etc.) are not bookmark targets. */
+export function isMiscPath(localPath) {
+  const path = normalizePath(localPath);
+  return path === '/misc' || path.startsWith('/misc/');
+}
+
 function isSafePath(path) {
   return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') && !path.includes('://');
 }
@@ -173,6 +179,7 @@ export function rememberSectionPage(localPath) {
   const timed = readSectionBookmarkTimes();
   const key = sectionKey(localPath);
   const path = normalizePath(localPath);
+  if (isMiscPath(path)) return publish(timed);
   if (key && isSafePath(path) && timed[key]?.path !== path) {
     timed[key] = {path, at: Date.now()};
     writeTimed(timed);
@@ -204,6 +211,7 @@ export function savedSectionTarget(to, map) {
   const target = normalizePath(to);
   const key = sectionKey(target);
   if (!key) return null;
+  if (key === '/misc') return null;
   const saved = map && map[key];
   if (!saved || saved === target) return null;
   return saved;

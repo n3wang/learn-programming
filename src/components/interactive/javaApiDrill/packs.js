@@ -185,12 +185,3 @@ export const DRILL_PACKS = {
 export function getDrillPack(packId = 'after-2b') {
   return DRILL_PACKS[packId] || DRILL_PACKS[LEGACY_IDS[packId]] || DRILL_PACKS['after-2b'];
 }
-
-export function shufflePackChallenges(packObj, rng = Math.random) {
-  const copy = [...(packObj.challenges || [])];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}

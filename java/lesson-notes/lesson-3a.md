@@ -98,6 +98,8 @@ class Main {
 }
 ```
 
+<KeywordMatch course="javaBasics" words={['import java.util.*;', 'new Scanner(System.in)', 'sc.nextLine()', 'scan.nextInt()', '.charAt(0)']} />
+
 <details>
 <summary>
 🧪 Try the code out! 

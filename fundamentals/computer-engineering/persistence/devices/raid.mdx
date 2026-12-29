@@ -3,6 +3,9 @@ sidebar_position: 38
 title: RAID
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 38, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -171,7 +174,275 @@ Same math as RAID-4, but **parity rotates** across disks → small writes can pr
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Mapping, XOR, and level metrics.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Map blocks on RAID-5"
+    heading="Map blocks on RAID-5"
+    anchor="map-blocks-on-raid-5-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`RAID-5 rotates the parity block across the disks. With N disks and a chunk size of one block, each stripe holds N - 1 data blocks.
+
+- The parity of stripe s is on disk N - 1 - (s % N).
+- The first data block of a stripe is on the disk after the parity disk, the next one on the disk after that, and so on, wrapping around from disk N - 1 to disk 0.
+
+For each logical block, return "disk:stripe:parity": the data disk, the stripe (which is also the offset on the disk) and the parity disk.
+
+Example: raid5_map(5, {0, 1, 2, 3}) returns {"0:0:4", "1:0:4", "2:0:4", "3:0:4"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> raid5_map(int disks, const vector<int>& blocks) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = labio::ints(labio::line());
+    auto result = raid5_map(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`stripe = block / (N - 1), position = block % (N - 1). The data disk is (parity + 1 + position) % N.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> raid5_map(int disks, const vector<int>& blocks) {
+    vector<string> out;
+    for (int block : blocks) {
+        int stripe = block / (disks - 1), position = block % (disks - 1);
+        int parity = disks - 1 - stripe % disks;
+        int disk = (parity + 1 + position) % disks;
+        out.push_back(to_string(disk) + ":" + to_string(stripe) + ":" + to_string(parity));
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "first stripe", stdin: "5\n0 1 2 3", equals: "0:0:4 1:0:4 2:0:4 3:0:4"},
+      {name: "second stripe wraps around", stdin: "5\n4 5 6 7", equals: "4:1:3 0:1:3 1:1:3 2:1:3"},
+      {name: "parity on disk 0", stdin: "5\n16 19", equals: "1:4:0 4:4:0"},
+      {name: "pattern repeats", stdin: "5\n20", equals: "0:5:4"},
+      {name: "three disks", stdin: "3\n0 1 2 3 4 5", equals: "0:0:2 1:0:2 2:1:1 0:1:1 1:2:0 2:2:0"},
+    ]}
+  />
+  <CodeExercise
+    title="Small writes and a rebuild"
+    heading="Small writes and a rebuild"
+    anchor="small-writes-and-a-rebuild-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`A parity RAID stripe has the data blocks in stripe, plus one parity block: the XOR of all data blocks.
+
+Each write is {index, value}. Use the subtractive method: read the old data and the old parity, compute new parity = old parity ^ old data ^ new data, then write the new data and the new parity. Count these 4 I/Os per write.
+
+Afterwards the disk with data block failed is lost. Rebuild its block from the parity and the other data blocks only.
+
+Return "parity=P ios=I rebuilt=R".
+
+Example: parity_raid({5, 9, 12, 7}, {{1, 3}}, 1) returns "parity=13 ios=4 rebuilt=3"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string parity_raid(const vector<int>& stripe, const vector<vector<int>>& writes, int failed) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::ints(labio::line());
+    auto arg1 = labio::rows(labio::line());
+    auto arg2 = stoi(labio::line());
+    cout << parity_raid(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`XOR a value twice and it disappears. That is why both the update and the rebuild work.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string parity_raid(const vector<int>& stripe, const vector<vector<int>>& writes, int failed) {
+    vector<int> data = stripe;
+    int parity = 0, ios = 0;
+    for (int d : data) parity ^= d;
+    for (const auto& w : writes) {
+        parity ^= data[w[0]] ^ w[1];
+        data[w[0]] = w[1];
+        ios += 4;
+    }
+    int rebuilt = parity;
+    for (int i = 0; i < (int)data.size(); i++)
+        if (i != failed) rebuilt ^= data[i];
+    return "parity=" + to_string(parity) + " ios=" + to_string(ios) + " rebuilt=" + to_string(rebuilt);
+}
+`}
+    tests={[
+      {name: "one small write", stdin: "5 9 12 7\n1 3\n1", equals: "parity=13 ios=4 rebuilt=3"},
+      {name: "rebuild another disk", stdin: "5 9 12 7\n1 3\n0", equals: "parity=13 ios=4 rebuilt=5"},
+      {name: "two writes to one block", stdin: "1 2 3\n0 8, 0 4\n0", equals: "parity=5 ios=8 rebuilt=4"},
+      {name: "no writes", stdin: "6 6\n\n1", equals: "parity=0 ios=0 rebuilt=6"},
+      {name: "writes to every block", stdin: "0 0 0\n0 1, 1 2, 2 4\n2", equals: "parity=7 ios=12 rebuilt=4"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Map blocks on RAID-5"
+    heading="Map blocks on RAID-5"
+    lang="python"
+    filename="main.py"
+    prompt={`RAID-5 rotates the parity block across the disks. With N disks and a chunk size of one block, each stripe holds N - 1 data blocks.
+
+- The parity of stripe s is on disk N - 1 - (s % N).
+- The first data block of a stripe is on the disk after the parity disk, the next one on the disk after that, and so on, wrapping around from disk N - 1 to disk 0.
+
+For each logical block, return "disk:stripe:parity": the data disk, the stripe (which is also the offset on the disk) and the parity disk.
+
+Example: raid5_map(5, [0, 1, 2, 3]) returns ["0:0:4", "1:0:4", "2:0:4", "3:0:4"]`}
+    starter={`def raid5_map(disks, blocks):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = raid5_map(
+    int(_lines[0]),
+    [int(x) for x in _lines[1].split()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`stripe = block / (N - 1), position = block % (N - 1). The data disk is (parity + 1 + position) % N.`}
+    solution={`def raid5_map(disks, blocks):
+    out = []
+    for block in blocks:
+        stripe, position = divmod(block, disks - 1)
+        parity = disks - 1 - stripe % disks
+        out.append("{}:{}:{}".format((parity + 1 + position) % disks, stripe, parity))
+    return out
+`}
+    tests={[
+      {name: "first stripe", stdin: "5\n0 1 2 3", equals: "0:0:4 1:0:4 2:0:4 3:0:4"},
+      {name: "second stripe wraps around", stdin: "5\n4 5 6 7", equals: "4:1:3 0:1:3 1:1:3 2:1:3"},
+      {name: "parity on disk 0", stdin: "5\n16 19", equals: "1:4:0 4:4:0"},
+      {name: "pattern repeats", stdin: "5\n20", equals: "0:5:4"},
+      {name: "three disks", stdin: "3\n0 1 2 3 4 5", equals: "0:0:2 1:0:2 2:1:1 0:1:1 1:2:0 2:2:0"},
+    ]}
+  />
+  <CodeExercise
+    title="Small writes and a rebuild"
+    heading="Small writes and a rebuild"
+    lang="python"
+    filename="main.py"
+    prompt={`A parity RAID stripe has the data blocks in stripe, plus one parity block: the XOR of all data blocks.
+
+Each write is {index, value}. Use the subtractive method: read the old data and the old parity, compute new parity = old parity ^ old data ^ new data, then write the new data and the new parity. Count these 4 I/Os per write.
+
+Afterwards the disk with data block failed is lost. Rebuild its block from the parity and the other data blocks only.
+
+Return "parity=P ios=I rebuilt=R".
+
+Example: parity_raid([5, 9, 12, 7], [[1, 3]], 1) returns "parity=13 ios=4 rebuilt=3"`}
+    starter={`def parity_raid(stripe, writes, failed):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = parity_raid(
+    [int(x) for x in _lines[0].split()],
+    [[int(x) for x in row.split()] for row in _lines[1].split(",") if row.strip()],
+    int(_lines[2]),
+)
+print(_result)
+`}
+    hint={`XOR a value twice and it disappears. That is why both the update and the rebuild work.`}
+    solution={`def parity_raid(stripe, writes, failed):
+    data = list(stripe)
+    parity = ios = 0
+    for d in data:
+        parity ^= d
+    for index, value in writes:
+        parity ^= data[index] ^ value
+        data[index] = value
+        ios += 4
+    rebuilt = parity
+    for i, d in enumerate(data):
+        if i != failed:
+            rebuilt ^= d
+    return "parity={} ios={} rebuilt={}".format(parity, ios, rebuilt)
+`}
+    tests={[
+      {name: "one small write", stdin: "5 9 12 7\n1 3\n1", equals: "parity=13 ios=4 rebuilt=3"},
+      {name: "rebuild another disk", stdin: "5 9 12 7\n1 3\n0", equals: "parity=13 ios=4 rebuilt=5"},
+      {name: "two writes to one block", stdin: "1 2 3\n0 8, 0 4\n0", equals: "parity=5 ios=8 rebuilt=4"},
+      {name: "no writes", stdin: "6 6\n\n1", equals: "parity=0 ios=0 rebuilt=6"},
+      {name: "writes to every block", stdin: "0 0 0\n0 1, 1 2, 2 4\n2", equals: "parity=7 ios=12 rebuilt=4"},
+    ]}
+  />
   <CodeExercise
     title="stripe map"
     heading="Challenge: raid0_map"
@@ -292,6 +563,9 @@ print(useful_blocks(5, 5, 100))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: raid.py
 

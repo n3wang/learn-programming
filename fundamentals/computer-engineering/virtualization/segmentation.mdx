@@ -3,6 +3,9 @@ sidebar_position: 16
 title: Segmentation
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 > **Source:** *Operating Systems: Three Easy Pieces* (OSTEP) — Chapter 16, Arpaci-Dusseau & Arpaci-Dusseau
 
 
@@ -244,7 +247,300 @@ Many allocator algorithms exist because there is **no best** fix for external fr
 
 ## Coding challenges
 
-<ExerciseSet title="Exercises" description="Segment select, heap translate, and stack negative offset.">
+<Tabs groupId="code-lang" queryString="lang">
+<TabItem value="cpp" label="C++" default>
+
+<ExerciseSet>
+  <CodeExercise
+    title="Translate with segment registers"
+    heading="Translate with segment registers"
+    anchor="translate-with-segment-registers-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`Addresses have 14 bits. The top 2 bits select a segment (0 code, 1 heap, 2 unused, 3 stack) and the low 12 bits are the offset.
+
+segments[s] is {base, size, grows_up}.
+
+- grows_up = 1: the access is valid if offset < size. The physical address is base + offset.
+- grows_up = 0 (stack): the negative offset is offset - 4096. The access is valid if its absolute value is at most size. The physical address is base + negative offset.
+
+Return the physical address for each virtual address, or "segv".
+
+Example: seg_translate({{32768, 2048, 1}, {34816, 3072, 1}, {0, 0, 1}, {28672, 2048, 0}}, {100, 4200}) returns {"32868", "34920"}`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> seg_translate(const vector<vector<int>>& segments, const vector<int>& addresses) {
+    // TODO
+    return {};
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = labio::rows(labio::line());
+    auto arg1 = labio::ints(labio::line());
+    auto result = seg_translate(arg0, arg1);
+    if (result.empty()) cout << "(empty)";
+    for (size_t i = 0; i < result.size(); i++) cout << (i ? " " : "") << result[i];
+    cout << endl;
+}
+`}
+    hint={`segment = address >> 12 and offset = address & 0xFFF. An unused segment has size 0, so no check can pass.`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+vector<string> seg_translate(const vector<vector<int>>& segments, const vector<int>& addresses) {
+    vector<string> out;
+    for (int address : addresses) {
+        const vector<int>& seg = segments[address >> 12];
+        int offset = address & 0xFFF;
+        bool valid;
+        if (seg[2]) {
+            valid = offset < seg[1];
+        } else {
+            offset -= 4096;
+            valid = -offset <= seg[1];
+        }
+        out.push_back(valid ? to_string(seg[0] + offset) : "segv");
+    }
+    return out;
+}
+`}
+    tests={[
+      {name: "code and heap", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n100 4200", equals: "32868 34920"},
+      {name: "stack grows down", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n15360 16383", equals: "27648 28671"},
+      {name: "one past the heap", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n7167 7168", equals: "37887 segv"},
+      {name: "edge of the stack", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n14336 14335", equals: "26624 segv"},
+      {name: "unused segment", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n8192", equals: "segv"},
+    ]}
+  />
+  <CodeExercise
+    title="Compact physical memory"
+    heading="Compact physical memory"
+    anchor="compact-physical-memory-cpp"
+    lang="c++"
+    filename="main.cpp"
+    prompt={`The OS occupies addresses 0 to os_size - 1. Segments are {base, size} and may be in any order. The gaps between them are external fragmentation.
+
+Find the largest hole, then compact: keep the segments in order of address and slide them down so that they follow the OS without gaps.
+
+Return "largest=L after=A bases=B1,B2,...": the largest hole before, the single hole after, and the new base of each segment in the order given in the input.
+
+Example: compact(64, 16, {{24, 8}, {40, 8}, {56, 4}}) returns "largest=8 after=28 bases=16,24,32"`}
+    starter={`#include <bits/stdc++.h>
+using namespace std;
+
+string compact(int memory, int os_size, const vector<vector<int>>& segments) {
+    // TODO
+    return "";
+}
+`}
+    wrapSuffix={`
+// ---- test harness (not part of your answer) ----
+namespace labio {
+string line() {
+    string s;
+    getline(cin, s);
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    return s;
+}
+vector<int> ints(const string& s) {
+    istringstream in(s);
+    vector<int> v;
+    int n;
+    while (in >> n) v.push_back(n);
+    return v;
+}
+vector<string> parts(const string& s) {
+    istringstream in(s);
+    vector<string> v;
+    string part;
+    while (getline(in, part, ',')) {
+        size_t a = part.find_first_not_of(' ');
+        if (a != string::npos) v.push_back(part.substr(a));
+    }
+    return v;
+}
+vector<vector<int>> rows(const string& s) {
+    vector<vector<int>> v;
+    for (const string& part : parts(s)) v.push_back(ints(part));
+    return v;
+}
+}  // namespace labio
+
+int main() {
+    auto arg0 = stoi(labio::line());
+    auto arg1 = stoi(labio::line());
+    auto arg2 = labio::rows(labio::line());
+    cout << compact(arg0, arg1, arg2) << endl;
+}
+`}
+    hint={`Sort a list of indexes by base. In one pass, track the end of the previous segment (to find holes) and the next free address (for the new base).`}
+    solution={`#include <bits/stdc++.h>
+using namespace std;
+
+string compact(int memory, int os_size, const vector<vector<int>>& segments) {
+    vector<int> order(segments.size()), bases(segments.size());
+    iota(order.begin(), order.end(), 0);
+    sort(order.begin(), order.end(), [&](int a, int b) { return segments[a][0] < segments[b][0]; });
+    int prev_end = os_size, next_free = os_size, largest = 0;
+    for (int i : order) {
+        largest = max(largest, segments[i][0] - prev_end);
+        prev_end = segments[i][0] + segments[i][1];
+        bases[i] = next_free;
+        next_free += segments[i][1];
+    }
+    largest = max(largest, memory - prev_end);
+    string list;
+    for (size_t i = 0; i < bases.size(); i++) list += (i ? "," : "") + to_string(bases[i]);
+    return "largest=" + to_string(largest) + " after=" + to_string(memory - next_free) + " bases=" + list;
+}
+`}
+    tests={[
+      {name: "20 KB does not fit before", stdin: "64\n16\n24 8, 40 8, 56 4", equals: "largest=8 after=28 bases=16,24,32"},
+      {name: "input not sorted", stdin: "100\n10\n70 10, 20 10", equals: "largest=40 after=70 bases=20,10"},
+      {name: "already compact", stdin: "50\n10\n10 10, 20 10", equals: "largest=20 after=20 bases=10,20"},
+      {name: "full memory", stdin: "30\n10\n10 20", equals: "largest=0 after=0 bases=10"},
+    ]}
+  />
+</ExerciseSet>
+
+</TabItem>
+<TabItem value="python" label="Python">
+
+<ExerciseSet>
+  <CodeExercise
+    title="Translate with segment registers"
+    heading="Translate with segment registers"
+    lang="python"
+    filename="main.py"
+    prompt={`Addresses have 14 bits. The top 2 bits select a segment (0 code, 1 heap, 2 unused, 3 stack) and the low 12 bits are the offset.
+
+segments[s] is {base, size, grows_up}.
+
+- grows_up = 1: the access is valid if offset < size. The physical address is base + offset.
+- grows_up = 0 (stack): the negative offset is offset - 4096. The access is valid if its absolute value is at most size. The physical address is base + negative offset.
+
+Return the physical address for each virtual address, or "segv".
+
+Example: seg_translate([[32768, 2048, 1], [34816, 3072, 1], [0, 0, 1], [28672, 2048, 0]], [100, 4200]) returns ["32868", "34920"]`}
+    starter={`def seg_translate(segments, addresses):
+    # TODO
+    return []
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = seg_translate(
+    [[int(x) for x in row.split()] for row in _lines[0].split(",") if row.strip()],
+    [int(x) for x in _lines[1].split()],
+)
+print(" ".join(map(str, _result)) or "(empty)")
+`}
+    hint={`segment = address >> 12 and offset = address & 0xFFF. An unused segment has size 0, so no check can pass.`}
+    solution={`def seg_translate(segments, addresses):
+    out = []
+    for address in addresses:
+        base, size, grows_up = segments[address >> 12]
+        offset = address & 0xFFF
+        if grows_up:
+            valid = offset < size
+        else:
+            offset -= 4096
+            valid = -offset <= size
+        out.append(str(base + offset) if valid else "segv")
+    return out
+`}
+    tests={[
+      {name: "code and heap", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n100 4200", equals: "32868 34920"},
+      {name: "stack grows down", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n15360 16383", equals: "27648 28671"},
+      {name: "one past the heap", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n7167 7168", equals: "37887 segv"},
+      {name: "edge of the stack", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n14336 14335", equals: "26624 segv"},
+      {name: "unused segment", stdin: "32768 2048 1, 34816 3072 1, 0 0 1, 28672 2048 0\n8192", equals: "segv"},
+    ]}
+  />
+  <CodeExercise
+    title="Compact physical memory"
+    heading="Compact physical memory"
+    lang="python"
+    filename="main.py"
+    prompt={`The OS occupies addresses 0 to os_size - 1. Segments are {base, size} and may be in any order. The gaps between them are external fragmentation.
+
+Find the largest hole, then compact: keep the segments in order of address and slide them down so that they follow the OS without gaps.
+
+Return "largest=L after=A bases=B1,B2,...": the largest hole before, the single hole after, and the new base of each segment in the order given in the input.
+
+Example: compact(64, 16, [[24, 8], [40, 8], [56, 4]]) returns "largest=8 after=28 bases=16,24,32"`}
+    starter={`def compact(memory, os_size, segments):
+    # TODO
+    return ""
+`}
+    wrapSuffix={`
+# ---- test harness (not part of your answer) ----
+import sys
+_lines = [s.strip() for s in sys.stdin.read().split("\\n")] + [""] * 8
+_result = compact(
+    int(_lines[0]),
+    int(_lines[1]),
+    [[int(x) for x in row.split()] for row in _lines[2].split(",") if row.strip()],
+)
+print(_result)
+`}
+    hint={`Sort a list of indexes by base. In one pass, track the end of the previous segment (to find holes) and the next free address (for the new base).`}
+    solution={`def compact(memory, os_size, segments):
+    order = sorted(range(len(segments)), key=lambda i: segments[i][0])
+    bases = [0] * len(segments)
+    prev_end = next_free = os_size
+    largest = 0
+    for i in order:
+        base, size = segments[i]
+        largest = max(largest, base - prev_end)
+        prev_end = base + size
+        bases[i] = next_free
+        next_free += size
+    largest = max(largest, memory - prev_end)
+    return "largest={} after={} bases={}".format(largest, memory - next_free, ",".join(map(str, bases)))
+`}
+    tests={[
+      {name: "20 KB does not fit before", stdin: "64\n16\n24 8, 40 8, 56 4", equals: "largest=8 after=28 bases=16,24,32"},
+      {name: "input not sorted", stdin: "100\n10\n70 10, 20 10", equals: "largest=40 after=70 bases=20,10"},
+      {name: "already compact", stdin: "50\n10\n10 10, 20 10", equals: "largest=20 after=20 bases=10,20"},
+      {name: "full memory", stdin: "30\n10\n10 20", equals: "largest=0 after=0 bases=10"},
+    ]}
+  />
   <CodeExercise
     title="segment id"
     heading="Challenge: segment_id"
@@ -364,6 +660,9 @@ print(can_alloc([8, 4, 20], 20))
     ]}
   />
 </ExerciseSet>
+
+</TabItem>
+</Tabs>
 
 ## Homework lab: `segmentation.py`
 

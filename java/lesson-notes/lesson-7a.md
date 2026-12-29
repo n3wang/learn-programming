@@ -22,6 +22,8 @@ public class Main {
 }
 ```
 
+<KeywordMatch course="javaBasics" words={['row++', 'col <= 3', 'System.out.print(']} />
+
 <details>
 <summary>
 🧪 Try the code out!
