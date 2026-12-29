@@ -63,9 +63,9 @@ export function line(x1, y1, x2, y2, c = INK, o = {}) {
   return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${o.w || 3}"${o.d ? ' stroke-dasharray="7 5"' : ''}${o.head ? ` marker-end="url(#m${c.slice(1)})"` : ''}/>`;
 }
 export const arrow = (x1, y1, x2, y2, c = INK, o = {}) => line(x1, y1, x2, y2, c, {...o, head: 1});
-/** Free path with an arrow head at the end. */
+/** Free path with an arrow head at the end ({plain: 1}: no head). */
 export const curve = (d, c = INK, o = {}) =>
-  `<path d="${d}" fill="none" stroke="${c}" stroke-width="${o.w || 3}"${o.d ? ' stroke-dasharray="7 5"' : ''} marker-end="url(#m${c.slice(1)})"/>`;
+  `<path d="${d}" fill="none" stroke="${c}" stroke-width="${o.w || 3}"${o.d ? ' stroke-dasharray="7 5"' : ''}${o.plain ? '' : ` marker-end="url(#m${c.slice(1)})"`}/>`;
 
 export const cross = (x, y, r = 11) =>
   `<path d="M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}" stroke="${RED}" stroke-width="5" stroke-linecap="round"/>`;
