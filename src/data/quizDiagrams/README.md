@@ -31,7 +31,8 @@ memory hook once they answer correctly. The Anki export uses the same drawings.
 
 The canvas is 640 × 250. `q(x, y, w, h, ...drawing)` is a "?" box before and the
 drawing after; `back(...)` only appears after. For common layouts use `cards`,
-`chain`, `steps` (for `type: 'order'`) and `term`, where `{?|text}` is the
+`chain`, `steps` (for `type: 'order'`), `rows` (code → result), `cells` (a list
+with indexes) and `term`, where `{?|text}` is the
 hidden part of a command line.
 
 Rules of thumb: hide what is being asked, show what the question already says,

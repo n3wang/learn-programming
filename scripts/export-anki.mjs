@@ -184,8 +184,10 @@ for (const file of lessonFiles(folder)) {
       }
       const card = toCard(quiz, step, heading, diagram);
       if (diagram && card.correctText && card.correctText.length > 2) {
-        const leaked = plain(diagram.before).split('\n').some((s) => s.trim() === card.correctText);
-        if (leaked && !q.prompt.includes(card.correctText)) {
+        const shown = plain(diagram.before).split('\n').map((s) => s.trim());
+        // Listing several options side by side is fine; only the right one alone is a leak.
+        const others = (q.choices || []).filter((c, i) => i !== q.answer && shown.includes(String(c))).length;
+        if (shown.includes(card.correctText) && others < 2 && !q.prompt.includes(card.correctText)) {
           errors.push(`${where}: the "before" diagram shows the answer "${card.correctText}"`);
         }
       }

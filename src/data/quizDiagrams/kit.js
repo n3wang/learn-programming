@@ -227,6 +227,48 @@ function makePen(shown) {
       .join('');
   }
 
+  /**
+   * Table of "this gives that". item: [left, right, style, hide] where hide is
+   * 'r' (default), 'l', 'b' (both) or '' (nothing). o: heads, lw, m, rm, z
+   */
+  function rows(items, o = {}) {
+    const {heads, lw = 300, m = 1, rm = 0, z = 20} = o;
+    const top = heads ? 44 : 18;
+    const gap = 12;
+    const h = Math.min(84, (234 - top - gap * (items.length - 1)) / items.length);
+    const y0 = top + (234 - top - h * items.length - gap * (items.length - 1)) / 2;
+    const rx = 20 + lw + 44;
+    const rw = 620 - rx;
+    return (
+      (heads ? t(20 + lw / 2, 32, heads[0], {b: 1, z: 17}) + t(rx + rw / 2, 32, heads[1], {b: 1, z: 17}) : '') +
+      items
+        .map(([l, r, style = 'good', hide = 'r'], i) => {
+          const y = +(y0 + i * (h + gap)).toFixed(1);
+          const left = box(20, y, lw, h, l, 'gray', {m, z});
+          const right = box(rx, y, rw, h, r, style, {m: rm, z});
+          return (
+            (hide === 'l' || hide === 'b' ? q(20, y, lw, h, left) : left) +
+            arrow(20 + lw + 5, y + h / 2, rx - 6, y + h / 2) +
+            (hide === 'r' || hide === 'b' ? q(rx, y, rw, h, right) : right)
+          );
+        })
+        .join('')
+    );
+  }
+
+  /** A list drawn as boxes with index numbers. o: x, y, w, h, hit, hide, idx, style */
+  function cells(items, o = {}) {
+    const {x = 20, y = 60, w = 600, h = 64, hit = [], hide = [], idx = true, style = 'info'} = o;
+    const cw = w / items.length;
+    return items
+      .map((s, i) => {
+        const cx = +(x + i * cw).toFixed(1);
+        const el = box(cx, y, cw - 6, h, s, shown && hit.includes(i) ? 'good' : style, {z: 22, m: 1});
+        return (idx ? t(cx + (cw - 6) / 2, y - 8, i, {z: 15, c: GRAY, m: 1}) : '') + (hide.includes(i) ? q(cx, y, cw - 6, h, el) : el);
+      })
+      .join('');
+  }
+
   return {
     shown,
     q,
@@ -236,6 +278,8 @@ function makePen(shown) {
     cards,
     chain,
     steps,
+    rows,
+    cells,
   };
 }
 
