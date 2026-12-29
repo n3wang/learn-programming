@@ -124,6 +124,7 @@ public class Main
   title="char and ASCII"
   questions={[
     {
+      diagram: 'java/lesson-2d/char-plus-one',
       prompt: "char c = 'a' + 1; What character does c hold?",
       code: "char c = 'a' + 1;",
       codeLang: 'java',
@@ -132,6 +133,7 @@ public class Main
       why: "'a' is ASCII 97. Adding 1 gives 98, which is 'b'. Adding an int to a char shifts along the ASCII table.",
     },
     {
+      diagram: 'java/lesson-2d/upper-already',
       prompt: 'Character.toUpperCase(ch) where ch is already uppercase',
       choices: [
         'Throws an error',

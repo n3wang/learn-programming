@@ -136,12 +136,14 @@ public class Main {
   title="Scanner basics"
   questions={[
     {
+      diagram: 'java/lesson-3a/nextline',
       prompt: 'Which Scanner method reads a whole line of text, including spaces?',
       choices: ['nextInt()', 'nextLine()', 'nextDouble()', 'next()'],
       answer: 1,
       why: 'nextLine() reads everything up to the next newline, spaces included. next() only reads a single word.',
     },
     {
+      diagram: 'java/lesson-3a/new-scanner',
       prompt: 'What must you do before calling any Scanner method?',
       choices: [
         'Nothing, Scanner works automatically',

@@ -76,12 +76,14 @@ public static int square(int n) {
   title="Method anatomy"
   questions={[
     {
+      diagram: 'java/lesson-9a/parameter',
       prompt: 'public static int square(int n) { return n * n; } — what is n called here?',
       choices: ['An argument', 'A parameter', 'A return type', 'A method name'],
       answer: 1,
       why: 'n is the variable listed in the method definition — that makes it a parameter. The value you pass in when calling, like square(4), is the argument.',
     },
     {
+      diagram: 'java/lesson-9a/void-return',
       prompt: 'A method declared as public static void greet() { ... }',
       choices: [
         'Must end with return someValue;',
@@ -167,6 +169,7 @@ A parameter only exists **inside** its own method. Changing `n` inside `square` 
   title="Calling methods and scope"
   questions={[
     {
+      diagram: 'java/lesson-9a/same-class-call',
       prompt: 'Why can describe(int n) call isEven(n) directly, without importing anything?',
       choices: [
         'It cannot, this would be a compile error',
@@ -178,6 +181,7 @@ A parameter only exists **inside** its own method. Changing `n` inside `square` 
       why: 'static methods in the same class can call one another directly by name.',
     },
     {
+      diagram: 'java/lesson-9a/local-copy',
       prompt: 'public static int square(int n) { n = 100; return n * n; } — after calling int x = square(5); is the original 5 changed anywhere else?',
       choices: [
         'Yes, every variable named n anywhere becomes 100',

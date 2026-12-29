@@ -210,6 +210,7 @@ public class Main {
   title="Typecasting"
   questions={[
     {
+      diagram: 'java/lesson-2b/cast-int',
       prompt: 'int x = (int) 9.9; What is x?',
       code: 'int x = (int) 9.9;',
       codeLang: 'java',
@@ -218,6 +219,7 @@ public class Main {
       why: 'Casting a double to int truncates (chops off) the decimal part instead of rounding, so 9.9 becomes 9.',
     },
     {
+      diagram: 'java/lesson-2b/widening',
       prompt: 'int x = 5; double y = x; — does this need an explicit (double) cast?',
       choices: [
         'Yes, or it will not compile',

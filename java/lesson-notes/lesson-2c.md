@@ -115,6 +115,7 @@ public static void main(String[] args)
   title="Math methods"
   questions={[
     {
+      diagram: 'java/lesson-2c/math-pow',
       prompt: 'What does Math.pow(2, 5) return?',
       code: 'Math.pow(2, 5)',
       codeLang: 'java',
@@ -123,6 +124,7 @@ public static void main(String[] args)
       why: 'Math.pow(x, y) raises x to the power y: 2^5 = 32.',
     },
     {
+      diagram: 'java/lesson-2c/ceil-floor',
       prompt: 'Math.ceil(4.1) and Math.floor(4.9) return respectively',
       choices: ['4.0 and 5.0', '5.0 and 4.0', '4 and 5', '5 and 4'],
       answer: 1,

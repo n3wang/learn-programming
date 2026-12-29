@@ -115,6 +115,7 @@ int age=15;
   title="Basic math operators"
   questions={[
     {
+      diagram: 'java/lesson-1a/subtract',
       prompt: 'int result = 20 - 10; What is result?',
       code: 'int result = 20 - 10;',
       codeLang: 'java',
@@ -123,6 +124,7 @@ int age=15;
       why: '20 minus 10 is 10.',
     },
     {
+      diagram: 'java/lesson-1a/assign-equals',
       prompt: 'What does the = symbol do in int sum = 20 + 10;?',
       choices: [
         'Checks if the two sides are equal',
@@ -299,6 +301,7 @@ System.out.println("I have " + books + " books in my study");
   title="Concatenation"
   questions={[
     {
+      diagram: 'java/lesson-1a/string-plus-plus',
       prompt: 'System.out.println("Score: " + 5 + 5); What does this print?',
       code: 'System.out.println("Score: " + 5 + 5);',
       codeLang: 'java',
@@ -307,6 +310,7 @@ System.out.println("I have " + books + " books in my study");
       why: '+ runs left to right. "Score: " + 5 becomes the string "Score: 5" first, then + 5 appends another "5", giving "Score: 55".',
     },
     {
+      diagram: 'java/lesson-1a/concat-int',
       prompt: 'Which of these concatenates a String and an int correctly?',
       choices: [
         'System.out.println("Age: " + age);',

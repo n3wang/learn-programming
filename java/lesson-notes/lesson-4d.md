@@ -127,6 +127,7 @@ System.out.println(s1.compareTo(s4)); //-6 because "h" is 6 times lower than "n"
   title="Comparing strings"
   questions={[
     {
+      diagram: 'java/lesson-4d/string-equals',
       prompt: 'String a = "cat"; String b = "cat"; a == b vs a.equals(b) —',
       choices: [
         'Both always give the same result',
@@ -138,6 +139,7 @@ System.out.println(s1.compareTo(s4)); //-6 because "h" is 6 times lower than "n"
       why: 'Strings are objects. .equals() checks the characters themselves. == checks whether both variables point to the exact same object in memory — always prefer .equals() for text.',
     },
     {
+      diagram: 'java/lesson-4d/compare-to',
       prompt: '"apple".compareTo("banana") returns a value that is',
       choices: ['Exactly 0', 'Positive', 'Negative', 'Always -1'],
       answer: 2,

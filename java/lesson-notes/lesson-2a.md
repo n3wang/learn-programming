@@ -189,6 +189,7 @@ public class Main {
   title="Arithmetic operators"
   questions={[
     {
+      diagram: 'java/lesson-2a/int-division',
       prompt: 'int result = 17 / 5; What is result?',
       code: 'int result = 17 / 5;',
       codeLang: 'java',
@@ -197,6 +198,7 @@ public class Main {
       why: 'Dividing two ints in Java performs integer division: the decimal part is dropped, so 17 / 5 is 3.',
     },
     {
+      diagram: 'java/lesson-2a/remainder',
       prompt: 'int result = 17 % 5; What is result?',
       code: 'int result = 17 % 5;',
       codeLang: 'java',
@@ -329,6 +331,7 @@ class Runner {
   title="Compound assignment"
   questions={[
     {
+      diagram: 'java/lesson-2a/divide-assign',
       prompt: 'int x = 8; x /= 2; What is x now?',
       code: 'int x = 8;\nx /= 2;',
       codeLang: 'java',
@@ -337,6 +340,7 @@ class Runner {
       why: 'x /= 2; is short for x = x / 2;, so 8 / 2 gives 4.',
     },
     {
+      diagram: 'java/lesson-2a/plus-assign',
       prompt: 'a += b; is shorthand for',
       choices: ['a = b;', 'a = a + b;', 'b = a + b;', 'a = a + a;'],
       answer: 1,
