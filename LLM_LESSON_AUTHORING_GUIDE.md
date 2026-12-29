@@ -60,6 +60,7 @@ Use the global `<MultipleChoice>` component, following nearby MDX examples:
 - Feedback should explain units, assumptions, or the distinction being tested. This repository's quiz component supports optional `whyWrong` feedback.
 - For a procedure question, use `type: 'order'`. List `items` in the correct order, or provide an explicit `order` array of item indexes when it improves clarity. Add `why` and `whyWrong`.
 - Rank only steps with a defensible dependency order. If setup steps are independent, say so or provide their results in the prompt instead of arbitrarily requiring one order.
+- Optional `diagram: '<course>/<lesson>/<name>'` shows a before/after memory picture and is exported to Anki. See `src/data/quizDiagrams/README.md`.
 - Test core learning outcomes, not just vocabulary: include at least one application/calculation question when suitable.
 
 ## FormulaExplorer

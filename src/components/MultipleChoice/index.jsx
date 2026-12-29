@@ -4,6 +4,8 @@ import useHtmlColorMode from '@site/src/components/codeWorkspace/useHtmlColorMod
 import TranslatableParagraph from '@site/src/components/Translate/TranslatableParagraph';
 import MathText from '@site/src/components/ProblemSet/MathText';
 import {revealSegment} from '@site/src/data/lessonFlags/store';
+import {choiceOrderFor} from './choiceOrder';
+import QuizDiagram from './QuizDiagram';
 import styles from './styles.module.css';
 
 function storageKey(id) {
@@ -200,26 +202,6 @@ function shuffleCopy(arr) {
     [next[i], next[j]] = [next[j], next[i]];
   }
   return next;
-}
-
-/** Stable permutation so choice letter A/B/C isn't a content-order tell. */
-function seededPerm(n, seedStr) {
-  let h = 2166136261;
-  for (let i = 0; i < seedStr.length; i++) {
-    h ^= seedStr.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  const arr = Array.from({length: n}, (_, i) => i);
-  for (let i = n - 1; i > 0; i--) {
-    h ^= h << 13;
-    h ^= h >>> 17;
-    h ^= h << 5;
-    const j = (h >>> 0) % (i + 1);
-    const tmp = arr[i];
-    arr[i] = arr[j];
-    arr[j] = tmp;
-  }
-  return arr;
 }
 
 function initialOrderIds(q) {
@@ -533,13 +515,7 @@ export default function MultipleChoice({
     return Array.isArray(state.pick) ? state.pick : [];
   }, [kind, state.pick]);
 
-  const choiceOrder = useMemo(() => {
-    const n = (q?.choices || []).length;
-    if (!n) {
-      return [];
-    }
-    return seededPerm(n, `${id}|${state.step}|${q?.prompt || ''}`);
-  }, [id, state.step, q]);
+  const choiceOrder = useMemo(() => choiceOrderFor(id, state.step, q), [id, state.step, q]);
 
   function answerSingle(choiceIndex) {
     if (!q || state.status !== 'idle' || state.done) {
@@ -816,6 +792,9 @@ export default function MultipleChoice({
         </header>
         <div className={styles.body}>
           <Prompt q={essayQ} />
+          {essayQ.diagram ? (
+            <QuizDiagram id={essayQ.diagram} revealed={essay.phase === 'compare'} />
+          ) : null}
           {essay.phase === 'write' ? (
             <>
               <label className={styles.essayLabel} htmlFor={`essay-${id}-${essayStep}`}>
@@ -977,6 +956,7 @@ export default function MultipleChoice({
       </header>
       <div className={styles.body}>
         <Prompt q={q} />
+        {q.diagram ? <QuizDiagram id={q.diagram} revealed={state.status === 'right'} /> : null}
         {kind === 'order' ? (
           <p className={styles.modeHint}>
             <span className={styles.modeTag}>Order</span>
