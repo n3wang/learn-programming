@@ -205,7 +205,8 @@ function makePen(shown) {
 
   /** Numbered steps for "put these in order" questions: every step is masked. */
   function steps(items) {
-    const cols = items.length === 4 ? 2 : 3;
+    const cols = items.length === 4 || items.length === 2 ? 2 : 3;
+    const y0 = items.length <= cols ? 78 : 22; // one row: in the middle
     const gap = 26;
     const bw = (600 - gap * (cols - 1)) / cols;
     return items
@@ -213,12 +214,12 @@ function makePen(shown) {
         const c = i % cols;
         const r = Math.floor(i / cols);
         const x = 20 + c * (bw + gap);
-        const y = 22 + r * 118;
+        const y = y0 + r * 118;
         const next = i === items.length - 1 ? '' : c < cols - 1
           ? arrow(x + bw + 2, y + 44, x + bw + gap - 3, y + 44)
           : curve(`M${x + bw / 2} ${y + 90}V${y + 103}H${20 + bw / 2}V${y + 115}`, INK, {w: 2});
         return (
-          q(x, y, bw, 88, box(x, y, bw, 88, s, i === items.length - 1 ? 'good' : 'info', {z: 16})) +
+          q(x, y, bw, 88, box(x, y, bw, 88, s, i === items.length - 1 ? 'good' : 'info', {z: 19})) +
           next +
           dot(x + 4, y + 2, INK, 13) +
           t(x + 4, y + 7, i + 1, {z: 14, c: '#fff', b: 1})
@@ -229,14 +230,15 @@ function makePen(shown) {
 
   /**
    * Table of "this gives that". item: [left, right, style, hide] where hide is
-   * 'r' (default), 'l', 'b' (both) or '' (nothing). o: heads, lw, m, rm, z
+   * 'r' (default), 'l', 'b' (both) or '' (nothing). o: heads, lw, m, rm, z,
+   * low (bottom edge, to leave room for something below)
    */
   function rows(items, o = {}) {
-    const {heads, lw = 300, m = 1, rm = 0, z = 20} = o;
+    const {heads, lw = 300, m = 1, rm = 0, z = 20, low = 234} = o;
     const top = heads ? 44 : 18;
     const gap = 12;
-    const h = Math.min(84, (234 - top - gap * (items.length - 1)) / items.length);
-    const y0 = top + (234 - top - h * items.length - gap * (items.length - 1)) / 2;
+    const h = Math.min(84, (low - top - gap * (items.length - 1)) / items.length);
+    const y0 = top + (low - top - h * items.length - gap * (items.length - 1)) / 2;
     const rx = 20 + lw + 44;
     const rw = 620 - rx;
     return (
