@@ -60,6 +60,7 @@ int[] empty  = new int[5];        // size 5, every slot starts at 0
   title="Array basics"
   questions={[
     {
+      diagram: 'java/lesson-8a/array-index',
       prompt: 'int[] nums = {5, 10, 15}; What is nums[2]?',
       code: 'int[] nums = {5, 10, 15};',
       codeLang: 'java',
@@ -68,6 +69,7 @@ int[] empty  = new int[5];        // size 5, every slot starts at 0
       why: 'Indexes start at 0, so nums[0]=5, nums[1]=10, nums[2]=15.',
     },
     {
+      diagram: 'java/lesson-8a/array-length',
       prompt: 'What does nums.length return for the array above?',
       choices: ['2', '3', '15', 'You must call nums.length()'],
       answer: 1,
@@ -140,6 +142,7 @@ Use the index (`for (int i = 0; ...)`) loop when you need to know **where** some
   title="Looping over arrays"
   questions={[
     {
+      diagram: 'java/lesson-8a/double-in-place',
       prompt: 'Which loop would you use to double every value in an array in place?',
       choices: [
         'for (int v : arr) { v = v * 2; }',
@@ -151,6 +154,7 @@ Use the index (`for (int i = 0; ...)`) loop when you need to know **where** some
       why: 'The for-each variable v is a copy of the value, changing it does not touch the array. You need the index to write back into arr[i].',
     },
     {
+      diagram: 'java/lesson-8a/last-index',
       prompt: 'What is the last valid index of an array declared as new int[6]?',
       choices: ['6', '5', '0', 'It depends on the values'],
       answer: 1,

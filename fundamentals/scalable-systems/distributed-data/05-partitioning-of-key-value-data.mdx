@@ -38,6 +38,7 @@ That same timestamp-as-key design is also the textbook way key-range partitionin
   title="Why partition, and key range partitioning"
   questions={[
     {
+      diagram: 'distributed-data/05-partitioning-of-key-value-data/replication-not-enough',
       prompt: 'Why does replication alone fail to solve the problem that partitioning addresses?',
       choices: [
         'Replication and partitioning solve the exact same problem in the exact same way, because copying data to more machines already spreads the dataset and its load evenly across every machine so that no single node holds everything — adding replicas therefore shrinks each node\'s share of the data',
@@ -49,6 +50,7 @@ That same timestamp-as-key design is also the textbook way key-range partitionin
       why: 'Replication multiplies copies of the same complete dataset; partitioning is the only technique that actually divides the dataset so no single node needs to hold or serve all of it.',
     },
     {
+      diagram: 'distributed-data/05-partitioning-of-key-value-data/random-nodes',
       prompt: 'Why is randomly assigning records to nodes a poor partitioning strategy, even though it distributes data quite evenly?',
       choices: [
         'Random assignment does not actually distribute data evenly at all. That account ignores replication lag between partitions that replicate on independent timelines. It presumes one global commit instant even when leaders fail over with unreplicated writes.',
@@ -60,6 +62,7 @@ That same timestamp-as-key design is also the textbook way key-range partitionin
       why: 'Even distribution alone isn\'t enough — losing the ability to route a read directly to the right node is exactly the cost that makes pure randomness impractical.',
     },
     {
+      diagram: 'distributed-data/05-partitioning-of-key-value-data/sensor-hotspot',
       prompt: 'In the sensor-data example, why does keying purely by timestamp create a write hot spot, and how does prefixing the key with sensor name fix it?',
       choices: [
         'Prefixing with sensor name eliminates the need for partitioning entirely. Stale leaders could keep issuing writes without fencing tokens or epoch checks. A stalled follower could still block every write if you treated that model as synchronous end-to-end. Clock skew would be harmless under that story, contradicting later timestamp ordering limits.',
@@ -94,6 +97,7 @@ Cassandra strikes a real compromise using a **compound primary key**: only the *
   title="Partitioning by hash of key"
   questions={[
     {
+      diagram: 'distributed-data/05-partitioning-of-key-value-data/hash-vs-range',
       prompt: 'What is the fundamental trade-off hash partitioning makes compared to key range partitioning?',
       choices: [
         'There is no trade-off; hash partitioning is strictly better in every respect. Clock skew would be harmless under that story, contradicting later timestamp ordering limits. Unanimous votes would be required on every step, recreating classic two-phase-commit blocking.',
@@ -105,6 +109,7 @@ Cassandra strikes a real compromise using a **compound primary key**: only the *
       why: 'Even load distribution and efficient range queries are genuinely in tension — hash partitioning picks even distribution at the direct cost of destroying the sort order that made range scans cheap.',
     },
     {
+      diagram: 'distributed-data/05-partitioning-of-key-value-data/cassandra-key',
       prompt: 'How does Cassandra\'s compound primary key design let it get some benefits of both hash and range partitioning?',
       choices: [
         'Cassandra hashes every column of the key equally, with no distinction between them, so any query must supply the complete key to find its partition and range scans over a single column are never possible at all',
@@ -116,6 +121,7 @@ Cassandra strikes a real compromise using a **compound primary key**: only the *
       why: 'Hashing only the leading column spreads different partition-key values (like different users) across nodes, while preserving efficient sorted access within any single partition-key value\'s own data.',
     },
     {
+      diagram: 'distributed-data/05-partitioning-of-key-value-data/java-hashcode',
       prompt: 'Why can using a language\'s built-in hash function (like Java\'s Object.hashCode()) for database partitioning be dangerous?',
       choices: [
         'This is not actually a real concern for any hash function. That account ignores replication lag between partitions that replicate on independent timelines. Clock skew would be harmless under that story, contradicting later timestamp ordering limits.',
@@ -193,6 +199,7 @@ Most systems today can't automatically detect or fix this kind of skew — it fa
   title="Relieving hot spots"
   questions={[
     {
+      diagram: 'distributed-data/05-partitioning-of-key-value-data/celebrity-key',
       prompt: 'Why doesn\'t hash partitioning help when a single specific key receives a disproportionate share of all reads and writes (e.g. a viral celebrity post)?',
       choices: [
         'Hash partitioning always spreads even a single hot key across multiple partitions automatically. A stalled follower could still block every write if you treated that model as synchronous end-to-end. Stale leaders could keep issuing writes without fencing tokens or epoch checks.',
@@ -204,6 +211,7 @@ Most systems today can't automatically detect or fix this kind of skew — it fa
       why: 'Hash partitioning distributes distinct keys across partitions, but a single key\'s hash is fixed — concentrated load on one key stays concentrated on one partition no matter what hash function is used.',
     },
     {
+      diagram: 'distributed-data/05-partitioning-of-key-value-data/random-suffix',
       prompt: 'What is the real cost of the "append a random suffix to hot keys" technique for relieving hot spots?',
       choices: [
         'It can only be applied to numeric keys, never string keys. Scatter/gather would still be required for every secondary-index lookup under that design. Transport delivery would be mistaken for application-level completion before handlers finish. A stalled follower could still block every write if you treated that model as synchronous end-to-end.',

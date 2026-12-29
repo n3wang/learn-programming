@@ -79,6 +79,7 @@ function buildFindCentroidFrames() {
   });
 
   let v = 1;
+  let parent = null;
   while (true) {
     frames.push({
       phase: 'walk',
@@ -92,7 +93,7 @@ function buildFindCentroidFrames() {
 
     let heavy = null;
     for (const u of adj[v]) {
-      if (sizes[u] * 2 > n) {
+      if (u !== parent && sizes[u] * 2 > n) {
         heavy = u;
         break;
       }
@@ -108,6 +109,7 @@ function buildFindCentroidFrames() {
         sizes: {...sizes},
         msg: `Child ${heavy} has subtree size ${sizes[heavy]} > N/2 = ${n / 2}. Move into the heavy child.`,
       });
+      parent = v;
       v = heavy;
     } else {
       frames.push({

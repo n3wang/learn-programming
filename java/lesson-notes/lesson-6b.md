@@ -98,6 +98,7 @@ class Main {
   title="For loops"
   questions={[
     {
+      diagram: 'java/lesson-6b/for-count',
       prompt: 'for (int i = 0; i < 5; i++) { ... } — how many times does the body run?',
       code: 'for (int i = 0; i < 5; i++) { ... }',
       codeLang: 'java',
@@ -106,6 +107,7 @@ class Main {
       why: 'i takes the values 0, 1, 2, 3, 4 — five values — before i < 5 becomes false and the loop stops.',
     },
     {
+      diagram: 'java/lesson-6b/for-order',
       prompt: 'The three parts of for (init; condition; update) run in what order?',
       choices: [
         'update, condition, body, repeat',

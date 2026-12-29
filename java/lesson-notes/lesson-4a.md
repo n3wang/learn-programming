@@ -217,6 +217,7 @@ class Main{
   title="Comparison operators"
   questions={[
     {
+      diagram: 'java/lesson-4a/assign-vs-compare',
       prompt: 'int x = 5; System.out.println(x = 6); What does this print, and why is it different from ==?',
       choices: [
         'true, because x equals 6',
@@ -228,6 +229,7 @@ class Main{
       why: 'A single = assigns and evaluates to the assigned value; == compares two values and evaluates to true/false. Mixing them up is a classic bug.',
     },
     {
+      diagram: 'java/lesson-4a/greater-equal',
       prompt: '7 >= 7 evaluates to',
       choices: ['true', 'false', '0', 'Error'],
       answer: 0,

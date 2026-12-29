@@ -21,12 +21,14 @@ Here are some other random methods that you can use.
   title="More Random methods"
   questions={[
     {
+      diagram: 'java/lesson-5b/next-double',
       prompt: 'rand.nextDouble() returns a value in which range?',
       choices: ['0 to 1, including both ends', '0.0 (inclusive) to 1.0 (exclusive)', '-1.0 to 1.0', '1 to 100'],
       answer: 1,
       why: 'nextDouble() always returns a value from 0.0 up to (but not including) 1.0.',
     },
     {
+      diagram: 'java/lesson-5b/random-index',
       prompt: 'To get a random letter grade from a fixed list like {"A","B","C","D"}, which call picks a valid random index?',
       choices: ['rand.nextInt(4)', 'rand.nextInt(3)', 'rand.nextDouble(4)', 'rand.nextInt() % 3'],
       answer: 0,

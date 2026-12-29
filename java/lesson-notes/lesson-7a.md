@@ -61,6 +61,7 @@ For every **one** pass of the outer loop, the inner loop runs **completely** —
   title="Tracing nested loops"
   questions={[
     {
+      diagram: 'java/lesson-7a/nested-count',
       prompt: 'How many times does the inner System.out.print run in total?',
       code: 'for (int row = 1; row <= 4; row++) {\n  for (int col = 1; col <= 2; col++) {\n    System.out.print("*");\n  }\n}',
       codeLang: 'java',
@@ -69,6 +70,7 @@ For every **one** pass of the outer loop, the inner loop runs **completely** —
       why: 'The outer loop runs 4 times, and for each of those the inner loop runs 2 times: 4 * 2 = 8.',
     },
     {
+      diagram: 'java/lesson-7a/fresh-col',
       prompt: 'Why does a fresh for(int col = 1; ...) inside the outer loop matter?',
       choices: [
         'It does not matter, col could be declared once outside',
@@ -144,12 +146,14 @@ Output for `n = 4`:
   title="Growing patterns"
   questions={[
     {
+      diagram: 'java/lesson-7a/triangle-condition',
       prompt: 'To print a triangle where row 1 has 1 star and row 5 has 5 stars, the inner loop condition should be',
       choices: ['col <= 5', 'col <= row', 'col < row', 'row <= col'],
       answer: 1,
       why: 'The inner limit has to change with the current row, so it depends on row, not a fixed number.',
     },
     {
+      diagram: 'java/lesson-7a/missing-println',
       prompt: 'If you forget System.out.println() after the inner loop, what happens?',
       choices: [
         'The program will not compile',

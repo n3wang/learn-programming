@@ -39,18 +39,21 @@ class Main {
   title="Syntax vs logical errors"
   questions={[
     {
+      diagram: 'java/lesson-3b/syntax-error',
       prompt: 'System.out.println("Hi") (missing the closing semicolon) is an example of a',
       choices: ['Logical error', 'Syntax error', 'Neither, it compiles fine', 'Runtime crash only'],
       answer: 1,
       why: 'A missing semicolon breaks the rules of Java grammar, so the compiler rejects it before the program can even run — that is a syntax error.',
     },
     {
+      diagram: 'java/lesson-3b/logical-error',
       prompt: 'A program that compiles, runs, and prints "Total: 45" when it should print "Total: 50" has a',
       choices: ['Syntax error', 'Compile error', 'Logical error', 'Missing import'],
       answer: 2,
       why: 'The code is valid Java and runs without crashing, but produces the wrong result — that is a logical error, usually a mistake in the formula or logic.',
     },
     {
+      diagram: 'java/lesson-3b/divide-by-zero',
       prompt: 'int result = a / b; crashes with ArithmeticException when b is 0. This is best described as a',
       choices: [
         'Syntax error caught by the compiler',
