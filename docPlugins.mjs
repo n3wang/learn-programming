@@ -53,6 +53,7 @@ const DOC_INSTANCES = [
   ['hsk-5a', {path: 'classes/hsk-5a', routeBasePath: 'classes/hsk-5a'}],
   ['hsk-5b', {path: 'classes/hsk-5b', routeBasePath: 'classes/hsk-5b'}],
   ['biancheng', {path: 'classes/programming', routeBasePath: 'classes/programming'}],
+  ['conducir', {path: 'classes/conducir', routeBasePath: 'classes/conducir'}],
 ];
 
 /** Top-level folders under fundamentals/ (for DOC_FUND_ONLY / DOC_FUND_EXCLUDE). */

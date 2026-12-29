@@ -3,6 +3,7 @@
 
 const fig = (n, caption) => ({src: `/img/ccna/fig-${n}.png`, caption});
 const lcFig = (n, caption) => ({src: `/img/linux-cookbook/fig-${n}.png`, caption});
+const senal = (n, caption) => ({src: `/img/conducir/senales/${n}.png`, caption});
 
 export const figureMatchPresets = {
   'ccna-network-devices': {
@@ -327,6 +328,40 @@ export const figureMatchPresets = {
       lcFig('19-1', 'A rescue system booted to a root prompt, explaining how to start its graphical tools.'),
       lcFig('20-5', 'A bare text console login prompt with the distribution and kernel version.'),
       lcFig('1-1', 'A laptop UEFI setup on its Startup page: boot order and boot mode.'),
+    ],
+  },
+  'conducir-senales': {
+    figures: [
+      senal('no-avanzar', 'No avanzar: prohibido seguir en el sentido de la flecha.'),
+      senal('contramano', 'Contramano: prohibido entrar a la calle en este sentido.'),
+      senal('no-girar-izq', 'Prohibido girar a la izquierda.'),
+      senal('no-girar-u', 'Prohibido girar en U.'),
+      senal('no-adelantar', 'Prohibido adelantar a otros vehículos.'),
+      senal('no-estacionar', 'Prohibido estacionar (detenerse sí se permite).'),
+      senal('no-estacionar-ni-detenerse', 'Prohibido estacionar y también detenerse.'),
+      senal('limite-60', 'Velocidad máxima: 60 km/h.'),
+      senal('minima-35', 'Velocidad mínima: 35 km/h.'),
+      senal('giro-obligatorio', 'Giro obligatorio a la derecha.'),
+      senal('sentido-circulacion', 'Sentido de circulación obligatorio hacia la derecha.'),
+      senal('transporte-publico', 'Circulación exclusiva para transporte público.'),
+      senal('pare', 'PARE: detención total obligatoria antes de cruzar.'),
+      senal('ceda-el-paso', 'Ceda el paso: frenar si hace falta para dejar pasar.'),
+      senal('preferencia-avance', 'Preferencia de avance en un tramo angosto.'),
+      senal('fin-prescripcion', 'Fin de la restricción de velocidad anterior.'),
+      senal('curva', 'Preventiva: curva más adelante.'),
+      senal('estrechamiento', 'Preventiva: la calzada se angosta en ambas manos.'),
+      senal('calzada-resbaladiza', 'Preventiva: calzada resbaladiza.'),
+      senal('rotonda-prev', 'Preventiva: rotonda más adelante.'),
+      senal('cruce', 'Preventiva: encrucijada (cruce de dos vías).'),
+      senal('incorporacion', 'Preventiva: se incorpora tránsito desde un costado.'),
+      senal('escolares', 'Preventiva: zona de escolares.'),
+      senal('cruce-ciclistas', 'Preventiva: cruce de ciclistas.'),
+      senal('proximidad-semaforo', 'Preventiva: semáforo próximo.'),
+      senal('cruce-ferroviario', 'Máximo peligro: cruce ferroviario más adelante.'),
+      senal('cruz-san-andres', 'Cruz de San Andrés: lugar exacto del paso a nivel.'),
+      senal('curva-cerrada', 'Máximo peligro: curva cerrada.'),
+      senal('cruce-peatones', 'Máximo peligro: cruce de peatones.'),
+      senal('atencion', 'Máximo peligro: atención, peligro no especificado.'),
     ],
   },
 };

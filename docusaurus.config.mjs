@@ -316,6 +316,10 @@ export default async function createConfig() {
                 to: '/classes/programming/intro',
                 label: '编程',
               },
+              {
+                to: '/classes/conducir/intro',
+                label: 'Conducir (CABA)',
+              },
             ],
           },
           {
