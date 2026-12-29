@@ -128,9 +128,66 @@ function DiffLine({parts}) {
   );
 }
 
-/** write → choice → choice→write (staged: learn by recognition first, then recall). */
-const ANSWER_MODES = ['write', 'choice', 'staged'];
-const ANSWER_MODE_LABEL = {write: 'write', choice: 'choice', staged: 'choice → write'};
+/**
+ * write → choice → choice→write (staged: learn by recognition first, then recall) → complete
+ * (complete: the meaning is shown and the term is spelled into hangman-style blanks).
+ */
+const ANSWER_MODES = ['write', 'choice', 'staged', 'complete'];
+const ANSWER_MODE_LABEL = {write: 'write', choice: 'choice', staged: 'choice → write', complete: 'complete'};
+
+/** Whitespace-insensitive at the ends and between words; case matters (tar -cJf ≠ tar -cjf). */
+function normTerm(text) {
+  return String(text || '').trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * One blank per character of the term (spaces stay gaps). Typed characters fill the blanks in order;
+ * after a wrong check, right letters turn green and wrong ones red. Letters given as hints are marked.
+ */
+function HangmanSlots({target, typed, checked, hinted}) {
+  const typedChars = [...typed.replace(/\s+/g, '')];
+  let k = -1;
+  const words = [];
+  let current = [];
+  [...target].forEach((ch, i) => {
+    if (/\s/.test(ch)) {
+      if (current.length) {
+        words.push(current);
+      }
+      current = [];
+      return;
+    }
+    k += 1;
+    const got = typedChars[k] || '';
+    let cls = styles.slot;
+    if (hinted.has(k)) {
+      cls = `${styles.slot} ${styles.slotHint}`;
+    } else if (checked && got) {
+      cls = `${styles.slot} ${got === ch ? styles.slotOk : styles.slotBad}`;
+    } else if (got) {
+      cls = `${styles.slot} ${styles.slotFilled}`;
+    }
+    current.push(
+      <span key={i} className={cls}>
+        {got || '\u00a0'}
+      </span>,
+    );
+  });
+  if (current.length) {
+    words.push(current);
+  }
+  const letters = k + 1;
+  return (
+    <div className={styles.hangman} aria-label={`${letters} characters`}>
+      {words.map((w, i) => (
+        // eslint-disable-next-line react/no-array-index-key
+        <span key={i} className={styles.slotWord}>
+          {w}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 const SETTINGS_KEY = 'cards-practice-settings';
 const DEFAULT_SETTINGS = {
@@ -458,6 +515,11 @@ function Practice({
   const [attempt, setAttempt] = useState('');
   /** After reveal, lock the box only if something was typed; empty → allow rewrite. */
   const [attemptLocked, setAttemptLocked] = useState(false);
+  /** complete mode: wrong checks, letters given, and whether the term was finished. */
+  const [completeWrongs, setCompleteWrongs] = useState(0);
+  const [completeChecked, setCompleteChecked] = useState(false);
+  const [completeSolved, setCompleteSolved] = useState(false);
+  const [hinted, setHinted] = useState(() => new Set());
   const [known, setKnown] = useState(boot.known);
   const [missed, setMissed] = useState(boot.missed);
   const [turn, setTurn] = useState(0);
@@ -473,6 +535,7 @@ function Practice({
   const card = entry?.card || null;
   const stage = entry?.stage || 'write';
   const choice = !translate && stage === 'choice';
+  const complete = !translate && stage === 'complete';
   const playAndStudy = Boolean(settings.playAndStudy);
 
   function resetCard() {
@@ -480,6 +543,10 @@ function Practice({
     setAttempt('');
     setPicked(null);
     setAttemptLocked(false);
+    setCompleteWrongs(0);
+    setCompleteChecked(false);
+    setCompleteSolved(false);
+    setHinted(new Set());
     setTurn((n) => n + 1);
   }
 
@@ -740,6 +807,9 @@ function Practice({
     verdict = match.pass;
   } else if (revealed && choice && picked !== null) {
     verdict = picked === correctIndex;
+  } else if (revealed && complete) {
+    // Spelled it with no letters given → got it; with hints or after "see the answer" → again.
+    verdict = completeSolved && hinted.size === 0;
   }
 
   useEffect(() => {
@@ -786,11 +856,77 @@ function Practice({
 
   const modeLabel = PRACTICE_MODES.find((m) => m.id === mode)?.label || mode;
   const alt = card ? altTerm(card, lang) : '';
-  const front = shown ? (card.prompt ? card.prompt : reverse ? shown.definition : shown.term) : '';
-  const frontIsTerm = card && !card.prompt && !reverse;
+  // complete always asks meaning → term.
+  const asksTerm = reverse || complete;
+  const front = shown ? (card.prompt ? card.prompt : asksTerm ? shown.definition : shown.term) : '';
+  const frontIsTerm = card && !card.prompt && !asksTerm;
   let expected = '';
   if (card && !translate) {
-    expected = card.prompt ? card.answer || shown.term : reverse ? shown.term : shown.definition;
+    expected = card.prompt ? card.answer || shown.term : asksTerm ? shown.term : shown.definition;
+  }
+  const completeTargets = card && complete ? [expected, ...(card.aliases || [])].map(normTerm) : [];
+
+  function finishComplete(solved) {
+    setCompleteSolved(solved);
+    setRevealed(true);
+    setAttemptLocked(true);
+    inputRef.current?.blur();
+  }
+
+  function checkComplete() {
+    if (revealed) {
+      return;
+    }
+    if (completeTargets.includes(normTerm(attempt))) {
+      finishComplete(true);
+      return;
+    }
+    setCompleteChecked(true);
+    setCompleteWrongs((n) => n + 1);
+  }
+
+  /** Fill the first wrong or empty blank: keep the right prefix, drop what follows it. */
+  function completeLetter() {
+    if (revealed || !expected) {
+      return;
+    }
+    const typedChars = [...attempt.replace(/\s+/g, '')];
+    const chars = [...expected];
+    let k = 0;
+    let cut = -1;
+    for (let i = 0; i < chars.length; i += 1) {
+      if (/\s/.test(chars[i])) {
+        continue;
+      }
+      if (typedChars[k] !== chars[i]) {
+        cut = i;
+        break;
+      }
+      k += 1;
+    }
+    if (cut < 0) {
+      finishComplete(hinted.size === 0);
+      return;
+    }
+    let next = chars.slice(0, cut + 1).join('');
+    if (chars[cut + 1] && /\s/.test(chars[cut + 1])) {
+      next += ' ';
+    }
+    const nextHinted = new Set(hinted).add(k);
+    setHinted(nextHinted);
+    setAttempt(next);
+    setCompleteChecked(false);
+    if (normTerm(next) === normTerm(expected)) {
+      finishComplete(false);
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (el) {
+        el.focus({preventScroll: true});
+        el.setSelectionRange?.(next.length, next.length);
+      }
+    });
   }
   const langLabel = (id) => LANGUAGES.find((l) => l.id === id)?.label || id;
   const directions = translate
@@ -927,21 +1063,31 @@ function Practice({
               )
             ) : (
               <>
+                {answerMode === 'complete' ? (
+                  <button
+                    type="button"
+                    className={styles.filterOn}
+                    disabled
+                    title="complete always shows the meaning and asks for the term">
+                    meaning → term
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.filterOn}
+                    title="Click to flip direction"
+                    onClick={() => {
+                      const next = !reverse;
+                      setReverse(next);
+                      persistSlot({reverse: next});
+                    }}>
+                    {reverse ? 'meaning ⇄ term' : 'term ⇄ meaning'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={styles.filterOn}
-                  title="Click to flip direction"
-                  onClick={() => {
-                    const next = !reverse;
-                    setReverse(next);
-                    persistSlot({reverse: next});
-                  }}>
-                  {reverse ? 'meaning ⇄ term' : 'term ⇄ meaning'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.filterOn}
-                  title="Click to cycle: write → choice → choice then write"
+                  title="Click to cycle: write → choice → choice then write → complete"
                   onClick={cycleAnswerMode}>
                   {ANSWER_MODE_LABEL[answerMode]}
                 </button>
@@ -1024,6 +1170,44 @@ function Practice({
                     );
                   })}
                 </ol>
+              ) : complete ? (
+                <>
+                  <HangmanSlots
+                    target={expected}
+                    typed={revealed && !completeSolved ? expected : attempt}
+                    checked={completeChecked || (revealed && completeSolved)}
+                    hinted={hinted}
+                  />
+                  <input
+                    ref={inputRef}
+                    className={styles.attemptLine}
+                    value={attempt}
+                    onChange={(e) => {
+                      setAttempt(e.target.value);
+                      setCompleteChecked(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                        return;
+                      }
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (!revealed) {
+                          checkComplete();
+                        } else if (verdict !== null) {
+                          grade(verdict);
+                        }
+                      }
+                    }}
+                    readOnly={revealed}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder="Type the term"
+                    aria-label="Type the term"
+                  />
+                </>
               ) : (
                 <textarea
                   ref={inputRef}
@@ -1087,8 +1271,8 @@ function Practice({
                     <div className={styles.answerCard}>
                       <div className={styles.compareHead}>answer</div>
                       <p className={styles.compareText}>
-                        <PinyinTerm text={expected} block={!(reverse && !card.prompt)} />
-                        {reverse && !card.prompt && alt ? (
+                        <PinyinTerm text={expected} block={!(asksTerm && !card.prompt)} />
+                        {asksTerm && !card.prompt && alt ? (
                           <span className={styles.termAltInline}>
                             {' '}
                             · <PinyinTerm text={alt} />
@@ -1124,6 +1308,34 @@ function Practice({
                 </>
               ) : choice ? (
                 <p className={styles.choiceHint}>press 1–{options.length} or click an option</p>
+              ) : complete ? (
+                <>
+                  {completeChecked && completeWrongs > 0 ? (
+                    <p className={styles.completeWrong} role="status">
+                      Not quite{completeWrongs > 1 ? ` (×${completeWrongs})` : ''} — fix it, or take some help:
+                    </p>
+                  ) : null}
+                  <div className={styles.flashActions}>
+                    {completeWrongs > 0 ? (
+                      <>
+                        <button type="button" className={styles.textBtn} onClick={completeLetter}>
+                          1 · complete a letter
+                        </button>
+                        <button type="button" className={styles.textBtn} onClick={() => finishComplete(false)}>
+                          2 · see the answer
+                        </button>
+                      </>
+                    ) : null}
+                    <button type="button" className={styles.wikiPracticeBtn} onClick={checkComplete}>
+                      check <span className={styles.rowDate}>Enter</span>
+                    </button>
+                  </div>
+                  {hinted.size ? (
+                    <p className={styles.queueInfo}>
+                      {hinted.size} letter{hinted.size === 1 ? '' : 's'} given
+                    </p>
+                  ) : null}
+                </>
               ) : (
                 <div className={styles.flashActions}>
                   <button type="button" className={styles.wikiPracticeBtn} onClick={reveal}>

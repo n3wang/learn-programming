@@ -19,6 +19,7 @@ import partyGames from './decks/party-games.json';
 import chineseSongs from './decks/chinese-songs.json';
 import hsk5a from './decks/hsk-5a.json';
 import hsk5b from './decks/hsk-5b.json';
+import linuxRedhat from './decks/linux-redhat.json';
 
 export const CARD_SCHEMA = 'l0l-cards/1';
 
@@ -36,6 +37,7 @@ const DECK_FILES = [
   chineseSongs,
   hsk5a,
   hsk5b,
+  linuxRedhat,
 ];
 
 const REQUIRED = ['id', 'term', 'definition', 'category'];
