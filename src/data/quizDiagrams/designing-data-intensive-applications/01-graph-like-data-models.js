@@ -30,7 +30,7 @@ export default {
     draw: (p) => p.rows([['Lucy bornIn Idaho', 'vertex: it is an edge', 'good'], ['Lucy age 33', 'value: a property', 'good']], {m: 1}),
   },
   'triple-store-web': {
-    hook: 'Married once, not the same person.',
+    hook: 'Same family, not the same thing.',
     draw: (p) => p.rows([['triple store', 'a data model,\nuseful alone', 'good'], ['semantic web', 'another idea, not needed', 'gray']], {m: 0}),
   },
   'datalog-fire': {

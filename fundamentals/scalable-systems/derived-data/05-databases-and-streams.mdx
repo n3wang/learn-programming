@@ -32,6 +32,7 @@ The deeper diagnosis: [Leaders and Followers](../distributed-data/leaders-and-fo
   title="Keeping systems in sync, and why dual writes fail"
   questions={[
     {
+      diagram: 'derived-data/05-databases-and-streams/dual-writes',
       prompt: 'In the dual-writes race condition example, why do the database and the search index end up with permanently DIFFERENT final values for the same item, even though no error occurred anywhere?',
       choices: [
         'Because nothing guarantees the two concurrent writes (from client 1 and client 2) arrive in the SAME relative order at both systems — the database might process client 1 then client 2 (ending on B), while the search index, due to ordinary network timing, processes client 2 then client 1 (ending on A) — with no coordination between the two write paths',
@@ -43,6 +44,7 @@ The deeper diagnosis: [Leaders and Followers](../distributed-data/leaders-and-fo
       why: 'The lack of any shared ordering mechanism between the two independent write paths is exactly what allows the two systems to silently diverge, purely from network timing differences.',
     },
     {
+      diagram: 'derived-data/05-databases-and-streams/no-single-leader',
       prompt: 'Why is the dual-writes problem structurally similar to multi-leader replication\'s write-conflict problem?',
       choices: [
         'Multi-leader replication and dual writes both require exactly two database replicas. Retries and idempotent handlers do not retroactively serialize independent write paths. Network timing can still reverse perceived commit order across separate storage engines. A slow consumer and a fast consumer on the same log still advance independent offset cursors.',
@@ -144,6 +146,7 @@ CDC used to always mean *retrofitting* change extraction onto a database never d
   title="Change data capture, snapshots, and log compaction"
   questions={[
     {
+      diagram: 'derived-data/05-databases-and-streams/cdc-one-source',
       prompt: 'How does change data capture avoid the dual-writes race condition covered earlier in this lesson?',
       choices: [
         'CDC works by having each derived system independently poll the database on its own schedule. Network timing can still reverse perceived commit order across separate storage engines. A slow consumer and a fast consumer on the same log still advance independent offset cursors. Materialized views that lag do not automatically heal mismatches with the authoritative source.',
@@ -155,6 +158,7 @@ CDC used to always mean *retrofitting* change extraction onto a database never d
       why: 'Deriving from one single, authoritative, correctly-ordered source (rather than two independent write paths racing each other) is exactly what structurally eliminates the dual-writes race condition.',
     },
     {
+      diagram: 'derived-data/05-databases-and-streams/snapshot-needed',
       prompt: 'Why is a full, fresh snapshot still necessary when spinning up a brand-new derived system like a full-text index, even if a complete change log exists?',
       choices: [
         'Snapshots are never actually necessary for any derived system',
@@ -166,6 +170,7 @@ CDC used to always mean *retrofitting* change extraction onto a database never d
       why: 'Change logs, by design, only capture recent activity — reconstructing a complete initial state for anything that hasn\'t changed recently requires a separate, complete snapshot as the actual starting point.',
     },
     {
+      diagram: 'derived-data/05-databases-and-streams/log-compaction',
       prompt: 'Why does log compaction let you rebuild a derived system WITHOUT a separate snapshot mechanism, as long as every CDC change carries a primary key and fully replaces the prior value for that key?',
       choices: [
         'A compacted log is guaranteed to retain the LATEST value for every key that has ever existed (older duplicate updates for the same key get discarded during compaction), so reading the entire compacted log from the beginning is functionally equivalent to reading a full, up-to-date snapshot',
@@ -268,6 +273,7 @@ A genuinely important structural rule falls directly out of this: a **consumer**
   title="Event sourcing, deriving state, and commands vs. events"
   questions={[
     {
+      diagram: 'derived-data/05-databases-and-streams/intent-event',
       prompt: 'Why does recording "student cancelled their course enrollment" as one event tend to be more valuable, from a data-modeling perspective, than directly recording its side effects (a row deleted here, a row added there)?',
       choices: [
         'It is not actually more valuable; both approaches are functionally identical',
@@ -279,6 +285,7 @@ A genuinely important structural rule falls directly out of this: a **consumer**
       why: 'The neutral, intent-level framing is exactly what gives event sourcing its flexibility to support new downstream behavior later, without needing to retroactively alter already-recorded history.',
     },
     {
+      diagram: 'derived-data/05-databases-and-streams/event-sourcing-compaction',
       prompt: 'Why does simple key-based log compaction (keep only the latest entry per key) generally NOT work for event-sourced logs the way it does for CDC logs?',
       choices: [
         'CDC logs and event-sourced logs are actually identical in this respect',
@@ -290,6 +297,7 @@ A genuinely important structural rule falls directly out of this: a **consumer**
       why: 'The difference between "this IS the new state" (CDC) and "this describes a change relative to unknown prior state" (event sourcing) is exactly why naive per-key compaction is safe for one and unsafe for the other.',
     },
     {
+      diagram: 'derived-data/05-databases-and-streams/validate-command',
       prompt: 'Why must command validation (e.g. checking a username isn\'t already taken) happen SYNCHRONOUSLY, before an event is generated, rather than being handled by a downstream consumer of the event stream?',
       choices: [
         'Synchronous validation is not actually required anywhere in event sourcing',

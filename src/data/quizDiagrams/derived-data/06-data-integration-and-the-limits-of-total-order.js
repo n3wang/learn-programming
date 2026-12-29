@@ -23,6 +23,6 @@ export default {
   },
   'unfriend-message': {
     hook: 'The bad news travels faster.',
-    draw: ({steps}) => steps(['she unfriends him', 'she writes to friends', 'message arrives first', 'he gets the notice']),
+    draw: ({steps}) => steps(['Ana unfriends Bo', 'Ana writes to friends', 'message arrives first', 'Bo gets the notice']),
   },
 };

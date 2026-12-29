@@ -205,7 +205,7 @@ function makePen(shown) {
 
   /** Numbered steps for "put these in order" questions: every step is masked. */
   function steps(items) {
-    const cols = items.length === 4 || items.length === 2 ? 2 : 3;
+    const cols = items.length > 6 ? 4 : items.length === 4 || items.length === 2 ? 2 : 3;
     const y0 = items.length <= cols ? 78 : 22; // one row: in the middle
     const gap = 26;
     const bw = (600 - gap * (cols - 1)) / cols;
@@ -219,7 +219,7 @@ function makePen(shown) {
           ? arrow(x + bw + 2, y + 44, x + bw + gap - 3, y + 44)
           : curve(`M${x + bw / 2} ${y + 90}V${y + 103}H${20 + bw / 2}V${y + 115}`, INK, {w: 2});
         return (
-          q(x, y, bw, 88, box(x, y, bw, 88, s, i === items.length - 1 ? 'good' : 'info', {z: 19})) +
+          q(x, y, bw, 88, box(x, y, bw, 88, s, i === items.length - 1 ? 'good' : 'info', {z: cols === 4 ? 17 : 19})) +
           next +
           dot(x + 4, y + 2, INK, 13) +
           t(x + 4, y + 7, i + 1, {z: 14, c: '#fff', b: 1})
