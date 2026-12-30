@@ -1,0 +1,252 @@
+---
+sidebar_position: 2
+title: Hydrology
+---
+
+> Study notes on Chapter 96 of *The Engineering Handbook* (second edition) — "Hydrology". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Hydrology studies the occurrence, movement and storage of water, its quantity and quality, over and under the land.
+
+## 96.1 – 96.2 The cycle
+
+The subject is split by place (surface, subsurface, urban, forest, snow), by concern (quantity, quality) and by method (physical, statistical, stochastic).
+
+Water falls as **precipitation**. Some is **intercepted** by plants and roofs and evaporates. The rest fills depressions, **infiltrates**, or **runs off** into streams. Infiltrated water **percolates** to groundwater. Evaporation and **transpiration** (from plants) send water back up.
+
+<LessonFigure src="/img/handbook/ch096/fig-96-1.png" alt="Drawing of rain from clouds onto a hillside, the paths water takes over and under the ground to the sea, and the arrows returning it to the sky" caption="Figure 96.1 — The hydrologic cycle" maxWidth={440} cloze={[[12.1,28.5,23.4,2.2],[67.1,27.4,21.8,2.5],[10.4,74.6,13.7,2.2],[6.6,96.7,23.2,2.4]]} />
+
+## 96.3 Governing laws
+
+Everything rests on conservation of **mass, momentum and energy**, plus flux laws.
+
+For surface water, the full momentum equation is often simplified. The **diffusion wave** keeps the water surface slope, $\partial h/\partial x = S_0 - S_f$. The **kinematic wave** keeps only $S_0 = S_f$: friction slope equals bed slope. Lumped over a whole watershed, continuity becomes a **water budget**:
+
+$$
+\frac{dS}{dt} = I(t) - Q(t) - f(t) - E(t)
+$$
+
+Under the ground, **Darcy's law** replaces the momentum equation:
+
+| Zone | Equation |
+|---|---|
+| **Unsaturated** (air in the pores) | **Richards**: conductivity and moisture depend on capillary pressure |
+| **Saturated** | Darcy with continuity: gives Laplace, diffusion, Theis, Boussinesq |
+
+Sediment, solutes and microbes are each carried by their own mass balance on top of the water flow. Every problem also needs **initial and boundary conditions**.
+
+## 96.4 – 96.5 Approaches
+
+Split a variable into a mean and a fluctuation, $Y(t) = \bar{Y}(t) + \varepsilon(t)$. **Deterministic** hydrology explains $\bar{Y}$, by empirical, systems or physically based models. **Statistical** hydrology describes $\varepsilon$.
+
+## 96.6 Components
+
+### Precipitation
+
+It varies hugely in space and time and is sampled by gages. A missing value is often filled by the **inverse distance method**, with weights $1/D^\alpha$, $\alpha$ between 1.5 and 2:
+
+$$
+P_x = \frac{\sum P_i / D_i^\alpha}{\sum 1 / D_i^\alpha}
+$$
+
+The **areal mean** is a weighted sum $\bar{P} = \sum a_i P_i$: equal weights for the arithmetic mean, polygon area fractions for **Thiessen** polygons. **Isohyetal** (contour) methods are better for short intervals.
+
+<CodeExercise
+  lang="python"
+  title="Fill a missing gage"
+  prompt={`Write fill(pairs), with pairs a list of (rainfall, distance). Use the inverse distance method with exponent 2.`}
+  starter={`def fill(pairs):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+v = list(map(float, input().split()))
+r = fill(list(zip(v[::2], v[1::2])))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'near and far', stdin: '10 1 20 2', equals: '12.0'},
+    {name: 'equal distances', stdin: '30 2 10 2', equals: '20.0'},
+    {name: 'three gages', stdin: '12 1 18 1 30 3', equals: '15.8'},
+  ]}
+  hint="Sum P/D² and divide by the sum of 1/D²."
+  solution={`def fill(pairs):
+    w = [1 / d ** 2 for _, d in pairs]
+    return sum(p * wi for (p, _), wi in zip(pairs, w)) / sum(w)
+`}
+/>
+
+### Evaporation and transpiration
+
+**Potential** evaporation happens when water is plentiful, as from a lake; **actual** evaporation is less when the soil runs dry. Crops and soil together give **evapotranspiration**, or consumptive use.
+
+| Method | Uses |
+|---|---|
+| **Penman–Monteith** | Energy balance plus mass transfer: the best known |
+| **Jensen–Haise** | $ET = C_T (T - T_x) R_s$: temperature and radiation |
+| **Blaney–Criddle** | $ET = K F$: temperature, daylight hours and a crop coefficient |
+
+### Infiltration
+
+Water entering the soil is **infiltration**; its movement downward is **percolation**. The maximum rate is the **infiltration capacity**, which falls off roughly exponentially under ponding. Common models:
+
+| Model | Cumulative infiltration |
+|---|---|
+| **Philip** | $F = At + s\,t^{0.5}$ ($s$ sorptivity) |
+| **Green–Ampt** | $Kt = F - \eta S \ln\dfrac{\eta S + F}{\eta S}$ |
+| **Horton** | $F = f_c t + \dfrac{f_0 - f_c}{k}\left(1 - e^{-kt}\right)$ |
+
+### Surface runoff
+
+Two questions: **when** does the water arrive (the hydrograph) and **how much** (the volume, or yield).
+
+**Hydrograph.** Physical models solve the flow equations: kinematic wave overland, diffusion wave in channels. Conceptual models treat the watershed as reservoirs. The response to an instant pulse of excess rain is the **instantaneous unit hydrograph** (IUH): for one linear reservoir $h(t) = e^{-t/k}/k$, and for **Nash's** chain of $n$ reservoirs
+
+$$
+h(t) = \frac{1}{k\,\Gamma(n)} \left(\frac{t}{k}\right)^{n-1} e^{-t/k}
+$$
+
+The runoff from any storm is the **convolution** $Q(t) = \int_0^t I(\tau)\, h(t - \tau)\, d\tau$.
+
+:::warning
+The handbook prints the Nash equation with $(t/k)^n$. The exponent is $n-1$: only then does it reduce to the single reservoir at $n = 1$ and keep a unit area.
+:::
+
+<FormulaExplorer preset="hb/ch096/nash" />
+
+**Volume.** The **SCS curve number** method: part of the rain is first lost ($I_a$, interception, puddles, early infiltration), then runoff and infiltration fill in proportion:
+
+$$
+Q = \frac{(P - I_a)^2}{P - I_a + S}, \qquad S = \frac{1000}{CN} - 10, \qquad I_a = 0.1S \text{ to } 0.2S
+$$
+
+(inches). $CN$ runs to 100 and depends on soil, cover and prior wetness. High means little storage.
+
+:::warning
+The handbook's equation (96.35b) labels $1000/CN - 10$ with the initial abstraction symbol. It is the **maximum retention** $S$ (their $V_R$).
+:::
+
+<FormulaExplorer preset="hb/ch096/curveNumber" />
+
+<CodeExercise
+  lang="python"
+  title="Curve number runoff"
+  prompt={`Write runoff(P, CN) in inches, with initial abstraction 0.2 S. No runoff occurs until the rain exceeds it.`}
+  starter={`def runoff(P, CN):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = runoff(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'suburb', stdin: '5 80', equals: '2.89'},
+    {name: 'pasture', stdin: '3 70', equals: '0.71'},
+    {name: 'small storm', stdin: '1 60', equals: '0.00'},
+  ]}
+  hint="S = 1000/CN - 10; return 0 when P is not above 0.2 S."
+  solution={`def runoff(P, CN):
+    S = 1000 / CN - 10
+    Ia = 0.2 * S
+    return 0 if P <= Ia else (P - Ia) ** 2 / (P - Ia + S)
+`}
+/>
+
+### Sediment and solutes
+
+Soil loss from small watersheds uses the **universal soil loss equation**, $A = RKLSCP$: rainfall, erodibility, slope length, steepness, cover and support practice.
+
+Dissolved matter moves by **advection** (carried along), **mechanical dispersion** (mixing through the pore geometry) and **molecular diffusion**, and may **adsorb**, desorb, react or decay. Microbes injected for cleanup are held back by straining and adsorption.
+
+Full **watershed models** join all of these, event by event or continuously.
+
+## 96.7 Statistical hydrology
+
+- **Empirical**: mean, variance, skewness, correlation, regression, and fitting a frequency distribution.
+- **Phenomenological**: assume how the process behaves, such as floods above a threshold arriving at random, and derive the distribution.
+- **Stochastic**: model the whole time series.
+
+The sample skew coefficient is $G = \dfrac{N \sum (x_i - \bar{x})^3}{(N-1)(N-2)\,S^3}$, and $r^2$ is the share of variance a regression explains.
+
+:::warning
+The handbook's skewness formula leaves out the factor $N$ and the division by $S^3$.
+:::
+
+## 96.8 Design
+
+A design may need the peak flow or the whole hydrograph. Design floods, from the most severe:
+
+| Flood | Use |
+|---|---|
+| **Probable maximum** (PMF) | Large dams and spillways |
+| **Standard project** (SPF) | Major works |
+| **Frequency based** | Most other design, by accepted risk |
+
+
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Watershed** | Area draining to one outlet |
+| **Infiltration** | Water entering the soil surface |
+| **Percolation** | Its downward movement afterwards |
+| **Evapotranspiration** | Evaporation plus plant transpiration |
+| **Unit hydrograph** | Runoff response to a unit of excess rain |
+| **Curve number** | Index of how much rain becomes runoff |
+
+<MultipleChoice
+  id="hb096-hydrology"
+  title="Hydrology"
+  questions={[
+    {
+      prompt: 'Downward movement of water after it has entered the soil is called:',
+      choices: ['Interception', 'Percolation', 'Transpiration', 'Advection'],
+      answer: 1,
+      why: 'Infiltration is the entry; percolation is what follows.',
+      diagram: 'handbook/ch096/soil',
+    },
+    {
+      prompt: 'The Richards equation describes flow in:',
+      choices: ['Open channels', 'Unsaturated soil', 'Pressurised pipes', 'The atmosphere'],
+      answer: 1,
+      why: 'Pores partly filled with air.',
+      diagram: 'handbook/ch096/pores',
+    },
+    {
+      prompt: 'In the Thiessen method, each gage is weighted by:',
+      choices: ['Its elevation', 'The area nearest to it', 'Its record length', 'All equally'],
+      answer: 1,
+      why: 'Polygon area over watershed area.',
+      diagram: 'handbook/ch096/thiessen',
+    },
+    {
+      prompt: 'Under ponded water, infiltration capacity:',
+      choices: ['Rises steadily', 'Stays constant', 'Declines toward a steady value', 'Drops to zero at once'],
+      answer: 2,
+      why: 'Horton: from f₀ down to f_c, exponentially.',
+      diagram: 'handbook/ch096/horton',
+    },
+    {
+      prompt: 'A kinematic wave assumes:',
+      choices: ['Friction slope equals bed slope', 'No friction', 'Flat water', 'No continuity'],
+      answer: 0,
+      why: 'Inertia and pressure terms are dropped.',
+      diagram: 'handbook/ch096/kinematic',
+    },
+    {
+      prompt: 'Raising the curve number, for the same storm:',
+      choices: ['Increases runoff', 'Decreases runoff', 'Changes only timing', 'Has no effect'],
+      answer: 0,
+      why: 'Less storage in the land.',
+      diagram: 'handbook/ch096/curve',
+    },
+    {
+      prompt: 'Large dam spillways are often designed for the:',
+      choices: ['Mean annual flood', 'Probable maximum flood', '2 year flood', 'Dry weather flow'],
+      answer: 1,
+      why: 'Failure is unacceptable.',
+      diagram: 'handbook/ch096/dam',
+    },
+  ]}
+/>

@@ -391,10 +391,6 @@ export default async function createConfig() {
                 label: 'Electronics',
               },
               {
-                to: '/fundamentals/engineering/intro',
-                label: 'Engineering Handbook',
-              },
-              {
                 to: '/fundamentals/international-business/intro',
                 label: 'International Business',
               },
