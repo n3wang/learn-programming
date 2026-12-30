@@ -195,6 +195,22 @@ The sections from Statics onwards are study notes on *The Engineering Handbook* 
 - [Stability Analysis](./linear-systems/07-stability.mdx)
 - [z Transform and Digital Systems](./linear-systems/08-z-transform.mdx)
 
+### Circuits
+
+- [Passive Components](./circuits/01-passive-components.mdx)
+- [RL, RC and RLC Circuits](./circuits/02-rl-rc-rlc.mdx)
+- [Node and Mesh Equations](./circuits/03-node-mesh-equations.mdx)
+- [Sinusoidal Excitation and Phasors](./circuits/04-phasors.mdx)
+- [Three-Phase Circuits](./circuits/05-three-phase.mdx)
+- [Passive Filters](./circuits/06-passive-filters.mdx)
+- [Power Distribution](./circuits/07-power-distribution.mdx)
+- [Grounding, Shielding and Filtering](./circuits/08-grounding-shielding.mdx)
+- [Electromagnetics](./circuits/09-electromagnetics.mdx)
+
+### Electronic Devices
+
+- [Operational Amplifiers](./electronic-devices/01-operational-amplifiers.mdx)
+
 ## Planned Topics
 
 ### Circuit Theory Basics

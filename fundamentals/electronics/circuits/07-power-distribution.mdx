@@ -1,0 +1,282 @@
+---
+sidebar_position: 7
+title: Power Distribution
+---
+
+> Study notes on Chapter 112 of *The Engineering Handbook* (second edition) — "Power Distribution". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Distribution takes energy from the high-voltage **transmission** system to the customer’s service entrance, economically, reliably and safely, typically at 120 V to 46 kV. It is 35 to 60% of a US utility’s capital investment.
+
+<LessonFigure src="/img/handbook/ch112/fig-112-1.png" alt="A substation feeding an underground network and overhead feeders with industrial, commercial and residential customers" caption="Figure 112.1 — Distribution system" maxWidth={560} cloze={[[51.2,18.5,7.0,1.5],[51.2,69.0,7.8,1.5],[52.9,74.6,15.0,1.6],[16.6,30.8,7.5,3.2],[17.5,54.8,7.6,3.3]]} />
+
+## 112.1 Equipment
+
+| Equipment | Purpose |
+|---|---|
+| **Arrester** | low-resistance path to ground for surges |
+| **Capacitor bank** | voltage or power factor control; lowers losses |
+| **Conductors** | bare overhead (cool better); insulated underground or in tight spaces |
+| **Distribution transformer** | 1.5 to 2500 kVA, on poles, pads or in vaults |
+| **Power transformer** | substation step-down, taps usually ±10% |
+| **Voltage regulator** | tap-changing autotransformer; a **line drop compensator** holds a remote point |
+| **Switches** | interrupt or redirect load current |
+
+The usual primary is **three-phase, four-wire, multigrounded**: the neutral is earthed at many points, so earth shares the return. Three-wire delta primaries are rare since their faults are harder to detect. A **lateral** is a lighter branch.
+
+Ratings: **7200/12 470Y V** works line-to-neutral on a 12.47 kV system or line-to-line on a 7.2 kV one; **240/120 V** is centre-tapped three-wire; **480Y/277 V** is a four-wire wye.
+
+## 112.2 System divisions and types
+
+**Primary** feeders run from substation to distribution transformers; **secondaries** (208 to 600 V) run on to the customer.
+
+| System | Idea |
+|---|---|
+| **Radial** | one path to each customer: cheapest, most common |
+| **Primary network** | a loop fed from two sources: better continuity |
+| **Secondary network** | downtown cable grid fed at many points |
+
+In a secondary network each transformer has a **network protector**, a breaker that opens if power flows **backwards**, as for a primary fault.
+
+## 112.3 Analysis, planning and design
+
+Lines are **unbalanced** (loads, unequal spacing, one- and two-phase laterals), so currents also return by neutral and earth. Carson’s equations give a 5×5 or 7×7 matrix, reduced to 3×3:
+
+$$
+\begin{bmatrix} \Delta V_A \\ \Delta V_B \\ \Delta V_C \end{bmatrix} =
+\begin{bmatrix} Z_{AA} & Z_{AB} & Z_{AC} \\ Z_{BA} & Z_{BB} & Z_{BC} \\ Z_{CA} & Z_{CB} & Z_{CC} \end{bmatrix}
+\begin{bmatrix} I_A \\ I_B \\ I_C \end{bmatrix}
+$$
+
+### Loads
+
+**Demand** is load averaged over an interval such as 15 min; **peak demand** is what must be designed for. Customers peak at different times:
+
+$$
+\text{diversity factor} = \frac{\text{sum of peaks}}{\text{group peak}} \ge 1
+$$
+
+A load spread along a section of length $L$ can be lumped as two point loads with the same voltage drop and loss: a third at the sending end and two thirds at $0.75L$.
+
+<LessonFigure src="/img/handbook/ch112/fig-112-2.png" alt="A section with many small arrows of load current above the same section with two point loads" caption="Figure 112.2 — Distributed load and its lumped equivalent" maxWidth={420} />
+
+:::warning
+With $I_1$ entering and $I_2$ leaving, the load drawn is $I_1 - I_2$. The handbook writes $I_2 - I_1$.
+:::
+
+<FormulaExplorer preset="hb/ch112/lumped" />
+
+<LessonFigure src="/img/handbook/ch112/fig-112-3.png" alt="A daily demand curve with a morning low and an evening peak" caption="Figure 112.3 — Diversified residential load" maxWidth={340} />
+
+<LessonFigure src="/img/handbook/ch112/fig-112-4.png" alt="A curve rising quickly and levelling off against number of customers" caption="Figure 112.4 — Diversity scaling for residential customers" maxWidth={340} />
+
+Forecasts run about five years (short range) to twenty.
+
+### Power flow: the ladder method
+
+For radial feeders with a known substation voltage:
+
+1. Assume all node voltages (usually the substation value).
+2. Find each load’s current from its power and voltage.
+3. Sum currents from the far ends back to the substation.
+4. Work outwards again, subtracting section drops.
+5. Repeat from step 2 until voltages stop changing.
+
+<CodeExercise
+  lang="python"
+  title="Ladder load flow"
+  prompt={`Write ladder(Vs, secs), where each section is (R, X, P, Q): its impedance and the constant-power load at its far end. Return the far-end voltage magnitude.`}
+  starter={`def ladder(Vs, secs):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+v = list(map(float, input().split()))
+r = ladder(v[0], [tuple(v[i:i + 4]) for i in range(1, len(v), 4)])
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'one section', stdin: '7200 1 2 100000 50000', equals: '7172.1'},
+    {name: 'two sections', stdin: '7200 1 2 300000 100000 2 3 200000 50000', equals: '7006.2'},
+    {name: 'secondary', stdin: '240 0.1 0 4800 0 0.1 0 4800 0 0.2 0 2400 0', equals: '229.6'},
+  ]}
+  hint="Current is the conjugate of S divided by V. Section current is the sum of all loads beyond it."
+  solution={`def ladder(Vs, secs):
+    V = [Vs] * len(secs)
+    for _ in range(100):
+        I = [(complex(p, q) / v).conjugate() for (_, _, p, q), v in zip(secs, V)]
+        v, new = Vs, []
+        for k, (r, x, _, _) in enumerate(secs):
+            v = v - sum(I[k:]) * complex(r, x)
+            new.append(v)
+        done = max(abs(a - b) for a, b in zip(new, V)) < 1e-6
+        V = new
+        if done:
+            break
+    return abs(V[-1])
+`}
+/>
+
+Rapid load changes (motor starting) are studied dynamically: deep or frequent dips cause **flicker**.
+
+### Phase balancing
+
+$$
+\begin{gathered}
+I_{avg} = \frac{I_A + I_B + I_C}{3}, \\
+\text{imbalance} = \frac{\max |I_{avg} - I_k|}{I_{avg}}
+\end{gathered}
+$$
+
+<FormulaExplorer preset="hb/ch112/imbalance" />
+
+### Fault analysis
+
+Fault currents come from the substation, local generators and large synchronous motors. Load currents are neglected (added back by superposition). At the faulted node, a Thevenin model holds:
+
+$$
+\mathbf V_f = \mathbf V_0 - \mathbf Z_{th}\, \mathbf I
+$$
+
+$\mathbf Z_{th}$ (3×3) is built column by column by hanging a small test load on each phase in turn and taking voltage change over test current.
+
+<LessonFigure src="/img/handbook/ch112/fig-112-5.png" alt="A system model with three phase terminals, shown with a test load on each phase in turn" caption="Figure 112.5 — Building the Thevenin matrix" maxWidth={420} />
+
+The fault’s **boundary conditions** express the final voltages in terms of the currents; then the equation is solved. **Bolted** means zero fault impedance.
+
+<LessonFigure src="/img/handbook/ch112/fig-112-6.png" alt="A system model with four different connections of fault impedances to its phases" caption="Figure 112.6 — Fault types at a node" maxWidth={420} />
+
+### Protection and coordination
+
+Over-current protection trips faster for larger currents.
+
+| Device | Action |
+|---|---|
+| **Breaker** | opens on a relay signal |
+| **Recloser** | opens and recloses several times, then locks open |
+| **Fuse** | a link melts; common on laterals |
+
+Fault current falls with distance from the substation (**current grading**), and trip delays are staggered (**time grading**), so the device **closest** to a permanent fault clears it.
+
+### Reliability indices
+
+| Index | Definition |
+|---|---|
+| **SAIFI** | customer interruptions / customers served |
+| **SAIDI** | sum of interruption durations / customers served |
+| **CAIFI** | customer interruptions / customers affected |
+| **CAIDI** | sum of interruption durations / **customer interruptions** |
+
+:::warning
+The handbook divides CAIDI by customers affected. The standard index is per **interruption**, so that CAIDI = SAIDI / SAIFI.
+:::
+
+<CodeExercise
+  lang="python"
+  title="Reliability indices"
+  prompt={`Write indices(served, events), where each event is (customers, hours). Return (SAIFI, SAIDI, CAIDI).`}
+  starter={`def indices(served, events):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+v = list(map(float, input().split()))
+r = indices(v[0], [tuple(v[i:i + 2]) for i in range(1, len(v), 2)])
+print("none" if r is None else " ".join(f"{x:.2f}" for x in r))
+`}
+  tests={[
+    {name: 'one outage', stdin: '1000 200 3', equals: '0.20 0.60 3.00'},
+    {name: 'two outages', stdin: '1000 500 2 250 4', equals: '0.75 2.00 2.67'},
+    {name: 'many short', stdin: '4000 4000 0.5 2000 1', equals: '1.50 1.00 0.67'},
+  ]}
+  hint="Durations count once for every customer interrupted."
+  solution={`def indices(served, events):
+    n = sum(c for c, _ in events)
+    d = sum(c * h for c, h in events)
+    return n / served, d / served, d / n
+`}
+/>
+
+## 112.4 System control
+
+| Control | Means |
+|---|---|
+| **Voltage** | regulators, load tap changers, switched capacitors (US range A: 114 to 126 V) |
+| **Power factor** | capacitor banks against inductive load |
+| **Power flow** | switching (reconfiguration) to balance substations |
+| **Load** | lower voltage, or remote switches |
+
+Good **power quality** means no interruptions, sags, spikes or surges; modern electronics and drives tolerate less than 10% voltage deviation.
+
+## 112.5 Operations
+
+Maintenance (such as tree trimming), construction and restoration. A **momentary** interruption clears itself quickly, as when a recloser beats a brushing limb; a **permanent** one needs repair, often with reconfiguration meanwhile.
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch112/fig-112-1.png", "caption": "A substation feeding an underground network and overhead feeders with industrial, commercial and residential customers."}, {"src": "/img/handbook/ch112/fig-112-2.png", "caption": "A section with many small arrows of load current above the same section with two point loads."}, {"src": "/img/handbook/ch112/fig-112-3.png", "caption": "A daily demand curve with a morning low and an evening peak."}, {"src": "/img/handbook/ch112/fig-112-4.png", "caption": "A curve rising quickly and levelling off against number of customers."}, {"src": "/img/handbook/ch112/fig-112-5.png", "caption": "A system model with three phase terminals, shown with a test load on each phase in turn."}, {"src": "/img/handbook/ch112/fig-112-6.png", "caption": "A system model with four different connections of fault impedances to its phases."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Feeder** | Primary line leaving the substation |
+| **Lateral** | Smaller branch off a feeder |
+| **Diversity factor** | Sum of peaks over group peak |
+| **Recloser** | Switch that retries before locking open |
+| **SAIFI** | Interruptions per customer served |
+
+<MultipleChoice
+  id="hb112-distribution"
+  title="Power distribution"
+  questions={[
+    {
+      prompt: 'The most common US primary distribution system is:',
+      choices: ['Three-wire delta', 'Three-phase four-wire multigrounded wye', 'Single-phase two-wire', 'DC'],
+      answer: 1,
+      why: 'Its neutral and earth share the return.',
+      diagram: 'handbook/ch112/primary',
+    },
+    {
+      prompt: 'Which system has a single path to each customer?',
+      choices: ['Secondary network', 'Radial', 'Primary network', 'Loop'],
+      answer: 1,
+      why: 'Cheapest, but no alternative route.',
+      diagram: 'handbook/ch112/radial',
+    },
+    {
+      prompt: 'A network protector opens when:',
+      choices: ['Voltage is high', 'Power flows backwards into the transformer', 'Load is light', 'It is night'],
+      answer: 1,
+      why: 'That signals a primary side fault.',
+      diagram: 'handbook/ch112/reverse',
+    },
+    {
+      prompt: 'The diversity factor of a group of loads is:',
+      choices: ['Below 1', 'At least 1', 'Always 2', 'Zero'],
+      answer: 1,
+      why: 'Peaks do not coincide.',
+      diagram: 'handbook/ch112/diversity',
+    },
+    {
+      prompt: 'With coordinated protection, a permanent fault is cleared by:',
+      choices: ['The substation breaker', 'The closest protective device', 'Every device', 'The farthest device'],
+      answer: 1,
+      why: 'So the fewest customers lose supply.',
+      diagram: 'handbook/ch112/closest',
+    },
+    {
+      prompt: 'SAIFI counts:',
+      choices: ['Hours per outage', 'Interruptions per customer served', 'Faults per km', 'Energy lost'],
+      answer: 1,
+      why: 'A frequency index.',
+      diagram: 'handbook/ch112/saifi',
+    },
+    {
+      prompt: 'In the ladder method, currents are summed:',
+      choices: ['From the substation outwards', 'From the ends back to the substation', 'Only at the middle', 'Not at all'],
+      answer: 1,
+      why: 'Then voltages are updated outwards.',
+      diagram: 'handbook/ch112/ladder',
+    },
+  ]}
+/>

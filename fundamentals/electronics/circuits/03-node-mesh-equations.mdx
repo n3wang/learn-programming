@@ -1,0 +1,214 @@
+---
+sidebar_position: 3
+title: Node and Mesh Equations
+---
+
+> Study notes on Chapter 108 of *The Engineering Handbook* (second edition) — "Node and Mesh Equations". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Circuit behaviour depends on how each **device** works (its **constitutive equation**, such as Ohm’s law) and on how devices are **connected** (**Kirchhoff’s laws**). Node and mesh equations organise both into a small set of simultaneous equations.
+
+<LessonFigure src="/img/handbook/ch108/fig-108-1.png" alt="A circuit with three resistors, a 12 V source and two dependent sources" caption="Figure 108.1 — The worked example: six devices" maxWidth={340} />
+
+Written branch by branch, this circuit needs **12 unknowns**: a current and a voltage for each of six devices, tied by six constitutive and six Kirchhoff equations. Software solves that easily, but smaller sets still matter for insight and hand work.
+
+## 108.1 Node equations
+
+KCL at every node **but one** gives an independent set. The node left out is the **reference node** (usually ground); voltages measured from it are the **node voltages**.
+
+<LessonFigure src="/img/handbook/ch108/fig-108-2.png" alt="A resistor between two nodes shown three times, adding node voltages, then branch voltage, then branch current" caption="Figure 108.2 — Writing a resistor’s current with node voltages" maxWidth={560} cloze={[[41.4,38.5,8.8,7.8],[78.3,4.4,6.6,21.5]]} />
+
+<LessonFigure src="/img/handbook/ch108/fig-108-3.png" alt="A circuit of four resistors and three current sources with a ground node" caption="Figure 108.3 — Resistors and current sources only" maxWidth={300} />
+
+With currents into node 1 and KCL at nodes 1, 2 and 3 (amps and ohms):
+
+$$
+\begin{aligned}
+0.001 &= \frac{v_1 - v_2}{2000} + \frac{v_1 - v_3}{1000} \\
+0.002 &= 0.003 + \frac{v_1 - v_2}{2000} \\
+\frac{v_1 - v_3}{1000} &= 0.003 + \frac{v_3}{3000}
+\end{aligned}
+$$
+
+so $v_1 = -1$ V, $v_2 = 1$ V and $v_3 = -3$ V.
+
+<FormulaExplorer preset="hb/ch108/nodes" />
+
+### Voltage sources and dependent sources
+
+A voltage source’s current cannot be written from node voltages, so **add that current to the unknowns** and use the source’s equation as the extra relation:
+
+$$
+v_4 = 12, \qquad v_6 = 5(v_4 - v_6)
+$$
+
+For **dependent sources**, first write the controlling variable with the unknowns.
+
+<LessonFigure src="/img/handbook/ch108/fig-108-4.png" alt="The worked example redrawn with a ground node and every branch current written from node voltages" caption="Figure 108.4 — Set up for node analysis" maxWidth={340} />
+
+**Procedure**
+
+1. Choose the reference node; label node voltages and voltage source currents.
+2. Write branch currents using those unknowns and the inputs.
+3. Equate each voltage source to the difference of its node voltages.
+4. Apply KCL at every node except the reference.
+
+<CodeExercise
+  lang="python"
+  title="Solve the equations"
+  prompt={`Write solve(A, b) by Gaussian elimination with row swapping, returning the list of unknowns.`}
+  starter={`def solve(A, b):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+v = list(map(float, input().split()))
+n = int(v[0])
+rows = [v[1 + i * (n + 1):1 + (i + 1) * (n + 1)] for i in range(n)]
+r = solve([row[:n] for row in rows], [row[n] for row in rows])
+print("none" if r is None else " ".join(f"{x:.3f}" for x in r))
+`}
+  tests={[
+    {name: 'two unknowns', stdin: '2 3 -1 5 -1 2 0', equals: '2.000 1.000'},
+    {name: 'needs a swap', stdin: '2 0 1 3 2 0 4', equals: '2.000 3.000'},
+    {name: 'the mesh example', stdin: '4 2 -1 -1 0 0 12 -4 -5 0 0 -4 4 0 1 12 10 0 5 -1 0', equals: '0.667 -1.333 2.667 20.000'},
+  ]}
+  hint="For each column, swap up the row with the largest entry, then clear that column in every other row."
+  solution={`def solve(A, b):
+    n = len(b)
+    M = [row + [bi] for row, bi in zip(A, b)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda i: abs(M[i][c]))
+        M[c], M[p] = M[p], M[c]
+        for i in range(n):
+            if i != c:
+                f = M[i][c] / M[c][c]
+                M[i] = [x - f * y for x, y in zip(M[i], M[c])]
+    return [M[i][n] / M[i][i] for i in range(n)]
+`}
+/>
+
+## 108.2 Mesh equations
+
+A **mesh** is a loop with no branch inside it, so only **planar** circuits have them. Give each a **mesh current** and apply KVL round every mesh.
+
+<LessonFigure src="/img/handbook/ch108/fig-108-5.png" alt="A resistor shared by two circulating currents shown three times, adding branch current, then voltage" caption="Figure 108.5 — A shared resistor in mesh terms" maxWidth={480} cloze={[[44.8,14.7,5.9,11.0],[83.7,14.7,6.0,11.0],[71.8,41.3,9.6,11.9]]} />
+
+**Procedure**
+
+1. Label mesh currents and current source voltages.
+2. Write branch voltages using those unknowns and the inputs.
+3. Equate each current source to the difference of its mesh currents.
+4. Apply KVL to every mesh.
+
+<LessonFigure src="/img/handbook/ch108/fig-108-6.png" alt="The worked example with three circulating currents and every branch voltage written from them" caption="Figure 108.6 — Set up for mesh analysis" maxWidth={320} />
+
+The dependent current source gives $i_2 - i_3 = 2(i_2 - i_1)$, and KVL gives
+
+$$
+\begin{aligned}
+-4(i_2 - i_1) + 3 i_1 - 5(i_3 - i_1) &= 0 \\
+-12 + 4(i_2 - i_1) + v_5 &= 0 \\
+-v_5 + 5(i_3 - i_1) + 15 i_1 &= 0
+\end{aligned}
+$$
+
+so $i_1 = 0.667$, $i_2 = -1.333$, $i_3 = 2.667$ A and $v_5 = 20$ V.
+
+<FormulaExplorer preset="hb/ch108/mesh" />
+
+<CodeExercise
+  lang="python"
+  title="Three node voltages"
+  prompt={`Write nodes(i1, i2, i3) for the four-resistor circuit above, with the three source currents in mA. Return (v1, v2, v3) in volts.`}
+  starter={`def nodes(i1, i2, i3):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = nodes(*map(float, input().split()))
+print("none" if r is None else " ".join(f"{x:g}" for x in r))
+`}
+  tests={[
+    {name: 'the book values', stdin: '1 2 3', equals: '-1 1 -3'},
+    {name: 'third source off', stdin: '2 1 0', equals: '4 2 3'},
+    {name: 'third source only', stdin: '0 0 1', equals: '1 3 0'},
+  ]}
+  hint="With mA and kΩ, the second equation gives v1 - v2 at once."
+  solution={`def nodes(i1, i2, i3):
+    a = 2 * (i2 - i3)          # v1 - v2
+    b = i1 - a / 2             # v1 - v3
+    v3 = 3 * (b - i3)
+    v1 = v3 + b
+    return v1, v1 - a, v3
+`}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch108/fig-108-1.png", "caption": "A circuit with three resistors, a 12 V source and two dependent sources."}, {"src": "/img/handbook/ch108/fig-108-2.png", "caption": "A resistor between two nodes shown three times, adding node voltages, then branch voltage, then branch current."}, {"src": "/img/handbook/ch108/fig-108-3.png", "caption": "A circuit of four resistors and three current sources with a ground node."}, {"src": "/img/handbook/ch108/fig-108-4.png", "caption": "The worked example redrawn with a ground node and every branch current written from node voltages."}, {"src": "/img/handbook/ch108/fig-108-5.png", "caption": "A resistor shared by two circulating currents shown three times, adding branch current, then voltage."}, {"src": "/img/handbook/ch108/fig-108-6.png", "caption": "The worked example with three circulating currents and every branch voltage written from them."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Constitutive equation** | Relates one device’s current and voltage |
+| **Reference node** | The node where KCL is not written |
+| **Node voltage** | Voltage of a node from the reference |
+| **Mesh** | A loop with no branch inside it |
+| **Mesh current** | Current circulating round a mesh |
+
+<MultipleChoice
+  id="hb108-nodemesh"
+  title="Node and mesh equations"
+  questions={[
+    {
+      prompt: 'A connected circuit with N nodes gives how many independent KCL equations?',
+      choices: ['N', 'N − 1', 'N + 1', '2N'],
+      answer: 1,
+      why: 'The reference node adds nothing new.',
+      diagram: 'handbook/ch108/count',
+    },
+    {
+      prompt: 'The current from node 1 to node 2 through resistor R is:',
+      choices: ['(v1 + v2)/R', '(v1 − v2)/R', 'R(v1 − v2)', 'v1/R'],
+      answer: 1,
+      why: 'Ohm’s law on the branch voltage.',
+      diagram: 'handbook/ch108/resistor',
+    },
+    {
+      prompt: 'In node analysis, a voltage source is handled by:',
+      choices: ['Ignoring it', 'Adding its current as an unknown', 'Replacing it by a resistor', 'Using KVL only'],
+      answer: 1,
+      why: 'Its current has no expression in node voltages.',
+      diagram: 'handbook/ch108/source',
+    },
+    {
+      prompt: 'Mesh equations come from applying:',
+      choices: ['KCL', 'KVL', 'Thevenin’s theorem', 'Superposition'],
+      answer: 1,
+      why: 'Voltages sum to zero round a mesh.',
+      diagram: 'handbook/ch108/law',
+    },
+    {
+      prompt: 'A resistor shared by meshes 1 and 2 has the voltage:',
+      choices: ['R(i1 + i2)', 'R(i1 − i2)', 'R i1', '(i1 − i2)/R'],
+      answer: 1,
+      why: 'The two currents oppose in the shared branch.',
+      diagram: 'handbook/ch108/shared',
+    },
+    {
+      prompt: 'Which circuits have meshes?',
+      choices: ['All', 'Only planar ones', 'Only resistive ones', 'Only those without sources'],
+      answer: 1,
+      why: 'Crossing branches leave no inside.',
+      diagram: 'handbook/ch108/planar',
+    },
+    {
+      prompt: 'A dependent source is treated by first writing:',
+      choices: ['Its power', 'Its controlling variable in terms of the unknowns', 'A second reference node', 'Its impedance'],
+      answer: 1,
+      why: 'Then it behaves like any other source.',
+      diagram: 'handbook/ch108/dependent',
+    },
+  ]}
+/>

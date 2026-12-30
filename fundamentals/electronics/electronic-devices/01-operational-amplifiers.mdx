@@ -1,0 +1,251 @@
+---
+sidebar_position: 1
+title: Operational Amplifiers
+---
+
+> Study notes on Chapter 115 of *The Engineering Handbook* (second edition) — "Operational Amplifiers". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+An **op amp** is a high-gain difference amplifier on one chip: high gain, high input impedance, low output impedance. With **negative feedback** around it, the circuit’s gain depends almost only on the external parts.
+
+## 115.1 The ideal op amp
+
+It amplifies $v_E = v_+ - v_-$. A linear model has input impedance $Z_i$, output impedance $Z_o$ and gain $a$.
+
+<LessonFigure src="/img/handbook/ch115/fig-115-1.png" alt="The triangular op amp symbol and two equivalent circuit models, one with impedances and one with only a controlled source" caption="Figure 115.1 — Symbol and models" maxWidth={220} cloze={[[27.0,40.3,11.0,7.6],[53.8,41.6,15.7,5.0],[54.7,84.8,11.0,3.7]]} />
+
+The **ideal** model takes $Z_i = \infty$, $Z_o = 0$, $a = \infty$. Two rules follow:
+
+1. **No current** flows into either input.
+2. With negative feedback, $v_+ = v_-$: a **virtual short circuit**, though the inputs are not connected.
+
+### Inverting amplifier
+
+<LessonFigure src="/img/handbook/ch115/fig-115-2.png" alt="An op amp with a resistor into the minus input and another from output back to it, plus input grounded" caption="Figure 115.2 — Inverting amplifier" maxWidth={300} />
+
+The currents at the minus input are equal, giving
+
+$$
+\frac{v_{OUT}}{v_{IN}} = -\frac{R_2}{R_1}\cdot\frac{1}{1 + \dfrac{R_1+R_2}{a R_1}} \;\longrightarrow\; -\frac{R_2}{R_1}
+$$
+
+### Noninverting amplifier
+
+<LessonFigure src="/img/handbook/ch115/fig-115-3.png" alt="An op amp with the signal on the plus input and a resistive divider from output to the minus input" caption="Figure 115.3 — Noninverting amplifier" maxWidth={300} />
+
+$$
+\frac{v_{OUT}}{v_{IN}} = 1 + \frac{R_4}{R_3}
+$$
+
+<FormulaExplorer preset="hb/ch115/finite" />
+
+<CodeExercise
+  lang="python"
+  title="Gain with a real op amp"
+  prompt={`Write gain(R1, R2, a) returning the inverting amplifier gain for open-loop gain a.`}
+  starter={`def gain(R1, R2, a):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r_ = gain(*map(float, input().split()))
+print("none" if r_ is None else f"{r_:.3f}")
+`}
+  tests={[
+    {name: 'near ideal', stdin: '1000 10000 1e9', equals: '-10.000'},
+    {name: 'weak op amp', stdin: '1000 10000 100', equals: '-9.009'},
+    {name: 'high gain asked', stdin: '1000 1000000 2e5', equals: '-995.020'},
+  ]}
+  hint="The ideal value -R2/R1 is divided by 1 + (R1 + R2)/(a R1)."
+  solution={`def gain(R1, R2, a):
+    return -(R2 / R1) / (1 + (R1 + R2) / (a * R1))
+`}
+/>
+
+### Other useful circuits
+
+<LessonFigure src="/img/handbook/ch115/fig-115-4.png" alt="Four op amp circuits: a follower with full feedback, two with two inputs combined, and one with dividers on both inputs" caption="Figure 115.4 — Buffer and multi-input circuits" maxWidth={460} />
+
+| Circuit | Output |
+|---|---|
+| (a) **Buffer** | $v_{IN}$ |
+| (b) **Inverting summer** | $-\dfrac{R_3}{R_1}v_{IN1} - \dfrac{R_3}{R_2}v_{IN2}$ |
+| (c) **Noninverting summer** | $\dfrac{R_2 v_{IN1} + R_1 v_{IN2}}{R_1+R_2}\cdot\dfrac{R_3+R_4}{R_3}$ |
+| (d) **Difference**, with $R_1/R_2 = R_3/R_4$ | $\dfrac{R_4}{R_3}(v_{IN1} - v_{IN2})$ |
+
+<CodeExercise
+  lang="python"
+  title="Difference amplifier"
+  prompt={`Write diff(v1, v2, R1, R2, R3, R4) returning the output of circuit (d) for any resistor values.`}
+  starter={`def diff(v1, v2, R1, R2, R3, R4):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r_ = diff(*map(float, input().split()))
+print("none" if r_ is None else f"{r_ + 0.0:.3f}")
+`}
+  tests={[
+    {name: 'matched, gain 10', stdin: '2 1.5 1 10 1 10', equals: '5.000'},
+    {name: 'common mode rejected', stdin: '3 3 1 10 1 10', equals: '0.000'},
+    {name: 'mismatched', stdin: '3 3 1 11 1 10', equals: '0.250'},
+  ]}
+  hint="Superpose: -(R4/R3) v2 plus the divider R2/(R1+R2) of v1 amplified by (R3+R4)/R3."
+  solution={`def diff(v1, v2, R1, R2, R3, R4):
+    return -(R4 / R3) * v2 + R2 / (R1 + R2) * (R3 + R4) / R3 * v1
+`}
+/>
+
+### Filters
+
+| Change to the inverting amplifier | Result |
+|---|---|
+| capacitor $C_1$ in place of $R_1$ | **differentiator**, $v_{OUT} = -R_2 C_1\, dv_{IN}/dt$ |
+| capacitor $C_2$ in place of $R_2$ | **integrator**, $v_{OUT} = -\dfrac{1}{R_1 C_2}\int v_{IN}\, dt$ |
+
+An integrator has no DC feedback of its own, so something around it must provide it.
+
+<LessonFigure src="/img/handbook/ch115/fig-115-5.png" alt="An inverting amplifier with a capacitor across each resistor" caption="Figure 115.5 — One pole, one zero" maxWidth={300} />
+
+$$
+\frac{V_{OUT}(s)}{V_{IN}(s)} = -\frac{R_2}{R_1}\cdot\frac{1 + sR_1C_1}{1 + sR_2C_2}
+$$
+
+## 115.2 Feedback circuit analysis
+
+The exact closed-loop gain is
+
+$$
+A = A_\infty \frac{RR}{1+RR} + \frac{d}{1+RR}
+$$
+
+where $A_\infty$ is the ideal gain, $d$ the direct feed-through (usually 0) and $RR$ the **return ratio**: zero the sources, break the loop at the controlled source, drive it with $v_t$ and measure what comes back, $RR = -v_r/v_t$.
+
+<LessonFigure src="/img/handbook/ch115/fig-115-6.png" alt="The inverting amplifier with the controlled source replaced by a test source to measure what returns" caption="Figure 115.6 — Finding the return ratio" maxWidth={340} />
+
+For the inverting amplifier,
+
+$$
+RR = a\,\frac{R_1}{R_1+R_2}
+$$
+
+**Stability** depends on the zeros of $1 + RR(s)$, judged from two margins:
+
+- **Phase margin**: how far the phase of $RR$ is from $-180^\circ$ where $|RR| = 1$.
+- **Gain margin**: $-20\log_{10}|RR|$ where the phase is $-180^\circ$.
+
+Both positive means stable. The gain stays near $A_\infty$ up to about the unity-$RR$ frequency. Most op amps are **unity-gain stable**.
+
+:::warning
+The handbook defines phase margin as 180° minus the phase of $RR$. With the phase negative, as in its own gain margin, it is 180° **plus** the phase.
+:::
+
+## 115.3 Input and output impedances
+
+Apply a test voltage at the port and divide by the current (inputs zeroed when testing the output). For the buffer:
+
+$$
+Z_{in} \approx a Z_i, \qquad Z_{out} \approx \frac{Z_o}{a}
+$$
+
+Feedback raises one and lowers the other: an OP-07 buffer reaches $3\times10^{13}$ Ω in and about 0.1 mΩ out at DC. In the inverting amplifier, though, the input resistance is just about $R_1$.
+
+## 115.4 Practical limitations
+
+<LessonFigure src="/img/handbook/ch115/table-115-1.png" alt="Table of gain, impedances, swing, offset, bias current, bandwidth and slew rate for three op amps" caption="Table 115.1 — Typical specifications" maxWidth={540} />
+
+| Limit | Meaning |
+|---|---|
+| **Output swing** | range the output can reach, set by the supplies |
+| **Peak output current** | limited internally |
+| **Slew rate** | fastest slope the output can follow |
+| **Common-mode range** | allowed range of $(v_+ + v_-)/2$ |
+| **Input bias current** | DC current the input transistors need |
+| **Input offset voltage** | input needed to give zero output |
+
+FET inputs, as in the LF411, give very high resistance and low bias current.
+
+<FormulaExplorer preset="hb/ch115/slew" />
+
+### Offset
+
+<LessonFigure src="/img/handbook/ch115/fig-115-7.png" alt="The simplified model with a small voltage source in series with one input" caption="Figure 115.7 — Model with offset" maxWidth={300} cloze={[[15.1,78.9,9.8,15.6]]} />
+
+$$
+v_{OUT} = -\frac{R_2}{R_1}v_{IN} + \left(1 + \frac{R_2}{R_1}\right) V_{OS}
+$$
+
+At high gain the amplified offset matters. A capacitor in series with $R_1$ leaves it with a DC gain of only 1, but also removes the DC gain for the signal. Manufacturers supply **SPICE macro models** including these effects.
+
+:::warning
+The handbook writes the high-gain condition as $R_2 \gg R_2$; it means $R_2 \gg R_1$. Its caption for circuit (d) also garbles a subscript.
+:::
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch115/fig-115-1.png", "caption": "The triangular op amp symbol and two equivalent circuit models, one with impedances and one with only a controlled source."}, {"src": "/img/handbook/ch115/fig-115-2.png", "caption": "An op amp with a resistor into the minus input and another from output back to it, plus input grounded."}, {"src": "/img/handbook/ch115/fig-115-3.png", "caption": "An op amp with the signal on the plus input and a resistive divider from output to the minus input."}, {"src": "/img/handbook/ch115/fig-115-4.png", "caption": "Four op amp circuits: a follower with full feedback, two with two inputs combined, and one with dividers on both inputs."}, {"src": "/img/handbook/ch115/fig-115-5.png", "caption": "An inverting amplifier with a capacitor across each resistor."}, {"src": "/img/handbook/ch115/fig-115-6.png", "caption": "The inverting amplifier with the controlled source replaced by a test source to measure what returns."}, {"src": "/img/handbook/ch115/fig-115-7.png", "caption": "The simplified model with a small voltage source in series with one input."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Virtual short** | Inputs held equal by feedback |
+| **Return ratio** | Signal returned around the loop |
+| **Slew rate** | Maximum output slope |
+| **Offset voltage** | DC input giving zero output |
+| **Phase margin** | Phase to spare at unity loop gain |
+
+<MultipleChoice
+  id="hb115-opamp"
+  title="Operational amplifiers"
+  questions={[
+    {
+      prompt: 'With negative feedback around an ideal op amp:',
+      choices: ['The inputs are wired together', 'The two input voltages are equal', 'The output is zero', 'Large input current flows'],
+      answer: 1,
+      why: 'The virtual short circuit.',
+      diagram: 'handbook/ch115/virtual',
+    },
+    {
+      prompt: 'An inverting amplifier with R1 = 1 kΩ and R2 = 10 kΩ has a gain of:',
+      choices: ['10', '−10', '11', '−0.1'],
+      answer: 1,
+      why: '−R2/R1.',
+      diagram: 'handbook/ch115/inverting',
+    },
+    {
+      prompt: 'A noninverting amplifier with R3 = 1 kΩ and R4 = 9 kΩ has a gain of:',
+      choices: ['9', '10', '−9', '1'],
+      answer: 1,
+      why: '1 + R4/R3.',
+      diagram: 'handbook/ch115/noninv',
+    },
+    {
+      prompt: 'The main use of a voltage buffer is that it:',
+      choices: ['Multiplies the voltage', 'Draws almost no current yet drives a load', 'Inverts the signal', 'Integrates'],
+      answer: 1,
+      why: 'Very high input and very low output impedance.',
+      diagram: 'handbook/ch115/buffer',
+    },
+    {
+      prompt: 'Replacing the feedback resistor with a capacitor makes:',
+      choices: ['A differentiator', 'An integrator', 'A summer', 'A comparator'],
+      answer: 1,
+      why: 'The capacitor accumulates the input current.',
+      diagram: 'handbook/ch115/integrator',
+    },
+    {
+      prompt: 'Negative feedback in a buffer changes the input impedance from Zi to about:',
+      choices: ['Zi / a', 'a Zi', 'Zi', 'Zo'],
+      answer: 1,
+      why: 'The input barely has any voltage across it.',
+      diagram: 'handbook/ch115/impedance',
+    },
+    {
+      prompt: 'A fast large sine comes out as a triangle. The cause is:',
+      choices: ['Offset voltage', 'Slew-rate limit', 'Bias current', 'Common-mode range'],
+      answer: 1,
+      why: 'The output cannot change fast enough.',
+      diagram: 'handbook/ch115/slew',
+    },
+  ]}
+/>
