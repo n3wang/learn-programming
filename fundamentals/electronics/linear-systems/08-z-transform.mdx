@@ -1,0 +1,293 @@
+---
+sidebar_position: 8
+title: z Transform and Digital Systems
+---
+
+> Study notes on Chapter 105 of *The Engineering Handbook* (second edition) — "z Transform and Digital Systems". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+A **digital** (discrete-time) system works on samples: a digital controller or filter, usually computing **recurrences** such as difference equations. The **z transform** does for it what the Laplace transform does for continuous systems: convolution becomes multiplication, and poles and zeros describe the system.
+
+## 105.1 The z transform
+
+$$
+X(z) = \mathcal{Z}\{x\} = \sum_{k=-\infty}^{\infty} x_k z^{-k}
+$$
+
+$z$ acts as a **forward shift**. The series converges only for some $z$, the **region of convergence**; for a one-sided sequence that is $|z| > r$. The inverse is a contour integral, but in practice you use tables.
+
+| Property | Statement |
+|---|---|
+| Convolution | $\mathcal{Z}\{f * g\} = F(z)\, G(z)$ |
+| Forward, backward shift | $\mathcal{Z}\{f_{k+1}\} = zF(z)$, $\mathcal{Z}\{f_{k-1}\} = z^{-1}F(z)$ |
+| Multiply by $a^k$ | $F(a^{-1}z)$ |
+| Final value | $\lim_{k \to \infty} f_k = \lim_{z \to 1} (1 - z^{-1}) F(z)$ |
+| Initial value | $f_0 = \lim_{z \to \infty} F(z)$ |
+
+The final value rule needs the limit to exist.
+
+| Signal ($k \ge 0$) | $X(z)$ | Region |
+|---|---|---|
+| Impulse | $1$ | all $z$ |
+| Step | $z/(z-1)$ | $\lvert z \rvert > 1$ |
+| Ramp $k$ | $z/(z-1)^2$ | $\lvert z \rvert > 1$ |
+| $a^k$ | $z/(z-a)$ | $\lvert z \rvert > \lvert a \rvert$ |
+| $\sin \omega k$ | $\dfrac{z \sin\omega}{z^2 - 2z\cos\omega + 1}$ | $\lvert z \rvert > 1$ |
+
+## 105.2 Sampled data
+
+A signal $x(t)$ is observed every $T$ seconds, giving $x_k = x(kT)$.
+
+<LessonFigure src="/img/handbook/ch105/fig-105-1.png" alt="A block turning a continuous signal into a sequence of numbers" caption="Figure 105.1 — Sampling" maxWidth={360} cloze={[[42.2,39.6,12.2,26.1]]} />
+
+Modelled as a train of impulses, the sampled signal has a spectrum that is the original one **repeated** every $\omega_s = 2\pi/T$:
+
+$$
+X_\Delta(i\omega) = \sum_{k=-\infty}^{\infty} X\!\left(i\left(\omega - \frac{2\pi}{T}k\right)\right) = T\, X(e^{i\omega T})
+$$
+
+**Shannon's sampling theorem:** if the copies do not overlap, the signal can be rebuilt from its samples,
+
+$$
+x(t) = \sum_{k=-\infty}^{\infty} x_k\, \frac{\sin \frac{\pi}{T}(t - kT)}{\frac{\pi}{T}(t - kT)}
+$$
+
+This **Shannon interpolation** needs all samples, past and future, so it cannot run in real time. The **Nyquist frequency** $\omega_n = \omega_s/2 = \pi/T$ is the limit: content above it folds back as **aliasing**.
+
+:::warning
+The handbook says sampling at "at least twice" the highest frequency is necessary and sufficient. Use **more than** twice: a sinusoid at exactly half the sampling rate can be sampled at its zero crossings and vanish. Nor is the condition strictly necessary for every kind of signal.
+:::
+
+<LessonFigure src="/img/handbook/ch105/fig-105-2.png" alt="A fast sinusoid and a slow one, each with samples taken once per second that trace a slow wave" caption="Figure 105.2 — 0.9 Hz and 0.1 Hz sampled at 1 Hz" maxWidth={440} />
+
+At 1 Hz sampling, 0.9 Hz produces the same samples as 0.1 Hz with the sign flipped.
+
+<FormulaExplorer preset="hb/ch105/alias" />
+
+<CodeExercise
+  lang="python"
+  title="Where does it land?"
+  prompt={`Write alias(f, fs) returning the apparent frequency, between 0 and fs/2, of a sinusoid at f sampled at fs.`}
+  starter={`def alias(f, fs):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = alias(*map(float, input().split()))
+print("none" if r is None else f"{r:.3f}")
+`}
+  tests={[
+    {name: 'handbook case', stdin: '0.9 1', equals: '0.100'},
+    {name: 'below Nyquist', stdin: '3 10', equals: '3.000'},
+    {name: 'above Nyquist', stdin: '7 10', equals: '3.000'},
+    {name: 'far above', stdin: '25 10', equals: '5.000'},
+  ]}
+  hint="Subtract the nearest multiple of fs and take the magnitude."
+  solution={`def alias(f, fs):
+    return abs(f - fs * round(f / fs))
+`}
+/>
+
+### The discrete Fourier transform
+
+For $N$ samples, evaluate $X(z)$ at $N$ equally spaced points on the unit circle:
+
+$$
+X_k = \sum_{l=0}^{N-1} x_l\, e^{-i\omega_k lT}, \qquad \omega_k = \frac{2\pi}{NT}k
+$$
+
+It is defined only at those frequencies. In the same spirit, $z = e^{sT}$ links the discrete Laplace transform to the z transform.
+
+## 105.3 The transfer function
+
+$$
+y_k = \sum_{m=0}^{\infty} h_m u_{k-m} + v_k, \qquad Y(z) = H(z)U(z) + V(z)
+$$
+
+$v$ collects errors and disturbances. $h_k$ is the **pulse response** (zero for $k < 0$ by causality) and $H(z) = \sum h_k z^{-k}$ the **pulse transfer function**.
+
+<LessonFigure src="/img/handbook/ch105/fig-105-3.png" alt="A transfer block followed by a summing junction where a disturbance is added" caption="Figure 105.3 — Input, system and disturbance" maxWidth={420} />
+
+The Bode diagram is $|H|$ and $\arg H$ at $z = e^{i\omega T}$, up to the Nyquist frequency.
+
+In **state-space** form, $x_{k+1} = \Phi x_k + \Gamma u_k$ and $y_k = Cx_k + Du_k$ give
+
+$$
+H(z) = C(zI - \Phi)^{-1}\Gamma + D, \qquad Y(z) = C \sum_{k=0}^{\infty} \Phi^k z^{-k} x_0 + H(z)U(z)
+$$
+
+The initial state $x_0$ summarises all input before time zero.
+
+:::warning
+The handbook's sum contains $x_k$; it should be the initial state $x_0$.
+:::
+
+## 105.4 Difference equations (ARMAX)
+
+$$
+\begin{aligned}
+y_k = {}& -a_1 y_{k-1} - \dots - a_n y_{k-n} + b_1 u_{k-1} + \dots + b_n u_{k-n} \\
+& + w_k + c_1 w_{k-1} + \dots + c_n w_{k-n}
+\end{aligned}
+$$
+
+or $A(z^{-1})Y = B(z^{-1})U + C(z^{-1})W$, with $w$ white noise.
+
+| Part | Name |
+|---|---|
+| $A$ | **autoregressive** (AR) |
+| $C$ | **moving average** (MA), also called finite impulse response or all-zero |
+| $B$ | the **external** input (X) |
+
+:::warning
+The handbook writes $B = 1 + b_1 z^{-1} + \dots$. To match the difference equation, $B$ has **no leading 1**: $B = b_1 z^{-1} + \dots + b_n z^{-n}$.
+:::
+
+$H = B/A$ is **stable** exactly when all poles lie strictly **inside the unit circle**. Zeros may be anywhere, though zeros inside (**minimum phase**) are preferred. The output splits into a deterministic part from $u$ and a stochastic part from $w$: the **Wold decomposition**.
+
+## 105.5 Prediction
+
+To predict $d$ steps ahead in $AY = CW$, split with the **Diophantine equation**
+
+$$
+C(z^{-1}) = A(z^{-1})F(z^{-1}) + z^{-d} G(z^{-1})
+$$
+
+with $F = 1 + f_1 z^{-1} + \dots$ of degree $d-1$. Then
+
+$$
+y_{k+d} = F w_{k+d} + \frac{G}{C} y_k, \qquad \hat y_{k+d|k} = \frac{G}{C} y_k
+$$
+
+The first term is future noise that nothing can predict, so this predictor is unbiased with the smallest possible error variance, $(1 + f_1^2 + \dots + f_{d-1}^2)\sigma_w^2$.
+
+**Example.** For $y_{k+1} = -a_1 y_k + w_{k+1} + c_1 w_k$:
+
+$$
+\hat y_{k+1|k} = \frac{c_1 - a_1}{1 + c_1 z^{-1}}\, y_k
+$$
+
+with error variance $\sigma_w^2$.
+
+:::warning
+The handbook's variance line ends "$= 0$". The variance is not zero.
+:::
+
+## 105.6 The Kalman filter
+
+With $x_{k+1} = \Phi x_k + v_k$ and $y_k = Cx_k + w_k$, noise covariances $\Sigma_v$, $\Sigma_w$, only $y$ is measured. Predict, and correct by the measurement error:
+
+$$
+\begin{aligned}
+\hat x_{k+1|k} &= \Phi \hat x_{k|k-1} - K_k (C\hat x_{k|k-1} - y_k) \\
+K_k &= \Phi P_k C^T (\Sigma_w + C P_k C^T)^{-1} \\
+P_{k+1} &= \Phi P_k \Phi^T + \Sigma_v - \Phi P_k C^T (\Sigma_w + C P_k C^T)^{-1} C P_k \Phi^T
+\end{aligned}
+$$
+
+$P_k$ is the covariance of the prediction error, and this $K_k$ minimises it at every step. The continuous version is the **Kalman-Bucy** filter.
+
+:::warning
+In the handbook's intermediate equation (105.43) a transpose is missing and another misplaced; the middle terms are $-K_k C P_k \Phi^T - \Phi P_k C^T K_k^T$. The final equations are correct.
+:::
+
+**Example.** $x_{k+1} = 0.95x_k + v_k$, $y_k = x_k + w_k$, unit noise variances. $P$ settles near 1.55 and $K$ near 0.58.
+
+<LessonFigure src="/img/handbook/ch105/fig-105-4.png" alt="Four plots over 100 samples: noisy measurements, state with its estimate, two curves that level off at once, and a noise-like error" caption="Figure 105.4 — A simulated Kalman filter run" maxWidth={480} cloze={[[10.2,50.8,33.0,3.6],[70.0,50.8,17.5,3.6]]} />
+
+<FormulaExplorer preset="hb/ch105/kalman" />
+
+<CodeExercise
+  lang="python"
+  title="One Kalman step"
+  prompt={`Scalar case with C = 1. Write step(P, a, q, r) returning (K, P_next).`}
+  starter={`def step(P, a, q, r):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = step(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.4f} {r[1]:.4f}")
+`}
+  tests={[
+    {name: 'fairly unsure', stdin: '3 0.5 1 1', equals: '0.3750 1.1875'},
+    {name: 'perfect knowledge', stdin: '0 0.95 1 1', equals: '0.0000 1.0000'},
+    {name: 'no process noise', stdin: '1 1 0 1', equals: '0.5000 0.5000'},
+    {name: 'noisier', stdin: '4 0.5 2 1', equals: '0.4000 2.2000'},
+  ]}
+  hint="K = aP/(r + P); P_next = a²P + q - (aP)²/(r + P)."
+  solution={`def step(P, a, q, r):
+    K = a * P / (r + P)
+    return K, a * a * P + q - (a * P) ** 2 / (r + P)
+`}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch105/fig-105-1.png", "caption": "A block turning a continuous signal into a sequence of numbers."}, {"src": "/img/handbook/ch105/fig-105-2.png", "caption": "A fast sinusoid and a slow one, each with samples taken once per second that trace a slow wave."}, {"src": "/img/handbook/ch105/fig-105-3.png", "caption": "A transfer block followed by a summing junction where a disturbance is added."}, {"src": "/img/handbook/ch105/fig-105-4.png", "caption": "Four plots over 100 samples: noisy measurements, state with its estimate, two curves that level off at once, and a noise-like error."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Aliasing** | High frequencies appearing as low ones |
+| **Nyquist frequency** | Half the sampling frequency |
+| **Pulse transfer function** | z transform of the pulse response |
+| **ARMAX** | Autoregressive moving average with external input |
+| **Time series** | A sequence of random variables indexed by time |
+| **Kalman filter** | Predictor with minimum mean square error |
+
+<MultipleChoice
+  id="hb105-z-transform"
+  title="Digital systems"
+  questions={[
+    {
+      prompt: 'The transform of the sequence shifted forward one step is:',
+      choices: ['z⁻¹X(z)', 'zX(z)', 'X(z) + 1', 'X(z²)'],
+      answer: 1,
+      why: 'z is the forward shift.',
+      diagram: 'handbook/ch105/shift',
+    },
+    {
+      prompt: 'The z transform of the unit step is:',
+      choices: ['1', 'z/(z − 1)', 'z/(z − 1)²', '1/z'],
+      answer: 1,
+      why: 'A geometric series in 1/z.',
+      diagram: 'handbook/ch105/stepz',
+    },
+    {
+      prompt: 'Sampling makes the spectrum:',
+      choices: ['Disappear', 'Repeat every sampling frequency', 'Narrower', 'Real'],
+      answer: 1,
+      why: 'Copies appear every ω_s.',
+      diagram: 'handbook/ch105/copies',
+    },
+    {
+      prompt: '7 Hz sampled at 10 Hz appears as:',
+      choices: ['7 Hz', '3 Hz', '17 Hz', '0 Hz'],
+      answer: 1,
+      why: 'It folds about 5 Hz.',
+      diagram: 'handbook/ch105/fold',
+    },
+    {
+      prompt: 'A discrete system is stable when its poles are:',
+      choices: ['In the left half plane', 'Inside the unit circle', 'On the real axis', 'Outside the unit circle'],
+      answer: 1,
+      why: 'Then aᵏ decays.',
+      diagram: 'handbook/ch105/circle',
+    },
+    {
+      prompt: 'A moving average model is also called:',
+      choices: ['All-pole', 'Finite impulse response', 'Autoregressive', 'Infinite impulse response'],
+      answer: 1,
+      why: 'Its response ends after n steps.',
+      diagram: 'handbook/ch105/fir',
+    },
+    {
+      prompt: 'The Kalman gain is chosen to:',
+      choices: ['Maximise bandwidth', 'Minimise mean square prediction error', 'Cancel all poles', 'Keep K = 1'],
+      answer: 1,
+      why: 'Complete the square in K.',
+      diagram: 'handbook/ch105/kalman',
+    },
+  ]}
+/>

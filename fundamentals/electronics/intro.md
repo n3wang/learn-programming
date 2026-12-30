@@ -193,6 +193,7 @@ The sections from Statics onwards are study notes on *The Engineering Handbook* 
 - [Frequency Response](./linear-systems/05-frequency-response.mdx)
 - [The Convolution Integral](./linear-systems/06-convolution.mdx)
 - [Stability Analysis](./linear-systems/07-stability.mdx)
+- [z Transform and Digital Systems](./linear-systems/08-z-transform.mdx)
 
 ## Planned Topics
 
