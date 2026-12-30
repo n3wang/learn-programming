@@ -1,0 +1,216 @@
+---
+sidebar_position: 2
+title: Absorption and Stripping
+---
+
+> Study notes on Chapter 59 of *The Engineering Handbook* (second edition) — "Absorption and Stripping". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+**Absorption** removes a minor component, the **solute**, from a gas by dissolving it in a liquid **solvent**. **Stripping** removes it from a liquid into a gas. They are usually coupled: the **absorber** (scrubber) loads the solvent, the **stripper** recovers the solute in concentrated form and returns the solvent. CO₂ removal from natural gas with an amine solution works this way, stripping at lower pressure and higher temperature. Each can also stand alone: ammonia absorbed into water; volatile organics stripped from groundwater with air.
+
+<LessonFigure src="/img/handbook/ch059/fig-59-1.png" alt="Two tall columns joined by pumps and exchangers, one washing a feed gas and one boiling the loaded liquid" caption="Figure 59.1 — Coupled recovery of acetone from air with water" maxWidth={340} cloze={[[30.8,44.5,2.8,12.5],[60.2,42.1,4.2,3.4],[39.0,18.0,5.6,3.4],[89.7,84.8,8.8,3.4]]} />
+
+<LessonFigure src="/img/handbook/ch059/fig-59-2.png" alt="A column with a heated loop at the base, a cooled exchanger and a settling vessel on top" caption="Figure 59.2 — Steam stripping of process water" maxWidth={280} cloze={[[44.1,90.7,14.0,3.2],[76.3,6.3,17.5,3.2],[75.2,28.5,15.2,3.2],[55.5,54.3,14.9,3.2]]} />
+
+## 59.1 Basic property data
+
+Choose the solvent for availability, cost, stability, low volatility and safety, but above all for **solubility** of the solute. Henry's law coefficient and equilibrium ratio:
+
+$$
+H_i = \frac{p_i}{x_i}, \qquad K_i = \frac{y_i}{x_i}, \qquad H_i = K_i P, \qquad K_i = \frac{\gamma_i\,p_i^{sat}}{P}
+$$
+
+with total pressure $P$ and activity coefficient $\gamma_i$. Handbooks list $H$; design uses $K$. These are equilibrium values; in dilute mixtures each solute can be treated independently.
+
+<CodeExercise
+  lang="python"
+  title="Equilibrium ratio"
+  prompt={`Write k_value(gamma, psat, P) returning (K, H): the equilibrium ratio and Henry's law coefficient, with psat and P in kPa.`}
+  starter={`def k_value(gamma, psat, P):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = k_value(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.1f} {r[1]:.1f}")
+`}
+  tests={[
+    {name: 'sparingly soluble organic', stdin: '2400 13 101.325', equals: '307.9 31200.0'},
+    {name: 'near-ideal solute', stdin: '1 30 101.325', equals: '0.3 30.0'},
+  ]}
+  hint="K = gamma × psat / P; H = K × P."
+  solution={`def k_value(gamma, psat, P):
+    K = gamma * psat / P
+    return K, K * P
+`}
+/>
+
+## 59.2 Absorption
+
+First state the job: an outlet limit (say 2000 ppmv down to 200) or a fraction recovered. Difficulty is measured in **theoretical stages**, or in **transfer units** for packing; hard cases may need 20 or more.
+
+The **Kremser–Brown** equation, stages numbered from the top:
+
+$$
+E_{A} = \frac{Y_{N+1}-Y_1}{Y_{N+1}-Y_0^*} = \frac{A^{N+1}-A}{A^{N+1}-1}, \qquad A = \frac{L}{VK}
+$$
+
+$Y$ are mole ratios (solute per solute-free gas), $Y_0^*$ is in equilibrium with the entering solvent (zero if it is clean), $A$ is the **absorption factor** and $L, V$ the molar liquid and vapour flows, roughly constant when little is absorbed. Solved for the stages:
+
+$$
+N = \frac{\ln\left(\dfrac{E_A - A}{E_A - 1}\right)}{\ln A} - 1
+$$
+
+<FormulaExplorer preset="hb/ch059/kremser" />
+
+<CodeExercise
+  lang="python"
+  title="Theoretical stages"
+  prompt={`Write stages(E, A): theoretical stages for fraction removed E and absorption (or stripping) factor A ≠ 1. Return -1 if no number of stages can reach E (A < 1 and E ≥ A).`}
+  starter={`import math
+
+def stages(E, A):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = stages(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'vent gas scrub', stdin: '0.9 1.4', equals: '3.78'},
+    {name: 'benzene stripping', stdin: '0.9995 100', equals: '1.65'},
+    {name: 'too little solvent', stdin: '0.99 0.9', equals: '-1.00'},
+  ]}
+  hint="Test A < 1 and E >= A first."
+  solution={`import math
+
+def stages(E, A):
+    if A < 1 and E >= A:
+        return -1
+    return math.log((E - A) / (E - 1)) / math.log(A) - 1
+`}
+/>
+
+## 59.3 Stripping
+
+The stripping gas may be steam, air or vapour from a **reboiler**; a reboiled stripper resembles a distillation column. Numbering stages from the bottom gives exact counterparts:
+
+$$
+E_{S} = \frac{X_{N+1}-X_1}{X_{N+1}-X_0^*} = \frac{S^{N+1}-S}{S^{N+1}-1}, \qquad N = \frac{\ln\left(\dfrac{E_S-S}{E_S-1}\right)}{\ln S} - 1, \qquad S = \frac{VK}{L} = \frac{1}{A}
+$$
+
+(The handbook calls $S$ the absorption factor at this point; it is the **stripping** factor.)
+
+<LessonFigure src="/img/handbook/ch059/fig-59-3.png" alt="Two numbered columns joined through an exchanger and a cooler, with streams labelled at both ends" caption="Figure 59.3 — Stage numbering and stream names" maxWidth={380} cloze={[[28.1,44.7,9.4,4.0],[63.6,44.5,8.2,4.0],[50.2,45.9,12.8,4.0],[80.1,2.1,5.0,4.0],[12.9,95.0,5.0,4.0],[36.7,95.0,5.0,4.0]]} />
+
+### Worked example
+
+295,800 lb/h of effluent holds 15 lb/h benzene; remove 99.95 % with steam at $S = 100$:
+
+$$
+N = \frac{\ln\left(\dfrac{0.9995-100}{0.9995-1}\right)}{\ln 100} - 1 = 1.65
+$$
+
+Few stages, because benzene is so reluctant to stay in water.
+
+## 59.4 Stage efficiency
+
+$$
+\text{actual trays} = \frac{N}{E_{oc}}, \qquad Z = \frac{N \times TS}{E_{oc}}
+$$
+
+with tray spacing $TS$. Low solubility means low efficiency; rough values are **30 % for absorbers, 20 % for strippers**.
+
+:::warning
+For the example above the handbook says 20 or more actual stages may be needed. Its own figures give $1.65/0.20 \approx 8.3$, so **9 trays**. Treat "20 or more" as unsupported unless the real efficiency is far below 20 %.
+:::
+
+<CodeExercise
+  lang="python"
+  title="Trays and height"
+  prompt={`Write column(N, eff, TS): whole number of actual trays (round up) and the height they take with spacing TS in metres.`}
+  starter={`import math
+
+def column(N, eff, TS):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = column(*map(float, input().split()))
+print("none" if r is None else f"{r[0]} {r[1]:.1f}")
+`}
+  tests={[
+    {name: 'absorber', stdin: '3.78 0.3 0.61', equals: '13 7.9'},
+    {name: 'benzene stripper', stdin: '1.65 0.2 0.6', equals: '9 5.4'},
+  ]}
+  hint="math.ceil(N / eff)."
+  solution={`import math
+
+def column(N, eff, TS):
+    n = math.ceil(N / eff)
+    return n, n * TS
+`}
+/>
+
+## 59.5 Packed columns
+
+Packing contacts the phases continuously, so height is found from **transfer units**:
+
+$$
+N_{og} = N\,\frac{\ln S}{S-1}, \qquad Z = HETP \times N = H_{og}\times N_{og}
+$$
+
+with $S = VK/L$ for absorbers and strippers alike. $HETP$ and $H_{og}$ depend on the packing; vendors give approximate values and mass transfer correlations better ones.
+
+<MultipleChoice
+  id="hb059-absorption"
+  title="Absorption and stripping"
+  questions={[
+    {
+      prompt: 'The most critical property of an absorption solvent is:',
+      choices: ['Colour', 'Solubility of the solute in it', 'Density', 'Melting point'],
+      answer: 1,
+      why: 'It sets the flow needed and the column size.',
+      diagram: 'handbook/ch059/solvent',
+    },
+    {
+      prompt: 'An absorber has A = 0.8 and unlimited stages. The most it can remove is about:',
+      choices: ['20 %', '80 %', '100 %', '125 %'],
+      answer: 1,
+      why: 'For A < 1 the recovery tends to A.',
+      diagram: 'handbook/ch059/limit',
+    },
+    {
+      prompt: 'Stripping is favoured by:',
+      choices: ['High pressure and low temperature', 'Low pressure and high temperature', 'Less stripping gas', 'A smaller K'],
+      answer: 1,
+      why: 'Both raise K, and so S.',
+      diagram: 'handbook/ch059/strip',
+    },
+    {
+      prompt: 'The stripping factor S equals:',
+      choices: ['L/(VK)', 'VK/L', 'KL/V', 'P/K'],
+      answer: 1,
+      why: 'It is the reciprocal of the absorption factor.',
+      diagram: 'handbook/ch059/factor',
+    },
+    {
+      prompt: 'A rough tray efficiency for a stripper is:',
+      choices: ['100 %', '85 %', '60 %', '20 %'],
+      answer: 3,
+      why: 'Lower than for absorbers (30 %).',
+      diagram: 'handbook/ch059/eff',
+    },
+  ]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Solute** | Component being removed |
+| **Rich solvent** | Solvent leaving the absorber with solute |
+| **Lean solvent** | Regenerated solvent returned to the absorber |
+| **Absorption factor** | L/(VK) |
+| **Stripping factor** | VK/L |
+| **Transfer unit** | Measure of separation difficulty in packing |

@@ -1,0 +1,137 @@
+---
+sidebar_position: 17.5
+title: "Check 6 — Lambdas, Concurrency & Tweaks"
+sidebar_label: "Check 6 — Lambdas, Concurrency & Tweaks"
+---
+
+# Check 6 — Lambdas, Concurrency & Tweaks
+
+**Covers:** [15. Lambdas](./lesson-15-lambdas) · [16. Concurrency I: Tasks, Futures & Threads](./lesson-16-tasks-threads) · [17. Concurrency II: Events, Atomics & Modern Tweaks](./lesson-17-events-atomics-tweaks)
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The last check of the track: read the figures, answer the questions, then finish the coding streak. It covers closures and their lifetimes, tasks and threads, one-shot events, atomics, and the two everyday tweaks (pass by value, emplace).
+
+## Part A — Read the diagram
+
+<LessonFigure src="/img/cpp-intermediate/closure-capture.svg" alt="A closure with [&] holds a reference into a stack frame and dangles after return; [=] holds a copy" caption="Figure A — what a closure holds" maxWidth={720} />
+
+<LessonFigure src="/img/cpp-intermediate/future-shared-state.svg" alt="A task writes to a shared state that a future reads" caption="Figure B — the shared state of a task" maxWidth={720} />
+
+<MultipleChoice
+  id="cpp-int-check-6-diagrams"
+  title="Diagram questions"
+  questions={[
+    {
+      diagram: 'cpp/check-6/closure-safe-copy',
+      prompt: 'Figure A: makeFilter() has returned and its stack frame is gone. Which of the two closures still works?',
+      choices: ['The [&] closure', 'The [=] closure: it holds its own copy of 5', 'Both', 'Neither'],
+      answer: 1,
+      why: 'A copy lives inside the closure object. A reference points into a frame that no longer exists.',
+    },
+    {
+      diagram: 'cpp/check-6/ref-safe-local',
+      prompt: 'Figure A: when is a [&total] capture perfectly safe?',
+      choices: ['Never', 'When the closure is only used while total is alive, e.g. passed to std::for_each in the same function', 'When total is a pointer', 'Only with mutable'],
+      answer: 1,
+      why: 'The danger is lifetime. A closure that is used and dropped inside the scope of the variable can\'t outlive it.',
+    },
+    {
+      diagram: 'cpp/check-6/where-result-lives',
+      prompt: 'Figure B: where does the result of a std::async task live until get() reads it?',
+      choices: ['Inside the std::future', 'In a shared state, separate from both the task and the future', 'On the stack of the task', 'In the std::thread object'],
+      answer: 1,
+      why: 'The shared state is the meeting point of two objects that don\'t know each other\'s lifetime.',
+    },
+    {
+      diagram: 'cpp/check-6/why-shared-state',
+      prompt: 'Figure B: why can the result not simply live in the task\'s own locals?',
+      choices: ['The task may be finished (and its locals gone) long before get() is called, or the future may disappear first', 'Locals are too small', 'Futures can only read heap memory', 'Tasks are const'],
+      answer: 0,
+      why: 'Neither side can know which one ends first. The shared state is released when the last of them lets go.',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-6a"
+  title="Lambdas, tasks and threads"
+  questions={[
+    {
+      diagram: 'cpp/check-6/mutable-needed',
+      prompt: 'int n = 0;   auto f = [n] { ++n; };   What happens?',
+      choices: ['Compiles, and n becomes 1', 'Compile error: the call operator is const, so the captured copy can\'t be modified (add mutable)', 'Changes the outer n', 'Run-time error'],
+      answer: 1,
+      why: 'A by-value capture is a const member unless the lambda is declared mutable.',
+    },
+    {
+      diagram: 'cpp/check-6/closure-copy',
+      prompt: 'c = [n = 0]() mutable { return ++n; };   c();   auto d = c;   c();   c();   What does d() return?',
+      choices: ['1', '2', '3', '4'],
+      answer: 1,
+      why: 'd was copied when n was 1, together with that state. The later calls of c do not touch d, so d() returns 2.',
+    },
+    {
+      diagram: 'cpp/check-6/future-valid',
+      prompt: 'auto f = std::async(std::launch::async, task);   f.get();   What does f.valid() return afterwards?',
+      choices: ['true', 'false: get() consumes a std::future (use shared_future to read it many times)', 'It depends on the task', 'It throws'],
+      answer: 1,
+      why: 'A std::future is single-use. share() turns it into a shared_future that may be read repeatedly.',
+    },
+    {
+      diagram: 'cpp/check-6/thread-ref',
+      prompt: 'void inc(int& x);   int n = 0;   std::thread t(inc, n);   What happens?',
+      choices: ['It increments n', 'Compile error: the thread stores a copy, which can not bind to int&. Pass std::ref(n)', 'Undefined behavior at run time', 'It increments a copy'],
+      answer: 1,
+      why: 'std::thread copies its arguments. std::ref wraps a reference in an object that can be copied.',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-6b"
+  title="Events, atomics and tweaks"
+  questions={[
+    {
+      diagram: 'cpp/check-6/set-twice',
+      prompt: 'std::promise<void> p;   p.set_value();   p.set_value();   What happens on the second call?',
+      choices: ['It is ignored', 'It throws std::future_error: the promise is already satisfied', 'It blocks', 'It sets the value again'],
+      answer: 1,
+      why: 'A promise delivers exactly once, which is why it only suits one-shot events.',
+    },
+    {
+      diagram: 'cpp/check-6/atomic-plus',
+      prompt: 'std::atomic<int> x(0);   Which expression updates x as ONE atomic step?',
+      choices: ['x = x + 1;', '++x;', 'int t = x; x = t + 1;', 'All three'],
+      answer: 1,
+      why: 'x = x + 1 is a load followed by a separate store: another thread can sneak in between. ++x, x += 1 and fetch_add are single operations.',
+    },
+    {
+      diagram: 'cpp/check-6/array-by-value',
+      prompt: 'Why is void f(std::array<int, 10000> a) a bad by-value parameter?',
+      choices: ['Arrays can not be passed by value', 'Moving a std::array moves every element, so it is as costly as copying', 'It is const', 'It has to be a template'],
+      answer: 1,
+      why: 'Pass by value only types whose move is cheap. For arrays take const& (or move the array into place deliberately).',
+    },
+    {
+      diagram: 'cpp/check-6/emplace-explicit',
+      prompt: 'std::vector<std::unique_ptr<int>> v;   v.push_back(new int(1));   v.emplace_back(new int(1));   What happens?',
+      choices: ['Both compile', 'push_back is rejected (explicit constructor); emplace_back compiles, but the int leaks if the vector throws while growing', 'Both are rejected', 'emplace_back is rejected'],
+      answer: 1,
+      why: 'emplace can use explicit constructors, which removes a safety net. Prefer v.push_back(std::make_unique<int>(1)).',
+    },
+    {
+      diagram: 'cpp/check-6/volatile-flag',
+      prompt: 'volatile bool ready = false;   One thread sets ready = true, another spins while (!ready). Is this correct?',
+      choices: ['Yes, volatile makes it thread-safe', 'No: it is a data race (undefined behavior). Use std::atomic<bool>', 'Yes, but only on x86', 'Yes, if ready is global'],
+      answer: 1,
+      why: 'volatile stops the compiler from removing the reads, but gives no atomicity and no ordering between threads.',
+    },
+  ]}
+/>
+
+## Part B — Coding streak
+
+<CppApiDrillSimulator pack="cpp-6" />
+
+🎉 You finished *Effective Modern C++*, and with it the intermediate C++ track. Go back to any lesson whose check questions you missed, or revisit [Lesson 9](./lesson-9-deducing-types) for the start of Part II.

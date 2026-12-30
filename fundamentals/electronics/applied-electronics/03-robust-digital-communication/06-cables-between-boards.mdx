@@ -1,0 +1,171 @@
+---
+sidebar_position: 6
+title: "3.6 Wired Links Between Boards and Computers"
+sidebar_label: "3.6 Cabled links"
+---
+
+Once data leaves the board, a good shared ground is hard to keep. A reliable link needs **error checking** and **handshaking** in its protocol, and **differential** signals to reject noise and ground differences. Widely separated systems are often DC-isolated as well, magnetically or optically.
+
+## RS-232
+
+Devised in 1960 for teletypes, it gets along without differential signals by brute force: swings of **±5 to ±15 V**. It joins **data terminal equipment (DTE**, the host) to **data communication equipment (DCE**, the peripheral).
+
+<LessonFigure src="/img/applied-electronics/fig-3-36.png" alt="The signals of an old serial cable" caption="Figure 3.36: The signals of an old serial cable" maxWidth={520} cloze={[[0.7,47.0,9.5,10.0],[84.5,43.0,9.6,10.3],[16.9,3.0,10.1,10.0],[16.9,11.9,10.1,10.0],[16.9,31.7,10.1,10.0],[16.9,40.1,10.1,10.0],[16.9,49.0,10.1,10.0],[16.9,59.1,10.1,10.0],[16.9,68.0,10.1,10.0],[16.9,76.6,10.1,10.0],[16.9,86.5,10.1,10.0],[62.5,3.0,9.8,10.0],[62.5,11.9,9.8,10.0],[62.5,31.7,9.8,10.0],[62.5,40.1,9.8,10.0],[62.5,49.0,9.8,10.0],[62.5,59.1,9.8,10.0],[62.5,68.0,9.8,10.0],[62.5,76.6,9.8,10.0],[62.5,86.5,9.8,10.0]]} />
+
+**RD/TD** receive and transmit data. **RTS/CTS** are request and clear to send. **DTR/DSR** say the terminal and the data set are ready. **DCD** reports a detected carrier and **RI** an incoming ring.
+
+<LessonFigure src="/img/applied-electronics/fig-3-37.png" alt="A handshake, then one byte" caption="Figure 3.37: A handshake, then one byte" maxWidth={600} cloze={[[0.2,1.1,8.0,10.7],[0,26.7,8.0,10.7],[0,53.0,8.0,10.7],[0,85.8,5.5,10.3]]} />
+
+The data line works like a UART. The limit is about 20 kbit/s over 15 m, set by cable capacitance. Treat it as obsolete, though plenty of laboratory and industrial equipment still speaks it.
+
+## RS-485
+
+A 1983 standard for the **physical layer only**: Modbus, Profibus and others supply the protocol. Devices hang on one twisted pair in a **daisy chain**, without stubs, terminated at **both ends**. A transmitter puts out ±1.5 V and a receiver needs only ±200 mV.
+
+<LessonFigure src="/img/applied-electronics/fig-3-38.png" alt="Several transceivers daisy-chained" caption="Figure 3.38: Several transceivers daisy-chained" maxWidth={620} cloze={[[38.4,76.2,18.4,8.0]]} />
+
+It carries up to 40 Mbit/s over short runs or 0.1 Mbit/s at about 1 km, with 1200 m as the maximum, and was specified for 32 devices. It remains common in industry and robotics.
+
+## CAN bus
+
+Developed by Bosch for cars (first version 1983, in production from 1991) and now also used in robots, factories, medical devices and aircraft.
+
+<LessonFigure src="/img/applied-electronics/fig-3-39.png" alt="Controllers on a shared pair" caption="Figure 3.39: Controllers on a shared pair" maxWidth={620} cloze={[[20.7,58.5,11.9,18.1],[20.3,82.9,12.3,16.7]]} />
+
+The signalling is differential with two states. **Recessive** (both wires near mid-voltage) means 1; **dominant** (CAN-HI up, CAN-LO down) means 0. A dominant 0 overrides a recessive 1.
+
+<LessonFigure src="/img/applied-electronics/fig-3-40.png" alt="The two states of the bus" caption="Figure 3.40: The two states of the bus" maxWidth={660} cloze={[[0,5.8,10.2,12.5],[0,51.8,11.8,12.8],[19.7,69.7,13.1,11.6],[45.8,86.1,13.6,12.4]]} />
+
+That gives **arbitration** without damage or delay: nodes send their message identifier bit by bit, and one that sends 1 but reads 0 drops out. The **lowest identifier wins**, so give urgent messages (brakes) lower numbers than comfort ones (climate control). Identifiers are 11 or 29 bits, the rate up to 1 Mbit/s, reach about 40 m, and every frame has an acknowledgment and a CRC.
+
+<CodeExercise
+  lang="python"
+  title="CAN arbitration"
+  prompt={`Several nodes start sending 11-bit identifiers together, most significant bit first. At each bit the bus is 0 if any node still competing sends 0; nodes that sent something else drop out. Print the winning identifier and the number of bits after which it is the only node left. The input is one line of different identifiers, at least two.`}
+  starter={`def arbitrate(ids):\n    # return (winner, bits_needed)\n    pass\n`}
+  wrapSuffix={`\nimport sys\nprint(*arbitrate([int(v) for v in sys.stdin.read().split()]))\n`}
+  tests={[
+    {name: 'brakes against climate', stdin: '200 100', equals: '100 4'},
+    {name: 'close identifiers', stdin: '5 4 6', equals: '4 11'},
+    {name: 'decided at once', stdin: '1023 1024', equals: '1023 1'},
+  ]}
+  hint="For bit from 10 down to 0, the bus level is the minimum of that bit over the remaining identifiers. Keep only those that match."
+  solution={`def arbitrate(ids):\n    live = list(ids)\n    for n, bit in enumerate(range(10, -1, -1), start=1):\n        bus = min((i >> bit) & 1 for i in live)\n        live = [i for i in live if (i >> bit) & 1 == bus]\n        if len(live) == 1:\n            return live[0], n\n`}
+/>
+
+<MultipleChoice
+  id="ae3-cables"
+  title="RS-232, RS-485 and CAN"
+  questions={[
+    {
+      prompt: 'Where do the terminating resistors go on an RS-485 bus?',
+      choices: ['At every node', 'At both ends of the chain', 'Only at the node that talks', 'In the middle'],
+      answer: 1,
+      why: 'Only the ends would otherwise reflect.',
+      diagram: 'applied-electronics/communication/rs485-term',
+    },
+    {
+      prompt: 'Two CAN nodes start together. A sends 0010, B sends 0011. What happens?',
+      choices: [
+        'Both frames are destroyed',
+        'B wins because 1 is stronger',
+        'A wins at the fourth bit and B backs off',
+        'The bus waits for both to stop',
+      ],
+      answer: 2,
+      why: 'A’s dominant 0 overrides B’s recessive 1; B sees the mismatch and stops.',
+      diagram: 'applied-electronics/communication/can-arbitration',
+    },
+    {
+      prompt: 'RS-232 has no differential pair. How does it get a signal down a cable?',
+      choices: ['With very large voltage swings', 'With a high clock rate', 'With optical isolation', 'With pull-up resistors'],
+      answer: 0,
+      why: 'A swing of many volts leaves a wide margin for noise and ground differences.',
+      diagram: 'applied-electronics/communication/rs232-swing',
+    },
+    {
+      type: 'order',
+      prompt: 'Put an RS-232 handshake in order.',
+      items: ['Host raises RTS', 'Peripheral raises CTS', 'Host raises DTR', 'Data goes out on TD'],
+      why: 'Ask, be cleared, confirm ready, then send.',
+      diagram: 'applied-electronics/communication/rs232-order',
+    },
+  ]}
+/>
+
+## USB
+
+Introduced in 1996, **universal serial bus** is the usual way to plug a peripheral into a host, and it carries power too. USB 1 and 2 use four wires; USB 3 adds pairs for its faster modes.
+
+<LessonFigure src="/img/applied-electronics/fig-3-41.png" alt="The wires of a USB 2 cable" caption="Figure 3.41: The wires of a USB 2 cable" maxWidth={620} cloze={[[4.4,43.8,10.4,13.7],[1.2,87.5,14.5,12.1],[29.4,35.0,10.6,11.2],[29.5,57.0,10.1,11.3],[55.0,20.0,8.7,11.2],[55.7,75.5,7.9,11.6],[76.5,42.6,22.0,17.2],[79.1,82.1,18.3,10.8]]} />
+
+A packet starts with a preamble, then a **PID** (what kind of packet), an **address** (up to 127 devices), an **endpoint**, a frame number, up to 1024 data bytes and a **CRC**. Bytes go out least significant bit first.
+
+<LessonFigure src="/img/applied-electronics/fig-3-42.png" alt="The parts of a USB packet" caption="Figure 3.42: The parts of a USB packet" maxWidth={680} cloze={[[5.2,31.9,15.0,34.3],[20.5,31.9,5.9,34.3],[27.5,31.9,10.5,34.3],[38.3,31.9,9.9,34.3],[49.1,16.0,13.7,70.8],[68.1,31.9,10.2,34.3],[86.9,31.9,7.4,34.3]]} />
+
+Rates are 1.5, 12 and 480 Mbit/s, then 5 Gbit/s and up to 40 Gbit/s in later versions. Cables reach about 5 m (3 m for USB 3). It is half duplex in versions 1 and 2, and **hot plugging** is built in. The price of that convenience is complex software.
+
+## SATA
+
+**Serial ATA** connects storage inside a computer: hard disks, solid-state drives and optical drives. Two differential pairs, one each way, plus three grounds; power comes separately. It works half duplex.
+
+<LessonFigure src="/img/applied-electronics/fig-3-43.png" alt="The wires to a storage drive" caption="Figure 3.43: The wires to a storage drive" maxWidth={560} cloze={[[31.7,21.3,18.8,9.3],[31.3,35.0,18.6,9.3],[30.1,61.4,18.1,9.3],[30.3,73.8,17.9,9.3],[57.6,7.4,7.6,8.6],[57.6,42.5,7.6,8.6],[56.2,90.7,7.6,8.8],[12.9,24.1,5.1,58.8]]} />
+
+Versions run at 1.5, 3 and 6 Gbit/s (about 150, 300 and 600 MB/s), over at most 1 m, with CRC checking.
+
+## PCI Express
+
+A serial replacement (2003) for the parallel PCI bus. A **lane** is two SerDes channels, one each way, and a link uses 1 to 16 lanes with a shared 100 MHz differential clock as the reference. The connector also carries power, JTAG and SMBus.
+
+<LessonFigure src="/img/applied-electronics/fig-3-44.png" alt="Duplex channels and their companions" caption="Figure 3.44: Duplex channels and their companions" maxWidth={460} cloze={[[69.3,9.6,13.3,4.9],[64.8,47.9,16.8,6.8],[53.4,28.5,13.1,5.2],[30.3,79.2,32.7,7.5],[24.3,89.3,52.5,6.4]]} />
+
+A lane carries from 250 MB/s (version 1) to about 4 GB/s (version 5), so 16 lanes reach about 63 GB/s, over no more than 50 cm. To go further by cable, convert to Ethernet or USB.
+
+## Ethernet
+
+The workhorse of local networks. On twisted pair (10BASE-T, 100BASE-TX, 1000BASE-T) it uses two or four pairs, **transformer coupling** and common-mode chokes at each end. That rejects common-mode signals and isolates the ends up to about 1500 V. Each cable is point to point; switches regenerate the signal between them.
+
+<LessonFigure src="/img/applied-electronics/fig-3-45.png" alt="A twisted-pair network link" caption="Figure 3.45: A twisted-pair network link" maxWidth={620} cloze={[[39.7,44.2,26.2,12.9]]} />
+
+A **frame** holds a preamble, a start-of-frame mark, destination and source **MAC addresses** (48 bits each), an optional tag, a length, 46 to 1500 data bytes, a **CRC** and a required gap.
+
+<LessonFigure src="/img/applied-electronics/fig-3-46.png" alt="The parts of a network frame" caption="Figure 3.46: The parts of a network frame" maxWidth={680} cloze={[[5.0,32.8,15.2,33.4],[20.9,2.9,5.4,91.3],[26.9,32.8,10.5,33.4],[38.5,29.1,10.5,35.2],[49.3,2.9,5.5,91.3],[55.1,2.9,5.2,91.3],[65.3,32.8,8.2,33.4],[78.8,32.8,8.4,33.4],[87.3,32.8,7.4,33.4]]} />
+
+Twisted-pair Ethernet reaches 100 m. The CRC detects damaged frames; getting them sent again is the job of higher layers such as TCP.
+
+<MultipleChoice
+  id="ae3-computer"
+  title="Computer interfaces"
+  questions={[
+    {
+      prompt: 'Which interface connects a storage drive mounted inside a computer?',
+      choices: ['SATA', 'RS-232', 'CAN', '1-Wire'],
+      answer: 0,
+      why: 'PCIe serves plug-in cards and USB external devices.',
+      diagram: 'applied-electronics/communication/sata-storage',
+    },
+    {
+      prompt: 'A PCIe device needs more throughput than one lane gives. What changes?',
+      choices: ['The cable length', 'The number of lanes', 'The supply voltage', 'The address width'],
+      answer: 1,
+      why: 'Links come in 1, 4, 8 and 16 lanes.',
+      diagram: 'applied-electronics/communication/pcie-lanes',
+    },
+    {
+      prompt: 'What do the transformers and chokes at each end of an Ethernet cable provide?',
+      choices: [
+        'Power for the far end',
+        'DC isolation and rejection of common-mode signals',
+        'Error correction',
+        'A higher data rate',
+      ],
+      answer: 1,
+      why: 'The two ends can sit at quite different ground potentials.',
+      diagram: 'applied-electronics/communication/eth-magnetics',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-cables" />
+
+**Next:** [3.7 Wireless, fibre and JTAG](./07-wireless-fibre-jtag.mdx)

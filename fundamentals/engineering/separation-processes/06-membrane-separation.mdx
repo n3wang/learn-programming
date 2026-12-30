@@ -1,0 +1,286 @@
+---
+sidebar_position: 6
+title: Membrane Separation
+---
+
+> Study notes on Chapter 63 of *The Engineering Handbook* (second edition) — "Membrane Separation". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+A **membrane** is a selective barrier: some components pass to the **permeate**, the rest stay in the **retentate**. No phase change or added solvent is needed, the equipment is modular and simple, and uses run from kidney dialysis to seawater desalting.
+
+<LessonFigure src="/img/handbook/ch063/fig-63-1.png" alt="A table of four membrane processes with a flow sketch, what passes, the driving force and what is retained" caption="Figure 63.1 — Idealized flow schemes of the main membrane processes" maxWidth={620} cloze={[[19.0,20.5,7.2,2.6],[46.6,35.3,9.3,2.6],[46.7,54.9,7.2,2.9],[46.3,65.9,7.3,2.8],[46.6,77.9,7.3,2.6],[47.0,88.9,7.1,2.8]]} />
+
+| Process | Passes | Driving force |
+|---|---|---|
+| **Dialysis** | Ions, small organics | Concentration difference |
+| **Reverse osmosis** | Water | Pressure above osmotic (100–1500 psi) |
+| **Gas separation** | Faster gases | Partial pressure difference |
+| **Pervaporation** | Vapours from a liquid | Vapour pressure difference |
+
+## 63.1 Dialysis
+
+Dialysis separates mainly by **diffusivity**, so it works best when the solute and solvent differ greatly in size. Flux is low, but the gentle conditions suit fragile biological material. **Hemodialysis** is by far the largest membrane materials market. The usual membrane is **regenerated cellulose**, a hydrogel that collapses if dried without plasticizer.
+
+Three resistances act in series:
+
+$$
+\frac{1}{k_T} = \frac{1}{k_F} + \frac{\ell}{P_M} + \frac{1}{k_D}
+$$
+
+$k_F$ and $k_D$ are the feed and dialysate boundary layer coefficients, $P_M$ the membrane permeability and $\ell$ its thickness. Large solutes are **membrane limited**; small ones may be limited by the boundary layers, and then a thinner membrane gains nothing.
+
+For countercurrent flow the rate follows a log mean, like a heat exchanger:
+
+$$
+\dot m = Q_F (C_{Fi}-C_{Fo}) = k_T A\,\frac{(C_{Fo}-C_{Di})-(C_{Fi}-C_{Do})}{\ln\left[(C_{Fo}-C_{Di})/(C_{Fi}-C_{Do})\right]}, \qquad D^* = \frac{\dot m}{C_{Fi}-C_{Di}}
+$$
+
+$D^*$ is the **dialysance**.
+
+<FormulaExplorer preset="hb/ch063/resist" />
+
+<CodeExercise
+  lang="python"
+  title="Overall dialysis coefficient"
+  prompt={`Write overall(kF, PM, l, kD): the overall coefficient kT in cm/s.`}
+  starter={`def overall(kF, PM, l, kD):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = overall(*map(float, input().split()))
+print("none" if r is None else f"{r*1e4:.2f}e-4")
+`}
+  tests={[
+    {name: 'mixed control', stdin: '1e-3 2e-6 2e-3 2e-3', equals: '4.00e-4'},
+    {name: 'thinner membrane', stdin: '2e-3 1e-6 1e-3 2e-3', equals: '5.00e-4'},
+    {name: 'well stirred', stdin: '1e-2 4e-6 2e-3 1e-2', equals: '14.29e-4'},
+  ]}
+  hint="Add the three resistances, then invert."
+  solution={`def overall(kF, PM, l, kD):
+    return 1 / (1 / kF + l / PM + 1 / kD)
+`}
+/>
+
+**Donnan dialysis** uses charged ion-exchange membranes: an anion exchange membrane (fixed positive charges) passes anions, and the reverse. It recovers acids from metal-processing waste.
+
+**Electrodialysis** stacks alternating cation and anion exchange membranes between electrodes, so alternate channels are enriched and depleted. Scaling is countered by reversing the field periodically. It is most economical below about **1 % dissolved salts**. The **limiting current density**, where the concentration at a membrane face falls to zero, is
+
+$$
+i_{LIM} = \frac{C_B z_+ F k}{t_+ - t_+'}, \qquad I = \frac{z_+ F Q_F \Delta C_+}{\xi}
+$$
+
+with $t_+$ and $t_+'$ the cation transport numbers in membrane and solution and $\xi$ the current utilization (below 1).
+
+:::warning
+The handbook gives $i_{LIM}$ in A/cm³. A current density is A/cm², which is also what the units in the formula give.
+:::
+
+## 63.2 Reverse osmosis
+
+Pressure pushes water through against its **osmotic pressure**:
+
+$$
+\pi = C_s R T
+$$
+
+$C_s$ counts every dissolved particle: NaCl gives two ions. Fluxes of water and solute are
+
+$$
+N_w = \frac{C_w D_w v_w}{RT}\,\frac{\Delta p - \Delta\pi}{\ell}, \qquad N_s = \frac{D_s S_s \Delta C_s}{\ell}
+$$
+
+Raising the pressure raises the **water flux but not the salt flux**, so rejection can reach 99 % or more. Economics favour dilute feeds, and the high-pressure pump is the main energy user. **Nanofiltration** ("loose" RO) works at lower pressure and rejects multivalent ions well, monovalent ones poorly. Polyamides have largely replaced cellulose acetate. Feeds are usually **pretreated** against fouling.
+
+<FormulaExplorer preset="hb/ch063/ro" />
+
+<CodeExercise
+  lang="python"
+  title="Osmotic pressure"
+  prompt={`Write osmotic_kpa(grams_per_litre, molar_mass, ions, T): osmotic pressure in kPa. Use R = 8.314 J/(mol·K).`}
+  starter={`def osmotic_kpa(grams_per_litre, molar_mass, ions, T):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = osmotic_kpa(*map(float, input().split()))
+print("none" if r is None else f"{r:.0f}")
+`}
+  tests={[
+    {name: 'seawater strength NaCl', stdin: '35 58.44 2 298', equals: '2968'},
+    {name: 'brackish water', stdin: '5 58.44 2 298', equals: '424'},
+    {name: 'sucrose does not split', stdin: '100 342.3 1 298', equals: '724'},
+  ]}
+  hint="mol per litre × ions × R × T gives kPa."
+  solution={`def osmotic_kpa(grams_per_litre, molar_mass, ions, T):
+    return ions * grams_per_litre / molar_mass * 8.314 * T
+`}
+/>
+
+## 63.3 Gas and vapour separation
+
+Polymers dominate (cheap, easily formed); ceramics, metals and carbons serve harsh conditions. There are four transport mechanisms:
+
+<LessonFigure src="/img/handbook/ch063/fig-63-3.png" alt="Four panels showing molecules crossing membranes with wide pores, a dense polymer, very fine pores and adsorbing pores" caption="Figure 63.3 — Transport mechanisms for gas separation" maxWidth={420} />
+
+| Mechanism | Separates by |
+|---|---|
+| **Knudsen diffusion** | Inverse square root of molar mass; weak |
+| **Solution–diffusion** | Solubility and diffusivity, through gaps that open as chains move |
+| **Molecular sieving** | Size; can be extremely selective |
+| **Selective surface flow** | Adsorption of the more condensable, often larger, gas |
+
+Permeability is defined from the flux, and splits into two factors:
+
+$$
+P_i = \frac{N_i}{\Delta p_i/\ell} = D_i S_i, \qquad S_i = \frac{C_i}{p_i}
+$$
+
+1 **Barrer** = 10⁻¹⁰ cm³(STP)·cm/(cm²·s·cmHg). **Permeance** $P/\ell$ is in GPU = 10⁻⁶ cm³(STP)/(cm²·s·cmHg).
+
+$$
+\alpha^*_{A/B} = \frac{P_A}{P_B} = \left[\frac{D_A}{D_B}\right]\left[\frac{S_A}{S_B}\right], \qquad SF = \frac{Y_A/Y_B}{X_A/X_B}
+$$
+
+The ideal selectivity is **diffusivity selectivity × solubility selectivity**. The actual separation factor is lower unless the permeate pressure is near zero.
+
+<FormulaExplorer preset="hb/ch063/gas" />
+
+<CodeExercise
+  lang="python"
+  title="Actual separation factor"
+  prompt={`Write separation_factor(yA, xA): SF for a binary mixture with permeate mole fraction yA and feed mole fraction xA.`}
+  starter={`def separation_factor(yA, xA):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = separation_factor(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'modest enrichment', stdin: '0.5 0.2', equals: '4.00'},
+    {name: 'sharp separation', stdin: '0.9 0.3', equals: '21.00'},
+    {name: 'oxygen enriched air', stdin: '0.4 0.21', equals: '2.51'},
+  ]}
+  hint="B is 1 − A in both streams."
+  solution={`def separation_factor(yA, xA):
+    return (yA / (1 - yA)) / (xA / (1 - xA))
+`}
+/>
+
+Main applications, easiest first: **hydrogen recovery** (ammonia purge gas, syngas), **acid gas** (CO₂, H₂S) removal from natural gas, and **O₂ / N₂ enrichment** of air, which is hard because both gases behave alike (yet nitrogen above 99 % is made commercially). **Vapour recovery** and drying use **rubbery** polymers such as silicone, the others **glassy** ones.
+
+## 63.4 Vapour–liquid separation
+
+**Pervaporation** evaporates selectively through a membrane, with vacuum or sweep gas on the far side:
+
+$$
+\beta_{pervap} = \beta_{evap}\,\beta_{mem}
+$$
+
+It helps where distillation struggles, such as close boilers and azeotropes. The main use is **ethanol–water**.
+
+## 63.5 Practical systems
+
+Most membranes are **asymmetric**: a very thin dense skin (≤1000 Å) on a porous support that must add little resistance (under about 10 % of the skin's).
+
+<LessonFigure src="/img/handbook/ch063/fig-63-4.png" alt="Sections of three skin constructions on a porous backing, shown for a flat film and a hollow fibre" caption="Figure 63.4 — Asymmetric membrane structures" maxWidth={420} cloze={[[37.0,2.3,10.2,3.7],[67.9,2.6,7.9,3.7]]} />
+
+<LessonFigure src="/img/handbook/ch063/fig-63-2.png" alt="Cutaway drawings of a stacked flat-sheet unit, a rolled sheet in a tube and a shell filled with fine fibres" caption="Figure 63.2 — Membrane module configurations" maxWidth={560} cloze={[[30.1,96.9,9.2,2.4],[28.7,51.7,11.0,2.4],[86.1,81.7,8.0,2.4]]} />
+
+| Module | Strength | Weakness |
+|---|---|---|
+| **Plate-and-frame** | Simple, easy to clean; for fouling feeds | Little area per volume |
+| **Spiral-wound** | Much more area, still cleanable | Harder to make |
+| **Hollow fibre** | Most area (over 10× spiral) | Fouls, hard to clean |
+
+Area per volume varies as **1 / fibre diameter**. The driving force is kept up by pressure, by vacuum downstream, or by a **sweep** (the dialysate).
+
+## 63.6 Practical challenges
+
+- **Fouling:** scale or biofilm adds a non-selective layer. Design for scrubbing, back-flushing or chemical cleaning.
+- **Concentration polarization:** a depleted layer at the surface lowers flux. Raise the feed velocity.
+- **Plasticization:** CO₂ and heavy hydrocarbons swell the polymer: permeability up, selectivity down. Crosslinking resists it.
+
+Pretreatment (particle filters, water removal) protects the membrane, which should last at least 6–12 months to pay.
+
+## 63.7 Future directions
+
+**Mixed matrix** membranes put zeolite or carbon sieve particles in a polymer. **Fuel cells** use a proton exchange membrane such as Nafion: protons cross it, electrons take the external circuit. **Controlled release** membranes meter drugs, some responding to glucose level.
+
+## 63.8 Conclusions
+
+Membranes range from simple size sieves to responsive materials, with established uses in water treatment, medicine and gas processing.
+
+<MultipleChoice
+  id="hb063-membranes"
+  title="Membrane separation"
+  questions={[
+    {
+      prompt: 'Which driving force runs ordinary dialysis?',
+      choices: ['Pressure', 'Concentration difference', 'Electric field', 'Temperature difference'],
+      answer: 1,
+      why: 'That is why it is gentle and slow.',
+      diagram: 'handbook/ch063/dialysis',
+    },
+    {
+      prompt: 'For a small, fast solute with poorly stirred streams, a thinner membrane will:',
+      choices: ['Double the flux', 'Barely change the flux', 'Stop the flux', 'Raise selectivity'],
+      answer: 1,
+      why: 'The boundary layers are the main resistance.',
+      diagram: 'handbook/ch063/limit',
+    },
+    {
+      prompt: 'Raising the pressure in reverse osmosis raises rejection because:',
+      choices: ['Salt flux falls to zero', 'Water flux rises while salt flux does not', 'Pores close', 'Osmotic pressure drops'],
+      answer: 1,
+      why: 'Salt flux depends on concentration difference.',
+      diagram: 'handbook/ch063/rejection',
+    },
+    {
+      prompt: 'Electrodialysis is most economical for feeds with:',
+      choices: ['Under about 1 % dissolved salts', 'About 10 %', 'Over 20 %', 'No ions'],
+      answer: 0,
+      why: 'Current is proportional to the salt moved.',
+      diagram: 'handbook/ch063/stack',
+    },
+    {
+      prompt: 'Solution–diffusion permeability equals:',
+      choices: ['D + S', 'D × S', 'D / S', 'S − D'],
+      answer: 1,
+      why: 'Dissolve, then diffuse.',
+      diagram: 'handbook/ch063/ds',
+    },
+    {
+      prompt: 'A badly fouling feed that needs little area suits which module?',
+      choices: ['Hollow fibre', 'Plate-and-frame', 'Spiral-wound', 'Mixed matrix'],
+      answer: 1,
+      why: 'Open channels are easy to clean.',
+      diagram: 'handbook/ch063/fouling',
+    },
+    {
+      prompt: 'Concentration polarization is reduced by:',
+      choices: ['Lower feed velocity', 'Higher feed velocity', 'A thicker support', 'Drying the membrane'],
+      answer: 1,
+      why: 'Shear thins the boundary layer.',
+      diagram: 'handbook/ch063/polar',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch063/fig-63-1.png", "caption": "A table of four membrane processes with a flow sketch, what passes, the driving force and what is retained."}, {"src": "/img/handbook/ch063/fig-63-3.png", "caption": "Four panels showing molecules crossing membranes with wide pores, a dense polymer, very fine pores and adsorbing pores."}, {"src": "/img/handbook/ch063/fig-63-4.png", "caption": "Sections of three skin constructions on a porous backing, shown for a flat film and a hollow fibre."}, {"src": "/img/handbook/ch063/fig-63-2.png", "caption": "Cutaway drawings of a stacked flat-sheet unit, a rolled sheet in a tube and a shell filled with fine fibres."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Permeate / retentate** | What crosses / what stays |
+| **Dialysate** | Stream that carries away what crosses in dialysis |
+| **Osmotic pressure** | Pressure needed to stop solvent flowing into a solution |
+| **Permeability** | Flux × thickness per unit driving force |
+| **Selectivity** | Ratio of two permeabilities |
+| **Fouling** | Deposits that block a membrane |
+| **Plasticization** | Penetrant loosening the polymer, costing selectivity |
+| **Pervaporation** | Selective evaporation through a membrane |

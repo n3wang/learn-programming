@@ -1,0 +1,206 @@
+---
+sidebar_position: 3
+title: Scaleup of Chemical Reaction Systems
+---
+
+> Study notes on Chapter 80 of *The Engineering Handbook* (second edition) — "Scaleup of Chemical Reaction Systems". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Taking a reaction from the bench to a plant. Geometric scaleup (make it bigger in proportion) has largely given way to **rational design**: kinetics measured in the laboratory, combined with a mathematical model of the full reactor.
+
+## 80.1 Rational design
+
+- A **kinetics model** says how rates depend on temperature and concentrations. It must get stoichiometry and rates right; it need not reflect the true mechanism.
+- A **reactor model** says how geometry, flow, mixing, heat and mass transport and residence time shape that environment.
+
+Two common kinetic forms are the **exponential** (power law) and the **hyperbolic**:
+
+$$
+r_j = K_{0j}e^{-E_{aj}/RT}C_A^{a_j}C_B^{b_j}\cdots \qquad r_j = \frac{K_{0j}e^{-E_{aj}/RT}C_AC_B}{1 + K_{A}C_A + K_{B}C_B + \sum K_{k}C_{P_k}}
+$$
+
+### The general continuity equation
+
+<LessonFigure src="/img/handbook/ch080/fig-80-1.png" alt="A tubular volume element with concentrations and flow entering and leaving" caption="Figure 80.1 — Balance over a volume element of a reactor" maxWidth={480} />
+
+For each component, what enters either leaves, reacts or accumulates:
+
+$$
+F_{in}C_{k,in} = F_{out}C_{k,out} - V_e\sum_j \alpha_{kj}r_j + \frac{d(V_eC_k)}{dt}
+$$
+
+where $\alpha_{kj}$ is positive for products.
+
+| Reactor | What drops out | Result |
+|---|---|---|
+| Batch | flows | $dC_k/dt = \sum\alpha_{kj}r_j$ |
+| Steady CSTR | accumulation | $\sum\alpha_{kj}r_j = F(C_{k,out} - C_{k,in})/V$ |
+| Steady plug flow | accumulation | $F\,dC_k = \sum\alpha_{kj}r_j\,dV$ |
+
+Because the CSTR gives rates **directly** from inlet and outlet, it is the favorite for kinetics work. To predict a CSTR, especially several in series, integrate the unsteady equation until it settles:
+
+$$
+\frac{dC_k}{dt} = \frac{F}{V}(C_{k,in} - C_k) + \sum_j\alpha_{kj}r_j
+$$
+
+:::warning
+Some of the handbook's signs disagree. Equation 80.7 writes $C_{out} - C_{in}$ for the same quantity as 80.6, which is correct; check signs against "in + generation = out + accumulation".
+:::
+
+## 80.2 Six step protocol
+
+**1. Select the commercial reactor.**
+
+| Reactor | Scaleup notes |
+|---|---|
+| Plant batch | idle while emptying and filling; suits expensive, low volume products (under about 50 million lb/yr) |
+| Plug flow | same residence time distribution as batch; large ones are practical mainly with catalyst |
+| Single CSTR | cheap, good temperature control, broad residence time, lowest rate and most by-product |
+| CSTRs in series (2 to 5) | between CSTR and batch |
+
+For a series reaction A → B → C with B desired, staging matters:
+
+<LessonFigure src="/img/handbook/ch080/fig-80-2.png" alt="Curves of yield of B against conversion of A for several reactor arrangements" caption="Figure 80.2 — Effect of residence time distribution on series reaction yield" maxWidth={520} cloze={[[27.3,15.6,12.2,3.2],[27.3,25.8,12.6,3.2]]} />
+
+<FormulaExplorer preset="hb/ch080/stages" />
+
+<CodeExercise
+  lang="python"
+  title="Yield through stirred stages"
+  prompt={`A → B → C, both first order with the same k. In each stage with Da = k × (residence time of one stage): a_out = a_in/(1+Da), b_out = (b_in + Da·a_out)/(1+Da). Write yield_b(n, da_total) starting from a = 1, b = 0 with n equal stages sharing da_total.`}
+  starter={`def yield_b(n, da_total):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+n, da = input().split()
+r = yield_b(int(n), float(da))
+print("none" if r is None else f"{r:.4f}")
+`}
+  tests={[
+    {name: 'one stage', stdin: '1 1', equals: '0.2500'},
+    {name: 'three stages', stdin: '3 1', equals: '0.3164'},
+    {name: 'nearly plug flow', stdin: '1000 1', equals: '0.3677'},
+  ]}
+  hint="Loop n times; update a first, then b using the new a."
+  solution={`def yield_b(n, da_total):
+    a, b = 1.0, 0.0
+    d = da_total / n
+    for _ in range(n):
+        a = a / (1 + d)
+        b = (b + d * a) / (1 + d)
+    return b
+`}
+/>
+
+**Solid catalysed reactions** raise heat and mass transport differences between sizes.
+
+- **Packed bed:** the most used. Beds of 5 to 10 m or more are close to plug flow.
+- **Adiabatic bed:** cheap, but temperature runs toward full conversion or equilibrium, and selectivity suffers.
+- **Shell and tube:** narrow tubes (about 1 to 1.5 in) in coolant; costly but designable with confidence.
+
+<LessonFigure src="/img/handbook/ch080/fig-80-3.png" alt="Section through a vessel holding many parallel tubes, with fluid flowing across the outside of them" caption="Figure 80.3 — A shell and tube fixed bed reactor" maxWidth={420} cloze={[[75.0,33.9,16.1,3.0],[7.3,37.9,16.7,3.0]]} />
+
+- **Multiphase (trickle) beds:** hydrodynamics uncertain; verify at pilot scale in the same flow regime.
+- **Fluidized beds:** excellent temperature control, but the gas residence time distribution is largely unpredictable; scale up in steps. Successful ones mostly have a solid that is changing quickly (cracking catalyst, growing polymer, consumed silicon).
+- **Slurry reactors:** nearly as hard as fluidized beds.
+
+For shell and tube beds the model adds temperature equations for process and coolant:
+
+$$
+\frac{dT_r}{dV} = \frac{\sum_j r_j(-\Delta H_j) - \frac{4U}{D_t}(T_r - T_c)}{F\rho_pc_p}, \qquad \frac{dT_c}{dV} = \text{Mode}\,\frac{\frac{4U}{D_t}(T_r - T_c)}{F_c\rho_cc_c}
+$$
+
+with Mode = −1 counter-current, +1 co-current, 0 for isothermal coolant.
+
+**2. Build a laboratory reactor for kinetics.** It need not look like the plant.
+
+- **Batch:** liquid or gas-liquid; analyze at several times.
+- **Long tube with sample points:** length to diameter at least 100, tube no wider than 4 to 5 pellets; good for sequential by-products.
+- **Laboratory CSTR** (Berty, Carberry): measures catalytic rates directly with real pellets.
+
+<LessonFigure src="/img/handbook/ch080/fig-80-4.png" alt="A small laboratory vessel with an impeller circulating gas through a basket" caption="Figure 80.4 — The Berty reactor for laboratory kinetics" maxWidth={340} cloze={[[43.7,54.0,4.0,12.9],[60.9,35.9,4.0,9.2]]} />
+
+**3. Use designed experiments** (factorial, central composite) and fit exponential models by log-linear regression, hyperbolic ones by a nonlinear search such as Nelder–Mead. Vary product concentrations independently if they might affect rates.
+
+**4. Write simulation programs.** Keep the models as simple as possible, since optimization runs them thousands of times; Runge–Kutta is the usual integrator.
+
+**5. Optimize economically.** Compare each reactor type at its own optimum, with a simple objective such as incremental product cost.
+
+<LessonFigure src="/img/handbook/ch080/fig-80-5.png" alt="Straight lines of extra product cost rising with recycle gas flow, steeper at higher pressure drop" caption="Figure 80.5 — Product cost against recycle gas volume" maxWidth={440} />
+
+**6. Validate in a pilot plant.** This is the only place scaleup proper appears. Size matters less than testing the design, and **every recycle stream** should be included: trace species can build up many fold and poison catalyst or spoil product. Unexpected recycle effects cause many scaleup failures.
+
+$$
+\text{Yield} = \text{Selectivity} \times \text{Conversion}
+$$
+
+<MultipleChoice
+  id="hb080-scaleup"
+  title="Scaleup of reaction systems"
+  questions={[
+    {
+      prompt: 'What replaced geometric scaleup?',
+      choices: ['Trial and error', 'Rational design from kinetics and models', 'Bigger pilot plants', 'Safety factors'],
+      answer: 1,
+      why: 'Laboratory rate data plus mathematical reactor models.',
+      diagram: 'handbook/ch080/rational',
+    },
+    {
+      prompt: 'A kinetics model contains only:',
+      choices: ['Temperature and concentrations', 'Tube length', 'Flow rate', 'Vessel diameter'],
+      answer: 0,
+      why: 'Geometry and flow belong to the reactor model.',
+      diagram: 'handbook/ch080/models',
+    },
+    {
+      prompt: 'For A → B → C wanting B, the best of these is:',
+      choices: ['One CSTR', 'Three CSTRs', 'Batch', 'All equal'],
+      answer: 2,
+      why: 'Narrow residence time gives the highest yield.',
+      diagram: 'handbook/ch080/stages',
+    },
+    {
+      prompt: 'Why is a laboratory CSTR handy for kinetics?',
+      choices: ['It is largest', 'Rates come directly from in and out', 'It has no mixing', 'It needs no analysis'],
+      answer: 1,
+      why: 'r = F ΔC / V, no differentiation.',
+      diagram: 'handbook/ch080/direct',
+    },
+    {
+      prompt: 'Which is hardest to predict on scaleup?',
+      choices: ['Shell and tube bed', 'Fluidized bed', 'Long packed tube', 'Batch liquid reactor'],
+      answer: 1,
+      why: 'Fluid residence time distribution is complex.',
+      diagram: 'handbook/ch080/fluid',
+    },
+    {
+      prompt: 'The pilot plant must include:',
+      choices: ['Only the reactor shell', 'The recycle streams', 'The same size', 'No analysis'],
+      answer: 1,
+      why: 'Trace species accumulate in recycle.',
+      diagram: 'handbook/ch080/recycle',
+    },
+    {
+      prompt: '80 % conversion at 75 % selectivity gives a yield of:',
+      choices: ['60 %', '75 %', '93 %', '155 %'],
+      answer: 0,
+      why: '0.8 × 0.75.',
+      diagram: 'handbook/ch080/yield',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch080/fig-80-1.png", "caption": "A tubular volume element with concentrations and flow entering and leaving."}, {"src": "/img/handbook/ch080/fig-80-2.png", "caption": "Curves of yield of B against conversion of A for several reactor arrangements."}, {"src": "/img/handbook/ch080/fig-80-3.png", "caption": "Section through a vessel holding many parallel tubes, with fluid flowing across the outside of them."}, {"src": "/img/handbook/ch080/fig-80-4.png", "caption": "A small laboratory vessel with an impeller circulating gas through a basket."}, {"src": "/img/handbook/ch080/fig-80-5.png", "caption": "Straight lines of extra product cost rising with recycle gas flow, steeper at higher pressure drop."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Rational design** | Design from kinetics and reactor models |
+| **Residence time distribution** | Spread of time fluid spends inside |
+| **Exponential / hyperbolic model** | Power law / adsorption style rate forms |
+| **Berty reactor** | Laboratory recycle reactor for catalysts |
+| **Pilot plant** | Small version used to confirm the design |
+| **Yield** | Selectivity times conversion |

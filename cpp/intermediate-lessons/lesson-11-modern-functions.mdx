@@ -1,0 +1,494 @@
+---
+sidebar_position: 11
+title: "11. Modern C++ III: const_iterator, noexcept, constexpr & Special Members"
+---
+
+# 11. Modern C++ III: const_iterator, noexcept, constexpr & Special Members
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapter 3, Items 13–17). The explanations, examples and exercises are our own. All code compiles as C++14.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The second half of "Moving to Modern C++" is about **promises**: a function that promises not to modify (`const`), not to throw (`noexcept`), or to be computable at compile time (`constexpr`). Each promise lets the compiler, the library and your callers do something they could not do otherwise. The last item covers a promise the compiler makes for you: which special member functions it writes.
+
+---
+
+## Item 13 — Prefer `const_iterator` to `iterator`
+
+If you only read through an iterator, make it a `const_iterator`. In C++98 that was painful: you could not turn an `iterator` into a `const_iterator`, and `insert` / `erase` demanded an `iterator`. C++11 fixed it: `cbegin()` / `cend()` exist, and `insert` / `erase` accept a `const_iterator`.
+
+```cpp
+auto it = std::find(v.cbegin(), v.cend(), 1983);   // read-only search
+v.insert(it, 1998);                                 // OK in C++11: insert takes const_iterator
+```
+
+In generic code, use the **non-member** `std::begin`, `std::end` and (from C++14) `std::cbegin` / `std::cend`: they also work with built-in arrays and containers that only have non-member versions.
+
+---
+
+## Item 14 — `noexcept` if the function cannot throw
+
+`noexcept` is part of the interface, and the optimizer *and the library* use it.
+
+<PracticeTable>
+
+| Who benefits | How |
+| --- | --- |
+| <Hl c="green">the optimizer</Hl> | needs no unwinding code on that path |
+| <Hl c="green">`std::vector` growth</Hl> | when it reallocates it **moves** elements only if the move constructor is `noexcept`; otherwise it **copies** (via `std::move_if_noexcept`) so it can keep the strong guarantee |
+| callers | can write `noexcept(f(x))` to decide at compile time |
+
+</PracticeTable>
+
+Rules of thumb:
+
+- <Hl c="green">Always `noexcept`:</Hl> move operations, `swap`, destructors (the compiler already makes them `noexcept`) and other functions that cannot fail.
+- <Hl c="red">Don't force it</Hl> on a function that really can throw: a throw from a `noexcept` function calls `std::terminate`.
+- Make it **conditional** when it depends on a type: `void swap(Pair& o) noexcept(noexcept(swap(first, o.first)))`.
+- Most functions are "wide contract" (valid for all inputs) and are good `noexcept` candidates. "Narrow contract" functions (valid only for some inputs) usually should not promise.
+
+---
+
+## Item 15 — Use `constexpr` whenever possible
+
+- A **`constexpr` object** is `const` *and* known at compile time, so it can size an array, be a template argument, or sit in ROM.
+- A **`constexpr` function** *can* run at compile time when all its arguments are compile-time values. Called with a runtime value, it is simply a normal function: you don't write two versions.
+- C++11 allowed only a single `return`. **C++14 allows loops, local variables and several statements**, so ordinary code can be `constexpr`.
+- All `constexpr` objects are `const`; <Hl c="red">not all `const` objects are `constexpr`</Hl>. `const int n = readInput();` is a runtime value.
+
+<Hl c="orange">Commitment:</Hl> `constexpr` is part of the interface. If callers use the function in a constant expression and you later add a `std::cout` to it, their code stops compiling.
+
+---
+
+## Item 16 — Make `const` member functions thread-safe
+
+By convention, `const` member functions are safe to call from several threads at once. A `const` function that updates a `mutable` cache **breaks that promise** unless the cache is protected.
+
+<PracticeTable>
+
+| Protect | With |
+| --- | --- |
+| one variable (counter, flag) | `mutable std::atomic<T>` (cheap) |
+| two or more variables that must change **together** | `mutable std::mutex` + `std::lock_guard` |
+
+</PracticeTable>
+
+<Hl c="red">Trap:</Hl> two atomics are *not* a transaction. Another thread can see one updated and the other not. Use a mutex when the data belongs together. A class with a `std::mutex` is also **move-only at best**, so decide that on purpose.
+
+---
+
+## Item 17 — Know the special member functions the compiler writes
+
+The compiler can write the default constructor, destructor, copy constructor, copy assignment, and (C++11) move constructor and move assignment. **Whether it does depends on what you declared:**
+
+<LessonFigure src="/img/cpp-intermediate/special-members.svg" alt="Matrix of which special member functions are generated after you declare one of them" caption="Declare one special member, and others change" maxWidth={720} />
+
+Remember the three lines that matter most:
+
+1. <Hl c="red">Declaring a destructor, or a copy operation, switches off the generated move operations</Hl>, so `std::move` quietly **copies**.
+2. <Hl c="red">Declaring a move operation deletes the copy operations.</Hl> Say `= default` if you still want them.
+3. A user-declared destructor still *allows* generated copying, but that is deprecated: don't rely on it.
+
+The best policy is the **Rule of Zero**: hold resources in members that manage themselves (`string`, `vector`, `unique_ptr`) and write none of the five. When you must write one (a destructor that logs, a raw resource), write or `= default` **all five** (Rule of Five).
+
+Member function *templates* (a templated constructor) never stop the compiler from generating the special members.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Insert before a value with const_iterators"
+  heading="Exercise: Insert before a value with const_iterators"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`insertBefore(v, target, value) must put value in front of the first element equal to target. If target is missing, value goes at the end.
+
+Search with cbegin() / cend() (this is a read-only search), then call v.insert(it, value). In C++11 insert accepts the const_iterator directly.`}
+  sampleLog={`1 2 3 5
+1 2 3 5 7`}
+  starter={`void insertBefore(std::vector<int>& v, int target, int value) {
+    // TODO: std::find over cbegin()/cend(), then insert
+}
+`}
+  wrapPrefix={`#include <algorithm>
+#include <iostream>
+#include <vector>
+using namespace std;
+
+void show(const vector<int>& v) {
+    for (size_t i = 0; i < v.size(); ++i) cout << (i ? " " : "") << v[i];
+    cout << endl;
+}
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<int> v = {1, 3, 5};
+    insertBefore(v, 3, 2);
+    show(v);
+    insertBefore(v, 9, 7);
+    show(v);
+    return 0;
+}
+`}
+  hint="auto it = std::find(v.cbegin(), v.cend(), target); v.insert(it, value);"
+  solution={`void insertBefore(std::vector<int>& v, int target, int value) {
+    auto it = std::find(v.cbegin(), v.cend(), target);
+    v.insert(it, value);
+}
+`}
+  sourceChecks={[{name: 'cbegin / cend', pattern: 'cbegin\\s*\\(\\s*\\)\\s*,\\s*v\\.cend', must: true, hint: 'std::find(v.cbegin(), v.cend(), target)'}]}
+  tests={[{"name": "insert before and at end", "equals": "1 2 3 5\n1 2 3 5 7"}]}
+/>
+
+<CodeExercise
+  title="noexcept makes vector move instead of copy"
+  heading="Exercise: noexcept makes vector move instead of copy"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`When a vector reallocates, it moves its elements only if the move constructor is noexcept. Otherwise it copies them, to keep the strong exception guarantee.
+
+Tracker counts its copies and moves. As written, growing the vector makes 2 COPIES. Add the right keyword so it makes 2 MOVES and 0 copies.`}
+  sampleLog={`copies 0 moves 2`}
+  starter={`struct Tracker {
+    static int copies, moves;
+    Tracker() {}
+    Tracker(const Tracker&) { ++copies; }
+    Tracker(Tracker&&) { ++moves; }          // TODO
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int Tracker::copies = 0;
+int Tracker::moves = 0;
+
+int main() {
+    vector<Tracker> v;
+    v.reserve(2);
+    v.emplace_back();
+    v.emplace_back();
+    Tracker::copies = Tracker::moves = 0;
+    v.emplace_back();                        // exceeds capacity 2: reallocation
+    cout << "copies " << Tracker::copies << " moves " << Tracker::moves << endl;
+    return 0;
+}
+`}
+  hint="Tracker(Tracker&&) noexcept { ++moves; }"
+  solution={`struct Tracker {
+    static int copies, moves;
+    Tracker() {}
+    Tracker(const Tracker&) { ++copies; }
+    Tracker(Tracker&&) noexcept { ++moves; }
+};
+`}
+  sourceChecks={[{name: 'noexcept move', pattern: 'Tracker\\s*&&\\s*\\)\\s*noexcept', must: true, hint: 'Tracker(Tracker&&) noexcept'}]}
+  tests={[{"name": "moves, not copies", "equals": "copies 0 moves 2"}]}
+/>
+
+<CodeExercise
+  title="A conditional noexcept"
+  heading="Exercise: A conditional noexcept"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`mySwap(a, b) just calls std::swap, so it can throw exactly when std::swap can. Declare it noexcept conditionally:
+
+noexcept(noexcept(std::swap(a, b)))
+
+(the inner noexcept(...) is an operator that asks the compiler, the outer one is the specifier). main prints whether noexcept(mySwap(x, y)) is true for a type with a noexcept move and for one whose move may throw.`}
+  sampleLog={`good 1 bad 0`}
+  starter={`template <typename T>
+void mySwap(T& a, T& b) {                     // TODO: conditional noexcept
+    std::swap(a, b);
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <utility>
+using namespace std;
+
+struct Good {
+    Good() = default;
+    Good(Good&&) noexcept {}
+    Good& operator=(Good&&) noexcept { return *this; }
+};
+struct Bad {
+    Bad() = default;
+    Bad(Bad&&) {}
+    Bad& operator=(Bad&&) { return *this; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    Good g1, g2;
+    Bad b1, b2;
+    cout << "good " << noexcept(mySwap(g1, g2)) << " bad " << noexcept(mySwap(b1, b2)) << endl;
+    return 0;
+}
+`}
+  hint="void mySwap(T& a, T& b) noexcept(noexcept(std::swap(a, b))) { ... }"
+  solution={`template <typename T>
+void mySwap(T& a, T& b) noexcept(noexcept(std::swap(a, b))) {
+    std::swap(a, b);
+}
+`}
+  sourceChecks={[{name: 'conditional noexcept', pattern: 'noexcept\\s*\\(\\s*noexcept\\s*\\(', must: true, hint: 'noexcept(noexcept(std::swap(a, b)))'}]}
+  tests={[{"name": "depends on T", "equals": "good 1 bad 0"}]}
+/>
+
+<CodeExercise
+  title="A constexpr factorial with a loop"
+  heading="Exercise: A constexpr factorial with a loop"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Write factorial(n) as a constexpr function using a LOOP (allowed since C++14), returning long long.
+
+main uses it in a static_assert and as an array bound (compile time) and also with a runtime variable. The same function handles both.`}
+  sampleLog={`3628800 24 720`}
+  starter={`constexpr long long factorial(int n) {
+    // TODO: loop from 2 up to n
+    return 0;
+}
+`}
+  wrapPrefix={`#include <iostream>
+using namespace std;
+
+`}
+  wrapSuffix={`
+static_assert(factorial(5) == 120, "5! is 120");
+
+int main() {
+    int buf[factorial(4)];
+    int n = 6;
+    cout << factorial(10) << " " << sizeof(buf) / sizeof(int) << " " << factorial(n) << endl;
+    return 0;
+}
+`}
+  hint="long long result = 1; for (int i = 2; i <= n; ++i) result *= i; return result;"
+  solution={`constexpr long long factorial(int n) {
+    long long result = 1;
+    for (int i = 2; i <= n; ++i) {
+        result *= i;
+    }
+    return result;
+}
+`}
+  sourceChecks={[{name: 'uses a loop', pattern: '\\bfor\\b|\\bwhile\\b', must: true, hint: 'a for loop is fine in C++14 constexpr'}]}
+  tests={[{"name": "compile time and runtime", "equals": "3628800 24 720"}]}
+/>
+
+<CodeExercise
+  title="A thread-safe const cache"
+  heading="Exercise: A thread-safe const cache"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Stats::mean() is const, but it fills a cache (three variables that must change together). As written it will not even compile, and would be a data race if it did.
+
+Fix it the way Item 16 says: make the cache variables mutable, add a mutable std::mutex, and take a std::lock_guard at the top of mean() and of computeCount().
+
+main calls mean() from four threads and reports that the sum was computed exactly once.`}
+  sampleLog={`mean 2.5 computations 1`}
+  starter={`class Stats {
+    std::vector<double> data;
+    double cachedMean = 0;
+    bool cacheValid = false;
+    int computations = 0;
+public:
+    explicit Stats(std::vector<double> d) : data(std::move(d)) {}
+    double mean() const {
+        if (!cacheValid) {
+            double s = 0;
+            for (double x : data) s += x;
+            cachedMean = s / data.size();
+            cacheValid = true;
+            ++computations;
+        }
+        return cachedMean;
+    }
+    int computeCount() const { return computations; }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Stats s(std::vector<double>{1, 2, 3, 4});
+    double r[4] = {0, 0, 0, 0};
+    std::vector<std::thread> pool;
+    for (int i = 0; i < 4; ++i) {
+        pool.emplace_back([&s, &r, i] { r[i] = s.mean(); });
+    }
+    for (auto& t : pool) t.join();
+    cout << "mean " << r[0] << " computations " << s.computeCount() << endl;
+    return 0;
+}
+`}
+  hint="Mark cachedMean, cacheValid, computations and a std::mutex mutable; start mean() with std::lock_guard<std::mutex> lock(m);"
+  solution={`class Stats {
+    std::vector<double> data;
+    mutable std::mutex m;
+    mutable double cachedMean = 0;
+    mutable bool cacheValid = false;
+    mutable int computations = 0;
+public:
+    explicit Stats(std::vector<double> d) : data(std::move(d)) {}
+    double mean() const {
+        std::lock_guard<std::mutex> lock(m);
+        if (!cacheValid) {
+            double s = 0;
+            for (double x : data) s += x;
+            cachedMean = s / data.size();
+            cacheValid = true;
+            ++computations;
+        }
+        return cachedMean;
+    }
+    int computeCount() const {
+        std::lock_guard<std::mutex> lock(m);
+        return computations;
+    }
+};
+`}
+  sourceChecks={[{name: 'mutable', pattern: '\\bmutable\\b', must: true, hint: 'mutable double cachedMean ...'}, {name: 'mutex', pattern: 'mutable\\s+std::mutex', must: true, hint: 'mutable std::mutex m;'}, {name: 'lock_guard', pattern: 'lock_guard', must: true, hint: 'std::lock_guard<std::mutex> lock(m);'}]}
+  tests={[{"name": "computed once", "equals": "mean 2.5 computations 1"}]}
+/>
+
+<CodeExercise
+  title="Declaring a destructor turns off the moves"
+  heading="Exercise: Declaring a destructor turns off the moves"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Widget holds a Counter, which counts how often it is copied or moved. Widget declares a destructor, so the compiler does NOT generate move operations, and std::move(a) silently COPIES.
+
+Restore the missing special members with = default (Rule of Five). Remember that declaring a move constructor deletes the copy constructor, so default both. main prints the counters after a move and after a copy.`}
+  sampleLog={`after move: copies 0 moves 1
+after copy: copies 1 moves 1`}
+  starter={`class Widget {
+    Counter payload;
+public:
+    Widget() = default;
+    ~Widget() {}                       // user-declared: suppresses the moves
+    // TODO: default the copy and move constructors (and assignments)
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <utility>
+using namespace std;
+
+struct Counter {
+    static int copies, moves;
+    Counter() {}
+    Counter(const Counter&) { ++copies; }
+    Counter(Counter&&) noexcept { ++moves; }
+    Counter& operator=(const Counter&) { ++copies; return *this; }
+    Counter& operator=(Counter&&) noexcept { ++moves; return *this; }
+};
+int Counter::copies = 0;
+int Counter::moves = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    Widget a;
+    Widget b = std::move(a);
+    cout << "after move: copies " << Counter::copies << " moves " << Counter::moves << endl;
+    Widget c = b;
+    cout << "after copy: copies " << Counter::copies << " moves " << Counter::moves << endl;
+    return 0;
+}
+`}
+  hint="Widget(const Widget&) = default; Widget(Widget&&) = default; (and the two operator= overloads)"
+  solution={`class Widget {
+    Counter payload;
+public:
+    Widget() = default;
+    ~Widget() {}
+    Widget(const Widget&) = default;
+    Widget(Widget&&) = default;
+    Widget& operator=(const Widget&) = default;
+    Widget& operator=(Widget&&) = default;
+};
+`}
+  sourceChecks={[{name: 'defaulted move ctor', pattern: 'Widget\\s*\\(\\s*Widget\\s*&&\\s*\\)\\s*=\\s*default', must: true, hint: 'Widget(Widget&&) = default;'}, {name: 'defaulted copy ctor', pattern: 'Widget\\s*\\(\\s*const\\s+Widget\\s*&\\s*\\)\\s*=\\s*default', must: true, hint: 'Widget(const Widget&) = default;'}]}
+  tests={[{"name": "move then copy", "equals": "after move: copies 0 moves 1\nafter copy: copies 1 moves 1"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-11-promises"
+  title="const, noexcept, constexpr and special members check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-11-modern-functions/cit-readonly',
+      prompt: 'auto it = v.cbegin();   *it = 5;   What happens?',
+      choices: ['Sets the first element to 5', 'Compile error: a const_iterator cannot be written through', 'Undefined behavior', 'Sets a copy to 5'],
+      answer: 1,
+      why: 'cbegin() returns a const_iterator. The type system enforces "read only", which is the whole point.',
+    },
+    {
+      diagram: 'cpp/lesson-11-modern-functions/vector-grow',
+      prompt: 'A vector reallocates. The element type has a move constructor that is not declared noexcept, and a copy constructor. What happens to the old elements?',
+      choices: ['They are moved', 'They are copied, to keep the strong guarantee', 'They are destroyed first', 'It does not compile'],
+      answer: 1,
+      why: 'The library uses move_if_noexcept. A throwing move could leave the old buffer half emptied, so it copies when it can.',
+    },
+    {
+      diagram: 'cpp/lesson-11-modern-functions/noexcept-throw',
+      prompt: 'A function marked noexcept throws an exception that nothing inside it catches. What happens?',
+      choices: ['The caller catches it normally', 'std::terminate is called', 'It is ignored', 'The compiler rejects the function'],
+      answer: 1,
+      why: 'noexcept is a promise, not a filter. Breaking it ends the program (stack unwinding is optional).',
+    },
+    {
+      diagram: 'cpp/lesson-11-modern-functions/constexpr-runtime',
+      prompt: 'constexpr int sq(int x) { return x * x; }   int n = readInput();   int r = sq(n);   What does the compiler do?',
+      choices: ['Compile error: n is not a constant', 'Evaluates sq at run time like any normal function', 'Always evaluates at compile time', 'Reads the input at compile time'],
+      answer: 1,
+      why: 'A constexpr function only MUST run at compile time where a constant is required (array bound, static_assert, constexpr variable).',
+    },
+    {
+      diagram: 'cpp/lesson-11-modern-functions/const-vs-constexpr',
+      prompt: 'Which is true?',
+      choices: ['Every const variable is constexpr', 'Every constexpr variable is const, but not every const variable is constexpr', 'They mean the same', 'constexpr variables can be changed at run time'],
+      answer: 1,
+      why: 'const int n = readInput(); is const but unknown at compile time. constexpr requires a value the compiler can compute.',
+    },
+    {
+      diagram: 'cpp/lesson-11-modern-functions/mutable-race',
+      prompt: 'A const member function fills a mutable cache of two variables. Two threads call it at once. What is the safe design?',
+      choices: ['Nothing: const functions are always thread-safe', 'Protect the pair with a mutable std::mutex', 'Make each variable a separate std::atomic', 'Remove the const'],
+      answer: 1,
+      why: 'const only says "logically unchanged". Two variables that change together need a lock: two atomics are not one transaction.',
+    },
+    {
+      diagram: 'cpp/lesson-11-modern-functions/dtor-no-move',
+      prompt: 'A class declares only a destructor. What does std::move(obj) do when you initialize another object from it?',
+      choices: ['Moves, as usual', 'Copies: the move operations are not generated', 'Does not compile', 'Moves, then calls the destructor twice'],
+      answer: 1,
+      why: 'A user-declared destructor suppresses the generated move operations; the copy constructor accepts the rvalue as a const& instead.',
+    },
+  ]}
+/>
+
+## Summary
+
+- Use <Hl c="purple">`cbegin()` / `cend()`</Hl> when you only read; `insert` and `erase` accept them.
+- <Hl c="purple">`noexcept`</Hl> on moves and `swap` is what makes `vector` growth cheap. A throw out of one ends the program.
+- <Hl c="purple">`constexpr`</Hl> gives compile-time evaluation where you need it and plain functions elsewhere. C++14 allows loops.
+- A `const` member that touches a `mutable` cache needs a `mutex` (or one `atomic`).
+- Declare a destructor or copy operation and the moves disappear. Declare a move and the copies are deleted. Prefer the <Hl c="purple">Rule of Zero</Hl>.
+
+Next: [Check 4 — Types, Syntax & Promises](./check-4).

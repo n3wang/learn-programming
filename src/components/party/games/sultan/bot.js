@@ -6,7 +6,7 @@
  */
 
 import {DISTRICT, EVENTS, charOf} from './data';
-import {acting, allowsDupDistricts, bidCap, canBid, canBuild, canDatePair, canFormMarriage, canPick, canSoftCommand, canSoftReserve, canUseEvent, collapseCoupleBids, conquestTargets, diceHasPlayer, extravaganceTotal, generalTargets, hasBid, hiddenPlayers, isOut, marriageBundle, meetsTier, commandFor, nameableNumbers, officialTargets, partnersOf, picksLeft, pyrrhicRefuseCost, quizLeft, softReady, statOf, waitingOn} from './rules';
+import {acting, allowsDupDistricts, bidCap, canBid, canBuild, canDatePair, canFormMarriage, canPick, canSoftCommand, canSoftReserve, canUseEvent, collapseCoupleBids, conquestTargets, diceHasPlayer, duelBusy, extravaganceTotal, generalTargets, hasBid, hiddenPlayers, isOut, lotsFor, marriageBundle, meetsTier, commandFor, nameableNumbers, officialTargets, partnersOf, picksLeft, pyrrhicRefuseCost, quizLeft, softReady, statOf, waitingOn} from './rules';
 
 const pick = (list, rng) => list[Math.floor(rng() * list.length)];
 const costOf = (s, uid) => DISTRICT[s.cards[uid]].cost;
@@ -74,9 +74,10 @@ export function botMove(s, id, rng) {
     const cap = bidCap(s, id);
     const seen = new Set();
     const primaries = [];
-    for (const k of s.auction.lots) {
+    const mine = lotsFor(s, id);
+    for (const k of mine) {
       if (seen.has(k)) continue;
-      const group = marriageBundle(s, k).filter((x) => s.auction.lots.includes(x));
+      const group = marriageBundle(s, k).filter((x) => mine.includes(x));
       group.forEach((x) => seen.add(x));
       const primary = [...group].sort((a, b) => (charOf(a).n ?? 99) - (charOf(b).n ?? 99) || String(a).localeCompare(String(b)))[0];
       if (primary) primaries.push(primary);
@@ -88,7 +89,7 @@ export function botMove(s, id, rng) {
       bids[lots[0]] = first;
       if (cap - first > 0 && lots[1]) bids[lots[1]] = cap - first;
     }
-    return {action: 'bid', bids: collapseCoupleBids(s, bids, s.auction.lots)};
+    return {action: 'bid', bids: collapseCoupleBids(s, bids, mine)};
   }
   if (s.phase === 'draft') {
     if (picksLeft(s, id) < 1) return null;
@@ -98,7 +99,7 @@ export function botMove(s, id, rng) {
   if (s.phase === 'pyrrhic') {
     const ev = commandFor(s, id, 'pyrrhic');
     const foes = s.seats.filter((p) => p !== id && s.hold[p].length);
-    if (canUseEvent(s, id, ev) && foes.length && rng() < 0.85) return {action: 'challenge', target: pick(foes, rng)};
+    if (!duelBusy(s) && canUseEvent(s, id, ev) && foes.length && rng() < 0.85) return {action: 'challenge', target: pick(foes, rng)};
     return null;
   }
   if (s.phase !== 'call' || !s.turn) return null;
@@ -253,7 +254,7 @@ export function autopilotMove(s, id, rng) {
     const i = qs.findIndex((q) => !q.state);
     if (i >= 0) return {action: 'quiz', index: i, value: ''};
     // Bids are paid from the treasure, so an absent player's gold is never bid:
-    // pass (same 1-coin fee as no bid at all, and the auction can close early).
+    // pass (free, and the auction can close early).
     return {action: 'bid', bids: {}};
   }
   if (s.phase !== 'call' || !s.turn) return null;

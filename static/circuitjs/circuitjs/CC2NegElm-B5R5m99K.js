@@ -1,0 +1,1 @@
+import{t as e}from"./CC2Elm-CRb_Qlsv.js";var CC2NegElm=class extends e{constructor(e,t){super(e,t,-1)}getDumpClass(){return e}};export{CC2NegElm};

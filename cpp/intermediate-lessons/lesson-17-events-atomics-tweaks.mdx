@@ -1,0 +1,458 @@
+---
+sidebar_position: 17
+title: "17. Concurrency II: Events, Atomics & Modern Tweaks"
+---
+
+# 17. Concurrency II: Events, Atomics & Modern Tweaks
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapters 7–8, Items 39–42). The explanations, examples and exercises are our own. All code compiles as C++14 and links with the thread library.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The last lesson of the track has two halves. The first finishes concurrency: how one thread tells another that "something happened" (Item 39), and the difference between `std::atomic` and `volatile` (Item 40). The second collects two **tweaks** that change everyday code: when to pass by value (Item 41) and when to *emplace* instead of *insert* (Item 42).
+
+---
+
+## Item 39 — Consider `void` futures for one-shot event communication
+
+A thread often needs to wait until another thread signals "go". Three ways:
+
+<PracticeTable>
+
+| Way | Problem |
+| --- | --- |
+| **condition variable** | needs a mutex, a lock, and a flag, because a *notify before the wait* is lost and a *spurious wakeup* is allowed |
+| **polling an `atomic<bool>`** | burns CPU (or sleeps and adds latency) |
+| <Hl c="green">`promise<void>` / `future<void>`</Hl> | the signal **is** the shared state: no lock, no flag, no lost notify |
+
+</PracticeTable>
+
+```cpp
+std::promise<void> ready;                 // detecting thread:    ready.set_value();
+std::future<void>  go = ready.get_future();   // reacting thread: go.wait();
+```
+
+- It is **one-shot**: a promise can be set once; a second `set_value` throws.
+- To release **many** waiting threads, turn the future into a `shared_future` with `.share()` and give each thread a copy.
+- A future / promise pair needs a heap-allocated shared state, so don't use it for events that repeat.
+
+---
+
+## Item 40 — Use `std::atomic` for concurrency, `volatile` for special memory
+
+These two are **unrelated**, even though both are "don't let the compiler assume"-keywords.
+
+| | `std::atomic<T>` | `volatile T` |
+| --- | --- | --- |
+| **purpose** | sharing data between threads | memory where **every read and write matters** (hardware registers, memory-mapped I/O) |
+| <Hl c="green">read-modify-write is indivisible</Hl> | yes: `++counter` can't lose updates | <Hl c="red">no:</Hl> `++v` is read, add, write, and threads interleave |
+| <Hl c="green">prevents reordering</Hl> | yes, by default (sequentially consistent) | <Hl c="red">no guarantees for other threads</Hl> |
+| copyable | <Hl c="red">no:</Hl> copy constructor and assignment are deleted | yes |
+| compiler may remove "redundant" accesses | may merge in some cases (semantics preserved) | <Hl c="green">never</Hl> |
+
+A data race on a plain or `volatile` variable is **undefined behavior**. Use `volatile` only for special memory, and `std::atomic` for threads. (They do combine: `volatile std::atomic<int>` for an atomic hardware register.)
+
+---
+
+## Item 41 — Consider pass by value for copyable parameters that are cheap to move and always copied
+
+Many "setter" functions copy their argument into a member. The classic C++98 shape was `const T&`. C++11 gave you two more choices:
+
+| Approach | `lvalue` argument | `rvalue` argument |
+| --- | --- | --- |
+| `f(const T&)` | 1 copy | 1 copy |
+| two overloads `f(const T&)` / `f(T&&)` | 1 copy | 1 move |
+| <Hl c="purple">`f(T t) { m = std::move(t); }`</Hl> | 1 copy + 1 move | **2 moves** |
+
+By value costs **one extra move**. That is fine when a move is cheap, and you get **one function** and no template.
+
+Use it only if all of these hold:
+
+1. the type is **copyable** (otherwise take it by `T&&`);
+2. a move is **cheap** (not `std::array<T, 1000>`);
+3. the argument is **always copied** (a conditional copy would pay for nothing);
+4. the argument is a **concrete type**, never a base class: by value from a `Derived` argument is **slicing**.
+
+Also remember: assigning into an existing `std::string` member with `const std::string&` can **reuse its buffer**. A by-value parameter always allocates its own.
+
+---
+
+## Item 42 — Consider emplacement instead of insertion
+
+<LessonFigure src="/img/cpp-intermediate/emplace-vs-push.svg" alt="push_back of a string literal builds a temporary and moves it; emplace_back builds the string inside the vector" caption="emplace_back passes the arguments to the constructor, directly in the container's memory" maxWidth={720} />
+
+`push_back(x)` takes an object of the element type, so a string literal first becomes a temporary `std::string`. `emplace_back(args...)` forwards `args` to the constructor **at the final location**.
+
+Emplacement is usually faster when **all three** are true:
+
+1. the new element is **constructed** in the container (not assigned over an existing one, as `vector::insert` in the middle often does);
+2. the arguments are **not already** the element type;
+3. the container won't **reject a duplicate** (`set`, `map`): to detect one, many implementations build the node first, so you pay either way.
+
+Two pitfalls:
+
+- <Hl c="red">Resource safety:</Hl> `vector<shared_ptr<W>> v; v.emplace_back(new W);` The raw pointer is not owned until the `shared_ptr` is built *inside* the vector; if the vector's reallocation throws first, `W` leaks. Make the owner yourself: `v.push_back(std::shared_ptr<W>(new W));` (or use `make_shared`).
+- <Hl c="red">`explicit` constructors:</Hl> `push_back(nullptr)` into a `vector<std::regex>` **doesn't compile** (conversion is explicit). `emplace_back(nullptr)` does (direct initialization) and crashes at run time.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="One-shot event with promise<void>"
+  heading="Exercise: One-shot event with promise<void>"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`The worker must not print until main signals it. Use the promise/future pair:
+
+• in the worker: go.wait(); then print "worker: go"
+• in main: ready.set_value(); to send the signal
+
+The output order is then always: main: signalling, worker: go, main: done.`}
+  sampleLog={`main: signalling
+worker: go
+main: done`}
+  starter={`void run() {
+    std::promise<void> ready;
+    std::future<void> go = ready.get_future();
+    std::thread worker([&go] {
+        // TODO: wait for the signal, then print "worker: go"
+    });
+    cout << "main: signalling" << endl;
+    // TODO: send the signal
+    worker.join();
+    cout << "main: done" << endl;
+}
+`}
+  wrapPrefix={`#include <future>
+#include <iostream>
+#include <thread>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    run();
+    return 0;
+}
+`}
+  hint={`go.wait(); cout << "worker: go" << endl;   and   ready.set_value();`}
+  solution={`void run() {
+    std::promise<void> ready;
+    std::future<void> go = ready.get_future();
+    std::thread worker([&go] {
+        go.wait();
+        cout << "worker: go" << endl;
+    });
+    cout << "main: signalling" << endl;
+    ready.set_value();
+    worker.join();
+    cout << "main: done" << endl;
+}
+`}
+  sourceChecks={[{name: 'waits', pattern: 'go\\.(wait|get)\\s*\\(\\s*\\)', must: true, hint: 'go.wait();'}, {name: 'signals', pattern: 'ready\\.set_value\\s*\\(\\s*\\)', must: true, hint: 'ready.set_value();'}]}
+  tests={[{"name": "ordered by the event", "equals": "main: signalling\nworker: go\nmain: done"}]}
+/>
+
+<CodeExercise
+  title="An atomic counter"
+  heading="Exercise: An atomic counter"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Four threads each add 1 to counter a thousand times. With a plain int, ++counter is read, add, write: updates can be lost, and it is a data race (undefined behavior).
+
+Make counter a std::atomic<int>. Then ++counter is one indivisible operation and the total is always 4000.`}
+  sampleLog={`counter 4000`}
+  starter={`int counter = 0;                       // TODO: atomic
+
+void work() {
+    for (int i = 0; i < 1000; ++i) {
+        ++counter;
+    }
+}
+`}
+  wrapPrefix={`#include <atomic>
+#include <iostream>
+#include <thread>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    std::vector<std::thread> pool;
+    for (int i = 0; i < 4; ++i) {
+        pool.emplace_back(work);
+    }
+    for (auto& t : pool) t.join();
+    cout << "counter " << counter << endl;
+    return 0;
+}
+`}
+  hint="std::atomic<int> counter(0);"
+  solution={`std::atomic<int> counter(0);
+
+void work() {
+    for (int i = 0; i < 1000; ++i) {
+        ++counter;
+    }
+}
+`}
+  sourceChecks={[{name: 'atomic counter', pattern: 'std::atomic\\s*<\\s*int\\s*>\\s+counter', must: true, hint: 'std::atomic<int> counter(0);'}, {name: 'not volatile', pattern: 'volatile', must: false, hint: 'volatile does not make ++ atomic'}]}
+  tests={[{"name": "no lost updates", "equals": "counter 4000"}]}
+/>
+
+<CodeExercise
+  title="Release many threads with one event"
+  heading="Exercise: Release many threads with one event"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Three workers wait for the same start signal. A plain future can be waited on by only one thread, so share it:
+
+std::shared_future<void> gate = start.get_future().share();
+
+Each thread gets its own COPY of gate (the lambda captures it by value). When main calls start.set_value(), all three are released. released() returns how many ran.`}
+  sampleLog={`released 3`}
+  starter={`int released() {
+    std::promise<void> start;
+    std::shared_future<void> gate;                    // TODO: initialize from start
+    std::atomic<int> count(0);
+    std::vector<std::thread> pool;
+    for (int i = 0; i < 3; ++i) {
+        pool.emplace_back([gate, &count] {
+            gate.wait();
+            ++count;
+        });
+    }
+    start.set_value();
+    for (auto& t : pool) t.join();
+    return count.load();
+}
+`}
+  wrapPrefix={`#include <atomic>
+#include <future>
+#include <iostream>
+#include <thread>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << "released " << released() << endl;
+    return 0;
+}
+`}
+  hint="std::shared_future<void> gate = start.get_future().share();"
+  solution={`int released() {
+    std::promise<void> start;
+    std::shared_future<void> gate = start.get_future().share();
+    std::atomic<int> count(0);
+    std::vector<std::thread> pool;
+    for (int i = 0; i < 3; ++i) {
+        pool.emplace_back([gate, &count] {
+            gate.wait();
+            ++count;
+        });
+    }
+    start.set_value();
+    for (auto& t : pool) t.join();
+    return count.load();
+}
+`}
+  sourceChecks={[{name: 'share()', pattern: '\\.share\\s*\\(\\s*\\)', must: true, hint: 'start.get_future().share()'}]}
+  tests={[{"name": "all three released", "equals": "released 3"}]}
+/>
+
+<CodeExercise
+  title="Pass by value, then move"
+  heading="Exercise: Pass by value, then move"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Widget::addTag always copies its argument into the vector, and Text is cheap to move. Rewrite it as ONE function that takes the parameter BY VALUE and moves it into the vector: tags.push_back(std::move(t)).
+
+Expected cost: an lvalue argument costs 1 copy + 1 move, an rvalue argument costs 2 moves (and no copy).`}
+  sampleLog={`lvalue: copies 1 moves 1
+rvalue: copies 0 moves 2`}
+  starter={`class Widget {
+    std::vector<Text> tags;
+public:
+    Widget() { tags.reserve(4); }
+    void addTag(const Text& t) { tags.push_back(t); }          // TODO
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+struct Text {
+    static int copies, moves;
+    string s;
+    Text(const char* c = "") : s(c) {}
+    Text(const Text& o) : s(o.s) { ++copies; }
+    Text(Text&& o) noexcept : s(std::move(o.s)) { ++moves; }
+};
+int Text::copies = 0;
+int Text::moves = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    Widget w;
+    Text a("a"), b("b");
+    Text::copies = Text::moves = 0;
+    w.addTag(a);
+    cout << "lvalue: copies " << Text::copies << " moves " << Text::moves << endl;
+    Text::copies = Text::moves = 0;
+    w.addTag(std::move(b));
+    cout << "rvalue: copies " << Text::copies << " moves " << Text::moves << endl;
+    return 0;
+}
+`}
+  hint="void addTag(Text t) { tags.push_back(std::move(t)); }"
+  solution={`class Widget {
+    std::vector<Text> tags;
+public:
+    Widget() { tags.reserve(4); }
+    void addTag(Text t) { tags.push_back(std::move(t)); }
+};
+`}
+  sourceChecks={[{name: 'by value', pattern: 'addTag\\s*\\(\\s*Text\\s+\\w+\\s*\\)', must: true, hint: 'void addTag(Text t)'}, {name: 'moves into member', pattern: 'push_back\\s*\\(\\s*std::move', must: true, hint: 'tags.push_back(std::move(t))'}]}
+  tests={[{"name": "extra move, no extra copy", "equals": "lvalue: copies 1 moves 1\nrvalue: copies 0 moves 2"}]}
+/>
+
+<CodeExercise
+  title="emplace_back saves the temporary"
+  heading="Exercise: emplace_back saves the temporary"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Text has a constructor taking const char*. push_back("hi") first builds a temporary Text, then moves it into the vector (1 move). emplace_back("hi") passes the literal to the constructor and builds the Text directly in the vector (0 moves).
+
+Change addEmplace to use emplace_back.`}
+  sampleLog={`push_back moves 1
+emplace_back moves 0`}
+  starter={`void addPush(std::vector<Text>& v) { v.push_back("hi"); }
+
+void addEmplace(std::vector<Text>& v) {
+    v.push_back("hi");                  // TODO
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+struct Text {
+    static int moves;
+    string s;
+    Text(const char* c) : s(c) {}
+    Text(const Text& o) : s(o.s) {}
+    Text(Text&& o) noexcept : s(std::move(o.s)) { ++moves; }
+};
+int Text::moves = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    std::vector<Text> v;
+    v.reserve(2);
+    Text::moves = 0;
+    addPush(v);
+    cout << "push_back moves " << Text::moves << endl;
+    Text::moves = 0;
+    addEmplace(v);
+    cout << "emplace_back moves " << Text::moves << endl;
+    return 0;
+}
+`}
+  hint={`v.emplace_back("hi");`}
+  solution={`void addPush(std::vector<Text>& v) { v.push_back("hi"); }
+
+void addEmplace(std::vector<Text>& v) {
+    v.emplace_back("hi");
+}
+`}
+  sourceChecks={[{name: 'emplace_back', pattern: 'emplace_back\\s*\\(\\s*"hi"\\s*\\)', must: true, hint: 'v.emplace_back("hi");'}]}
+  tests={[{"name": "no temporary to move", "equals": "push_back moves 1\nemplace_back moves 0"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-17-events"
+  title="Events, atomics and tweaks check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-17-events-atomics-tweaks/void-future',
+      prompt: 'What is the advantage of promise<void> / future<void> over a condition variable for a one-shot event?',
+      choices: ['It can be signalled many times', 'No mutex or flag is needed, and a signal sent before the wait is not lost', 'It uses less memory', 'It runs in the same thread'],
+      answer: 1,
+      why: 'The shared state records that the event happened, so the order of "set" and "wait" doesn\'t matter. The cost: it works once.',
+    },
+    {
+      diagram: 'cpp/lesson-17-events-atomics-tweaks/cv-lost',
+      prompt: 'Why does a condition-variable wait usually also check a flag?',
+      choices: ['Because notify costs a lot', 'A notification sent before the waiter starts waiting is lost, and wakeups may be spurious', 'Flags make it faster', 'It is required by the compiler'],
+      answer: 1,
+      why: 'The flag is the real state; the condition variable only wakes you up to look at it.',
+    },
+    {
+      diagram: 'cpp/lesson-17-events-atomics-tweaks/atomic-vs-volatile',
+      prompt: 'Two threads each run ++x 1000 times. Which type of x always ends at 2000?',
+      choices: ['int', 'volatile int', 'std::atomic<int>', 'const int'],
+      answer: 2,
+      why: 'Only the atomic makes the read-add-write one indivisible step. volatile only stops the compiler from removing accesses.',
+    },
+    {
+      diagram: 'cpp/lesson-17-events-atomics-tweaks/volatile-use',
+      prompt: 'What is volatile actually for?',
+      choices: ['Sharing variables between threads', 'Memory where every access has an effect, such as a hardware register', 'Making a variable thread-local', 'Speeding up loops'],
+      answer: 1,
+      why: 'volatile tells the compiler "do not drop or merge these reads and writes". It says nothing about threads.',
+    },
+    {
+      diagram: 'cpp/lesson-17-events-atomics-tweaks/atomic-copy',
+      prompt: 'std::atomic<int> a(1);   std::atomic<int> b = a;   What happens?',
+      choices: ['b is a copy', 'Compile error: atomics can not be copied', 'b shares the storage with a', 'Undefined behavior'],
+      answer: 1,
+      why: 'Copying two variables atomically is not possible, so the copy operations are deleted. Use b.store(a.load()).',
+    },
+    {
+      diagram: 'cpp/lesson-17-events-atomics-tweaks/by-value-cost',
+      prompt: 'A setter takes its string by value and moves it into a member. What does a call with an lvalue cost?',
+      choices: ['1 copy', '1 move', '1 copy and 1 move', '2 copies'],
+      answer: 2,
+      why: 'The parameter is copy-constructed from the lvalue, then moved into the member. With an rvalue it is two moves.',
+    },
+    {
+      diagram: 'cpp/lesson-17-events-atomics-tweaks/slicing',
+      prompt: 'void f(Base b);   Derived d;   f(d);   What is the problem?',
+      choices: ['Nothing', 'Slicing: only the Base part is copied and the derived data is lost', 'It does not compile', 'f runs twice'],
+      answer: 1,
+      why: 'Pass-by-value is for concrete types you copy. For polymorphic types take a reference or pointer.',
+    },
+    {
+      diagram: 'cpp/lesson-17-events-atomics-tweaks/emplace-leak',
+      prompt: 'vector<shared_ptr<W>> v;   v.emplace_back(new W);   What is the risk?',
+      choices: ['None', 'If the vector throws while reallocating, W leaks, because no shared_ptr owns it yet', 'It makes two shared_ptr to W', 'It does not compile'],
+      answer: 1,
+      why: 'Wrap it yourself: v.push_back(std::shared_ptr<W>(new W)) (or make_shared) so ownership starts before any further allocation.',
+    },
+  ]}
+/>
+
+## Summary
+
+- A <Hl c="purple">`promise<void>`</Hl> is the lightest one-shot signal. `share()` it for many waiters.
+- <Hl c="purple">`std::atomic`</Hl> is for threads, <Hl c="purple">`volatile`</Hl> is for special memory. Atomics can't be copied.
+- Pass by value only for copyable, cheap-to-move, always-copied, non-base types. It costs one extra move.
+- <Hl c="purple">`emplace_back`</Hl> wins when you give it constructor arguments for a new element. Beware raw `new` and `explicit` constructors.
+
+You have now covered all 42 items. Take the last check to put them together.
+
+Next: [Check 6 — Lambdas, Concurrency & Tweaks](./check-6).

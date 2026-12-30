@@ -5,6 +5,10 @@
  * One diagram is `{hook, draw}`. `draw(pen)` runs twice: once with the answer
  * hidden (before) and once revealed (after). See README.md in this folder.
  */
+import {icon} from './icons.js';
+
+export {icon};
+
 const W = 640;
 const H = 250;
 
@@ -47,15 +51,40 @@ export function t(x, y, s, o = {}) {
   return `<text x="${x}" y="${y}" font-size="${z}" fill="${o.c || INK}" text-anchor="${o.a || 'middle'}" font-weight="${o.b ? 700 : 400}" font-family="${o.m ? MONO : SANS}" xml:space="preserve">${esc(s)}</text>`;
 }
 
-/** Rounded box with centered text (\n for lines) that shrinks to fit. */
+/**
+ * Rounded box with centered text (\n for lines) that shrinks to fit.
+ * o.icon adds a miniature (see ICONS.md): above the text, or left of it when
+ * the box is shorter than 64.
+ */
 export function box(x, y, w, h, s = '', style = 'gray', o = {}) {
   const [fill, stroke, ink] = STYLES[style];
   const lines = s ? String(s).split('\n') : [];
-  const z = Math.min(fit(lines, o.z || 15, w - 12, o.m), lines.length ? (h - 4) / (lines.length * 1.24) : 99);
-  const y0 = y + h / 2 - (lines.length - 1) * z * 0.62 + z * 0.35;
+  // the area left for the text
+  let tx = x;
+  let ty = y;
+  let tw = w;
+  let th = h;
+  let picture = '';
+  if (o.icon) {
+    const color = style === 'dark' ? ink : style === 'plain' ? INK : stroke;
+    if (!lines.length || h >= 64) {
+      const size = Math.min(30, h * (lines.length ? 0.3 : 0.6), w - 12);
+      picture = icon(o.icon, x + (w - size) / 2, y + (lines.length ? 8 : (h - size) / 2), size, color);
+      ty = y + size + 8;
+      th = h - size - 10;
+    } else {
+      const size = Math.min(h - 8, 26);
+      picture = icon(o.icon, x + 8, y + (h - size) / 2, size, color);
+      tx = x + size + 10;
+      tw = w - size - 12;
+    }
+  }
+  const z = Math.min(fit(lines, o.z || 15, tw - 12, o.m), lines.length ? (th - 4) / (lines.length * 1.24) : 99);
+  const y0 = ty + th / 2 - (lines.length - 1) * z * 0.62 + z * 0.35;
   return (
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${o.sw || 2}"/>` +
-    lines.map((l, i) => t(x + w / 2, +(y0 + i * z * 1.24).toFixed(1), l, {z, c: o.c || ink, b: 1, m: o.m})).join('')
+    picture +
+    lines.map((l, i) => t(tx + tw / 2, +(y0 + i * z * 1.24).toFixed(1), l, {z, c: o.c || ink, b: 1, m: o.m})).join('')
   );
 }
 
@@ -203,23 +232,31 @@ function makePen(shown) {
       .join('');
   }
 
-  /** Numbered steps for "put these in order" questions: every step is masked. */
+  /**
+   * Numbered steps for "put these in order" questions: every step is masked.
+   * item: 'text' or ['text', icon], where the icon shows what the step leaves
+   * behind (see ICONS.md). It is revealed together with the text.
+   */
   function steps(items) {
-    const cols = items.length > 6 ? 4 : items.length === 4 || items.length === 2 ? 2 : 3;
-    const y0 = items.length <= cols ? 78 : 22; // one row: in the middle
+    const list = items.map((it) => (Array.isArray(it) ? it : [it]));
+    const tall = list.some(([, pic]) => pic); // icons need a taller box
+    const bh = tall ? 106 : 88;
+    const pitch = tall ? 124 : 118;
+    const cols = list.length > 6 ? 4 : list.length === 4 || list.length === 2 ? 2 : 3;
+    const y0 = list.length <= cols ? (tall ? 72 : 78) : tall ? 14 : 22; // one row: in the middle
     const gap = 26;
     const bw = (600 - gap * (cols - 1)) / cols;
-    return items
-      .map((s, i) => {
+    return list
+      .map(([s, pic], i) => {
         const c = i % cols;
         const r = Math.floor(i / cols);
         const x = 20 + c * (bw + gap);
-        const y = y0 + r * 118;
-        const next = i === items.length - 1 ? '' : c < cols - 1
-          ? arrow(x + bw + 2, y + 44, x + bw + gap - 3, y + 44)
-          : curve(`M${x + bw / 2} ${y + 90}V${y + 103}H${20 + bw / 2}V${y + 115}`, INK, {w: 2});
+        const y = y0 + r * pitch;
+        const next = i === list.length - 1 ? '' : c < cols - 1
+          ? arrow(x + bw + 2, y + bh / 2, x + bw + gap - 3, y + bh / 2)
+          : curve(`M${x + bw / 2} ${y + bh + 2}V${y + bh + (tall ? 8 : 15)}H${20 + bw / 2}V${y + pitch - 3}`, INK, {w: 2});
         return (
-          q(x, y, bw, 88, box(x, y, bw, 88, s, i === items.length - 1 ? 'good' : 'info', {z: cols === 4 ? 17 : 19})) +
+          q(x, y, bw, bh, box(x, y, bw, bh, s, i === list.length - 1 ? 'good' : 'info', {z: cols === 4 ? 17 : 19, icon: pic})) +
           next +
           dot(x + 4, y + 2, INK, 13) +
           t(x + 4, y + 7, i + 1, {z: 14, c: '#fff', b: 1})

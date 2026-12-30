@@ -1,0 +1,1 @@
+import{P as e,o as t}from"./circuitjs-CkcF4Tt3.js";var ACRailElm=class extends t{constructor(t,n){super(t,n,e.WF_AC),this.maxVoltage=120*Math.sqrt(2)}getDumpClass(){return t}getShortcut(){return 0}};export{ACRailElm};

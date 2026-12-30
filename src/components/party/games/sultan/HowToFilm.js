@@ -108,18 +108,18 @@ function caption(scene, lang, goal, madness = false) {
   if (scene === 'math') {
     return cap(
       lang,
-      'Answer the problems. Each one right adds a coin to your purse.',
-      '先答题。每答对一题，钱袋 +1 金币。',
-      'Resuelve los problemas. Cada acierto suma una moneda a tu bolsa.',
+      'Answer the problems. Every 2 right add a coin to your purse.',
+      '先答题。每答对两题，钱袋 +1 金币。',
+      'Resuelve los problemas. Cada 2 aciertos suman una moneda a tu bolsa.',
     );
   }
   if (scene === 'secret') return cap(lang, 'Bid any of your gold in secret. Highest wins. A tie goes to the crown.', '用自己的金币暗拍（可出全部）。最高得。平局归王冠。', 'Puja con tu oro en secreto (toda tu bolsa). Gana la mayor. Empate: corona.');
   if (scene === 'pay') {
     return cap(
       lang,
-      'Only the winner pays from their gold. Pass costs 1 coin.',
-      '只有赢家从钱袋付钱。不出价扣 1 金币。',
-      'Solo paga el ganador de su oro. Pasar cuesta 1 moneda.',
+      'Only the winner pays from their gold. Passing is free.',
+      '只有赢家从钱袋付钱。不出价不花钱。',
+      'Solo paga el ganador de su oro. Pasar es gratis.',
     );
   }
   if (scene === 'citizen') {
@@ -283,10 +283,13 @@ export default function HowToFilm({lang = 'en', settings = {}, onStep}) {
         {step.scene === 'math' ? (
           <div className={styles.filmRow}>
             <span className={styles.filmSum}>{step.n >= 1 ? '4 × 3 = 12' : '4 × 3'}</span>
+            {step.n >= 1 ? <span className={styles.filmSum}>{step.n >= 2 ? '5 + 2 = 7' : '5 + 2'}</span> : null}
             <span className={styles.filmPurse}>
-              {Array.from({length: step.n === 0 ? 0 : step.n === 1 ? 1 : 3}, (_, i) => (
-                <Sprite key={i} path="sultan/token-coin.webp" shape="token" size="22px" />
-              ))}
+              {step.n >= 1 ? (
+                <span style={step.n === 1 ? {filter: 'brightness(0)', opacity: 0.28} : undefined}>
+                  <Sprite path="sultan/token-coin.webp" shape="token" size="22px" />
+                </span>
+              ) : null}
             </span>
           </div>
         ) : null}

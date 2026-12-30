@@ -3,9 +3,272 @@
 
 const fig = (n, caption) => ({src: `/img/ccna/fig-${n}.png`, caption});
 const lcFig = (n, caption) => ({src: `/img/linux-cookbook/fig-${n}.png`, caption});
+const aeFig = (n, caption) => ({src: `/img/applied-electronics/fig-${n}.png`, caption});
+const mechFig = (n, caption) => ({src: `/img/mechanics/fig-${n}.png`, caption});
+const staticsFig = (n, caption) => ({src: `/img/statics/fig-${n}.png`, caption});
 const senal = (n, caption) => ({src: `/img/conducir/senales/${n}.png`, caption});
 
 export const figureMatchPresets = {
+  'ae-mostly-digital': {
+    figures: [
+      aeFig('2-1', 'An op-amp filter drawn above a two-block digital chain.'),
+      aeFig('2-2', 'Three rows, A to C, with the amplifier and converter creeping towards the sensor.'),
+      aeFig('2-3', 'Two feedback loops, one analog and one digital.'),
+      aeFig('2-4', 'Two boards with data lines on top and a raw power block below.'),
+      aeFig('2-6', 'Three properties of a converter joined in a triangle.'),
+      aeFig('2-7', 'Four receiver front ends, numbered Case 1 to Case 4.'),
+      aeFig('2-8', 'A microphone path and a loudspeaker path.'),
+      aeFig('2-9', 'Sensor, gain, one more stage, then the converter, in a single row.'),
+    ],
+  },
+  'ae-controllers': {
+    figures: [
+      aeFig('2-10', 'One controller, three stepper motors and their home sensors.'),
+      aeFig('2-11', 'A grid of blocks around a CPU, with cache and two high-speed links.'),
+      aeFig('2-12', 'A grid of blocks around a CPU, with memory, converters and serial ports.'),
+      aeFig('2-13', 'Two boards side by side, 16 MHz against 1.5 GHz.'),
+      aeFig('2-14', 'A large fast core stacked on a microcontroller.'),
+      aeFig('2-16', 'A stack: processor, two controller chips, and firmware at the bottom.'),
+      aeFig('2-17', 'A radio front end above one big digital chip, with power and peripherals around it.'),
+    ],
+  },
+  'ae-architectures': {
+    figures: [
+      aeFig('2-18', 'A battery, a row of keys, one chip and a diode that emits.'),
+      aeFig('2-19', 'One generic controller with switches, relays, lamps and a display.'),
+      aeFig('2-20', 'Belts that each have their own controller, unconnected.'),
+      aeFig('2-21', 'A boss controller above one controller per axis.'),
+      aeFig('2-22', 'The data passes straight through the controller.'),
+      aeFig('2-23', 'The data passes beside the controller, which only supervises.'),
+      aeFig('2-24', 'A transmitter and a receiver for wireless sound.'),
+      aeFig('2-25', 'A controller with its peripherals and the number of wires to each.'),
+    ],
+  },
+  'ae-data-dsp': {
+    figures: [
+      aeFig('2-27', 'A second engine that moves data over its own path to memory and ports.'),
+      aeFig('2-28', 'One filter drawn as circuitry and as a program.'),
+      aeFig('2-29', 'Two streams of samples, the second one shifted in time.'),
+      aeFig('2-30', 'Slow and fast data entering the same processing block, with two bullet lists.'),
+    ],
+  },
+  'mech-bending': {
+    figures: [
+      mechFig('5-1', 'A cantilever shown straight and then deflected.'),
+      mechFig('5-2', 'Two short beams bent opposite ways, with the signs of moment and curvature.'),
+      mechFig('5-3', 'A beam segment in pure bending and an arbitrary symmetric cross-section.'),
+      mechFig('5-4', 'Triangular stress distributions above and below the neutral axis.'),
+      mechFig('5-5', 'A rectangular section beside a circular one.'),
+      mechFig('5-6', 'A loaded beam with an overhang above its bending moment diagram.'),
+      mechFig('5-7', 'A channel section divided into three areas.'),
+    ],
+  },
+  'mech-shear': {
+    figures: [
+      mechFig('6-1', 'A loaded beam and the moment and shear at one cut.'),
+      mechFig('6-2', 'A three-dimensional block showing shear on an element.'),
+      mechFig('6-3', 'A rectangular section with its parabolic shear diagram.'),
+      mechFig('6-4', 'A solid circular section with shear arrows along the neutral axis.'),
+      mechFig('6-5', 'A circular section with an inner and an outer radius.'),
+      mechFig('6-6', 'A wide-flange section beside the shear diagram of its web.'),
+      mechFig('6-7', 'A T section with numbered dimensions.'),
+    ],
+  },
+  'mech-shear-moment': {
+    figures: [
+      mechFig('7-1', 'A short element with shear and moment on both faces.'),
+      mechFig('7-2', 'A simple beam with one load and its two diagrams.'),
+      mechFig('7-3', 'A beam with an overhang and several loads, with its diagrams.'),
+      mechFig('7-4', 'Five cantilevers with different loadings and their wall reactions.'),
+      mechFig('7-5', 'Four cuts of one beam, each with an unknown shear and moment.'),
+    ],
+  },
+  'mech-columns': {
+    figures: [
+      mechFig('8-1', 'Four buckled shapes under different end supports.'),
+      mechFig('8-2', 'Failure stress plotted against slenderness ratio.'),
+      mechFig('8-3', 'A single solid rectangle with its two axes.'),
+      mechFig('8-4', 'Two round rods side by side, and a bar standing on a rod.'),
+    ],
+  },
+  'mech-vessels': {
+    figures: [
+      mechFig('9-1', 'A nozzle through a shell, with the zone that counts as reinforcement.'),
+      mechFig('9-2', 'A calculation sheet beside a whole vessel.'),
+      mechFig('9-3', 'Two welded junctures drawn in section.'),
+      {src: '/img/mechanics/table-9-3.png', caption: 'Thickness formulas for shells and heads.'},
+      {src: '/img/mechanics/table-9-2.png', caption: 'Allowable stresses of steels against temperature.'},
+    ],
+  },
+  'mech-axial-torsion': {
+    figures: [
+      mechFig('10-1', 'A bar drawn before and after stretching.'),
+      mechFig('10-2', 'A bar of varying diameter with two marked sections.'),
+      mechFig('10-3', 'A plain bar pulled at both ends.'),
+      mechFig('10-4', 'Steel and aluminium segments in series between walls.'),
+      mechFig('10-5', 'A length of shaft before and after twisting.'),
+      mechFig('10-6', 'One circular cross-section with an area element.'),
+      mechFig('10-7', 'A stepped shaft fixed at both ends with an applied torque.'),
+    ],
+  },
+  'mech-fracture': {
+    figures: [
+      mechFig('11-1', 'Two design approaches, one with two variables and one with three.'),
+      mechFig('11-2', 'A wide plate with a central crack, pulled top and bottom.'),
+      mechFig('11-3', 'The stresses on an element just ahead of a crack tip.'),
+      mechFig('11-4', 'A flaw growing with time until failure.'),
+      mechFig('11-5', 'Failure stress against toughness, with three regimes.'),
+    ],
+  },
+  'mech-reactions': {
+    figures: [
+      mechFig('4-1', 'A bolted connection between a column and a beam, with its pin model.'),
+      mechFig('4-2', 'A real beam on a column and a wall, redrawn with a pin and a roller.'),
+      mechFig('4-3', 'Five structures whose reactions equilibrium alone can find.'),
+      mechFig('4-4', 'Four structures with more reactions than equations can find.'),
+      mechFig('4-5', 'Three arrangements that can still move.'),
+      mechFig('4-6', 'A two-member frame and its free-body diagrams.'),
+    ],
+  },
+  'statics-centroids': {
+    figures: [
+      staticsFig('2-1', 'A beam whose distributed load p(x) is replaced by one force.'),
+      staticsFig('2-2', 'An irregular area with one small element dA and the centroid marked.'),
+      staticsFig('2-3', 'A curve swept about an axis to form a surface.'),
+      staticsFig('2-4', 'A flat area swept about an axis to form a solid.'),
+      staticsFig('2-5', 'A triangle cut into a horizontal strip to integrate for its centroid.'),
+      staticsFig('2-6', 'A composite shape: semicircle, rectangle and triangle.'),
+      staticsFig('2-7', 'A cone divided at half its height.'),
+      staticsFig('2-8', 'The shaded region between two semicircles.'),
+      staticsFig('2-9', 'A half torus shown in two views with a thin slice.'),
+      staticsFig('2-10', 'A curved cantilever with bending and twisting moments at one section.'),
+    ],
+  },
+  'statics-inertia': {
+    figures: [
+      staticsFig('3-1', 'Pressure, bending and torsion, each growing with distance from an axis.'),
+      staticsFig('3-2', 'An area element at x and y, a distance r from the origin.'),
+      staticsFig('3-3', 'An area redrawn as strips and a ring at the radius of gyration.'),
+      staticsFig('3-4', 'Centroidal axes and a second pair of axes parallel to them.'),
+      staticsFig('3-5', 'Two pairs of axes turned by an angle about the same origin.'),
+      staticsFig('3-6', 'A solid body, one mass element and the axis it turns about.'),
+      staticsFig('3-7', 'A thin plate of thickness t with its three axes.'),
+      staticsFig('3-8', 'A mass element with its distance to each of three axes.'),
+    ],
+  },
+  'ae-differential': {
+    figures: [
+      aeFig('3-1', 'A single link with arrows showing where trouble gets in.'),
+      aeFig('3-2', 'A single-wire link drawn above a two-wire one.'),
+      aeFig('3-4', 'One gate feeding five others along a branching wire.'),
+      aeFig('3-5', 'Loads gathered into two tight groups on one line with a side branch.'),
+      aeFig('3-6', 'One sender, one receiver and a resistor at the far end.'),
+      aeFig('3-7', 'Two senders, each with its own line to its own group.'),
+    ],
+  },
+  'ae-lines': {
+    figures: [
+      aeFig('3-8', 'Four edges, from ideal to sloped and unequal.'),
+      aeFig('3-9', 'A step that reaches the far end later than it left.'),
+      aeFig('3-10', 'A ramp that looks almost the same at both ends.'),
+      aeFig('3-11', 'A sharp step that differs clearly between the two ends.'),
+      aeFig('3-12', 'A table of trace values with a chain of small segments.'),
+      aeFig('3-13', 'Three edge speeds compared, with a two-resistor ending.'),
+    ],
+  },
+  'ae-clocks': {
+    figures: [
+      aeFig('3-15', 'One buffer, nine loads and a branch in the middle of the run.'),
+      aeFig('3-16', 'One buffer and two separate terminated lines.'),
+      aeFig('3-17', 'Three buffers, one line to each group.'),
+      aeFig('3-19', 'Several ways to shift an edge in time.'),
+      aeFig('3-20', 'A clock sent to three groups over wire pairs.'),
+    ],
+  },
+  'ae-serial': {
+    figures: [
+      aeFig('3-21', 'Two wires compared with a whole bus of them.'),
+      aeFig('3-22', 'A frame with an arrow at its first falling edge.'),
+      aeFig('3-23', 'A square wave over a row of data cells.'),
+      aeFig('3-24', 'Three traces: a square wave, bits, and an edge-coded version.'),
+      aeFig('3-25', 'A chain of blocks that rebuilds timing from the data.'),
+      aeFig('3-27', 'Four ways to arrange talkers and listeners.'),
+      aeFig('3-28', 'One-way, taking turns, and both ways at once.'),
+    ],
+  },
+  'ae-buses': {
+    figures: [
+      aeFig('3-29', 'Two boxes with two crossing connections.'),
+      aeFig('3-31', 'Many chips on two shared wires with resistors to the supply.'),
+      aeFig('3-32', 'A long frame over a clock that pulses once per bit.'),
+      aeFig('3-33', 'One controlling chip wired to two others with separate selects.'),
+      aeFig('3-34', 'A select line, a clock and two data streams.'),
+      aeFig('3-35', 'A sending block and a receiving block joined by one pair.'),
+    ],
+  },
+  'ae-cables': {
+    figures: [
+      aeFig('3-36', 'Two tall connectors joined by nine labelled lines.'),
+      aeFig('3-38', 'Four transceivers on a pair with a resistor at each end.'),
+      aeFig('3-39', 'Four microcontrollers hanging on a terminated pair.'),
+      aeFig('3-41', 'Four wires, two of them supplying power.'),
+      aeFig('3-43', 'A controller and a storage drive with several ground wires.'),
+      aeFig('3-44', 'Many duplex channels with power and control lines alongside.'),
+      aeFig('3-45', 'Coils at both ends of the pairs.'),
+    ],
+  },
+  'ae-wireless': {
+    figures: [
+      aeFig('3-47', 'Two devices reaching the internet through one box.'),
+      aeFig('3-48', 'One radio in charge of two others.'),
+      aeFig('3-49', 'A mesh of small radios with one in charge.'),
+      aeFig('3-50', 'Three chips threaded one after another on a board.'),
+    ],
+  },
+  'ae-interconnections': {
+    figures: [
+      aeFig('1-1', 'A reference table: Ohm’s law, power, capacitor and inductor equations, Kirchhoff’s laws.'),
+      aeFig('1-2', 'A reference table: decibels, Bode plots, time against frequency domain, filter shapes.'),
+      aeFig('1-3', 'A 10 cm round wire and its model: 0.01 Ω, 100 nH, 2 pF.'),
+      aeFig('1-4', 'A 10 cm PCB trace and its model: 0.03 Ω, 95 nH, 36 pF.'),
+      aeFig('1-5', 'Three blocks: Zsource, Zx to ground, and Zload.'),
+      aeFig('1-6', 'A cable with a source impedance on one end and a terminating impedance on the other.'),
+      aeFig('1-7', 'A solid copper plane next to its model, a grid of inductors and resistors.'),
+      aeFig('1-8', 'A switch and load with inductance in both rails, with spiking supply and ground traces.'),
+      aeFig('1-9', 'Two circuit boards joined by signal, power and ground connections.'),
+      aeFig('1-10', 'One clock driving a chain of inverters, with an impedance between each tap.'),
+    ],
+  },
+  'ae-passive-components': {
+    figures: [
+      aeFig('1-11', 'A capacitor: many parallel branches, then a lumped model with ESL, ESR and leakage.'),
+      aeFig('1-12', 'A V-shaped impedance plot against frequency, with the lowest point marked SRF.'),
+      aeFig('1-13', 'A model with ESL, R, a noise source and EPC, next to the noise voltage formula.'),
+      aeFig('1-14', 'A 1 MΩ resistor with a dashed second resistor around it, labeled dust and humidity.'),
+      aeFig('1-15', 'An inductor and ESR in series, with a capacitance across both.'),
+    ],
+  },
+  'ae-sources-switches': {
+    figures: [
+      aeFig('1-16', 'A fixed voltage source next to one with noise and a series source resistance.'),
+      aeFig('1-17', 'A current source next to one with noise and a parallel source resistance.'),
+      aeFig('1-18', 'A switch model with contact resistance, above a waveform that chatters at both ends.'),
+      aeFig('1-19', 'An ideal amplifier above a model with offsets and noise on both inputs and an output resistance.'),
+      aeFig('1-20', 'An amplifier model with a delay block and a digital output.'),
+    ],
+  },
+  'ae-digital-integrity': {
+    figures: [
+      aeFig('1-21', 'Two inverters, each fed through its own inductors to shared power and ground.'),
+      aeFig('1-22', 'Stacked waveforms: noisy supply and ground rails above signals A, B, C and D.'),
+      aeFig('1-23', 'Two digital systems with separate clocks, and two clock traces sliding apart.'),
+      aeFig('1-24', 'An inverter and AND gate on the same input, with short output pulses.'),
+      aeFig('1-25', 'Three versions of one buffer-to-buffer link, ending with switches and chip capacitance.'),
+      aeFig('1-26', 'A square wave that speeds up, above a rounded copy that shrinks.'),
+      aeFig('1-27', 'A clock driving a 10 cm trace, with an antenna symbol beneath it.'),
+      aeFig('1-28', 'Two parallel lines joined by magnetic coupling and a parasitic capacitance.'),
+    ],
+  },
   'ccna-network-devices': {
     figures: [
       fig('2-1', 'Two offices (Tokyo and New York) joined through the internet cloud. No traffic is drawn and nothing is labeled.'),

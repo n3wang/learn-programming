@@ -3,7 +3,13 @@ import {t, box, line, arrow, curve, cross, tick, dot, person, lock, key, disk, f
 export default {
   'key-only-order': {
     hook: 'Build the new door and walk through it before you lock the old one.',
-    draw: (p) => p.steps(['Create a key pair\nssh-keygen', 'Copy the public key\nssh-copy-id', 'Log in with the key\nto prove it works', 'Passwords off\nthen sshd -t', 'Reload and test\nin a 2nd session']),
+    draw: (p) => p.steps([
+      ['Create a key pair\nssh-keygen', 'key'],
+      ['Copy the public key\nssh-copy-id', 'upload'],
+      ['Log in with the key\nto prove it works', 'login'],
+      ['Passwords off\nthen sshd -t', 'lock'],
+      ['Reload and test\nin a 2nd session', 'reload'],
+    ]),
   },
   'authorized-keys': {
     hook: 'authorized_keys = the guest list on the server.',

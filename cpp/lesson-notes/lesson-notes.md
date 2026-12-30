@@ -15,7 +15,7 @@ C++ is a powerful, general-purpose language that gives you low-level control ove
 | Lesson 2 | If/else conditionals, for/while loops |
 | Lesson 3 | Functions, parameters, return types |
 | Lessons 4–6 | Classes, inheritance, pointers, data structures, templates and the STL |
-| Intermediate 1–8 | Pointers vs references, casts, operators, exceptions and RAII, efficiency, smart pointers, proxies, design ([start here](/cpp/category/-intermediate-lessons)) |
+| Intermediate 1–17 | Pointers vs references, casts, operators, exceptions and RAII, efficiency, smart pointers, proxies, design (1–8); then modern C++11/14: type deduction, `auto`, `nullptr`, enums, `noexcept`/`constexpr`, `unique_ptr`/`shared_ptr`, move and forwarding, lambdas, concurrency (9–17) ([start here](/cpp/category/-intermediate-lessons)) |
 
 ## C++ vs Other Languages
 

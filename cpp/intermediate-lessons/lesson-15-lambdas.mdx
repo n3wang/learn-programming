@@ -1,0 +1,398 @@
+---
+sidebar_position: 15
+title: "15. Lambdas: Captures, Init Capture & bind"
+---
+
+# 15. Lambdas: Captures, Init Capture & bind
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapter 6, Items 31–34). The explanations, examples and exercises are our own. All code compiles as C++14.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+A lambda *expression* is the text `[x](int a) { return a + x; }`. At run time the compiler builds a **closure**: an object of an unnamed class whose members are the captured variables and whose `operator()` is the body. The **capture list** decides what those members are, and that decides whether the closure stays valid.
+
+---
+
+## Item 31 — Avoid default capture modes
+
+<LessonFigure src="/img/cpp-intermediate/closure-capture.svg" alt="A closure with [&] holds a reference into the stack frame and dangles after return; [=] holds a copy" caption="A closure is an object. Its captures are members." maxWidth={720} />
+
+- <Hl c="red">`[&]`</Hl> captures **references**. If the closure outlives the variable (returned, stored in a `std::function`, handed to another thread) the references **dangle**.
+- <Hl c="red">`[=]`</Hl> looks safe ("a copy"), but inside a member function it captures the **`this` pointer**, not the members. Destroy the object and the closure dangles, even though you "copied everything".
+- `[=]` doesn't capture **static** or global variables. The closure reads the live variable each time, which surprises people who think it took a snapshot.
+
+<Hl c="green">Rule:</Hl> list what you capture: `[divisor]`, `[&total]`. In C++14 you can also copy a member explicitly: `[step = step_]`.
+
+---
+
+## Item 32 — Use init capture to move objects into closures
+
+C++14's **init capture** (generalized capture) lets you create a closure member from *any expression*:
+
+```cpp
+auto reader = [p = std::move(ptr)] { return *p; };        // move a unique_ptr into the closure
+auto cached = [v = expensive()]    { return v + 1; };     // compute once, reuse on every call
+```
+
+The name on the left lives **in the closure**; the expression on the right is evaluated **in the enclosing scope**. That makes two cases easy:
+
+1. **Move-only types** (`unique_ptr`, `thread`, `promise`) can't be copied by `[x]`, but can be moved with `[x = std::move(x)]`.
+2. **Compute once**: an expensive value is built when the closure is created, not on every call.
+
+(C++11 had no init capture; the standard workaround was `std::bind`. In C++14 you don't need it.)
+
+<Hl c="orange">Reminder:</Hl> a closure holding a move-only member is itself **move-only**. It can't be stored in `std::function`, which requires copyable callables. Keep it in an `auto` variable or return it with `auto`.
+
+---
+
+## Item 33 — Use `decltype` on `auto&&` parameters to `std::forward` them
+
+A **generic lambda** has `auto` parameters. They behave like template parameters, and `auto&&` is a **universal reference** (Lesson 13). But a lambda has no named `T` to give `std::forward`. Use `decltype(parameter)` instead:
+
+```cpp
+auto relay = [](auto&& arg) { return target(std::forward<decltype(arg)>(arg)); };
+```
+
+Why it works: for an lvalue, `decltype(arg)` is `int&`, so `forward<int&>` returns an lvalue. For an rvalue it is `int` (or `int&&`) and `forward` returns an rvalue. For variadic forwarding: `[](auto&&... args) { return f(std::forward<decltype(args)>(args)...); }`.
+
+---
+
+## Item 34 — Prefer lambdas to `std::bind`
+
+`std::bind` came first; lambdas are better in almost every way:
+
+<PracticeTable>
+
+| | Lambda | `std::bind` |
+| --- | --- | --- |
+| **readability** | the call is written where it happens | placeholders `_1`, `_2` to decode |
+| **when are arguments evaluated?** | <Hl c="green">at each call</Hl>, inside the body | <Hl c="red">once, when you call bind</Hl> (`bind(show, now())` freezes the time) |
+| **overloaded function names** | just call them | need a cast to the exact function-pointer type |
+| **inlining** | the compiler sees the body | a call through a function pointer |
+| **moving arguments in** | init capture (C++14) | stored by copy, passed by lvalue |
+
+</PracticeTable>
+
+In C++14 there is almost no reason left for `std::bind`. (In C++11 its only real uses were move capture and polymorphic function objects, and C++14 lambdas replace both.)
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Capture the parameter, not its address"
+  heading="Exercise: Capture the parameter, not its address"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`makeFilter returns a closure that outlives the call. It uses [&], so the closure holds a reference to the parameter divisor, which is destroyed when makeFilter returns (undefined behavior). The program may even print the right answer by accident. That is exactly what makes this bug dangerous.
+
+Capture divisor BY VALUE and name it: [divisor].`}
+  sampleLog={`multiples of 5: 4`}
+  starter={`std::function<bool(int)> makeFilter(int divisor) {
+    return [&](int x) { return x % divisor == 0; };          // TODO
+}
+`}
+  wrapPrefix={`#include <functional>
+#include <iostream>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    auto f = makeFilter(5);
+    int n = 0;
+    for (int i = 1; i <= 20; ++i) {
+        if (f(i)) ++n;
+    }
+    cout << "multiples of 5: " << n << endl;
+    return 0;
+}
+`}
+  hint="return [divisor](int x) { return x % divisor == 0; };"
+  solution={`std::function<bool(int)> makeFilter(int divisor) {
+    return [divisor](int x) { return x % divisor == 0; };
+}
+`}
+  sourceChecks={[{name: 'explicit by-value capture', pattern: '\\[\\s*divisor\\s*\\]', must: true, hint: '[divisor]'}, {name: 'no default capture', pattern: '\\[\\s*[&=]\\s*[,\\]]', must: false, hint: 'name what you capture'}]}
+  tests={[{"name": "four multiples", "equals": "multiples of 5: 4"}]}
+/>
+
+<CodeExercise
+  title="[=] captures this, not the member"
+  heading="Exercise: [=] captures this, not the member"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Counter::makeIncrementer returns a closure that outlives the Counter. [=] looks like "copy everything", but step_ is a member, so what gets copied is the this pointer. Using the closure after the Counter is gone is undefined behavior (it may happen to print 13 anyway).
+
+Copy the member into the closure with a C++14 init capture: [step = step_].`}
+  sampleLog={`13`}
+  starter={`class Counter {
+    int step_;
+public:
+    explicit Counter(int s) : step_(s) {}
+    std::function<int(int)> makeIncrementer() const {
+        return [=](int x) { return x + step_; };              // TODO
+    }
+};
+`}
+  wrapPrefix={`#include <functional>
+#include <iostream>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    std::function<int(int)> inc;
+    {
+        Counter c(3);
+        inc = c.makeIncrementer();
+    }
+    cout << inc(10) << endl;
+    return 0;
+}
+`}
+  hint="return [step = step_](int x) { return x + step; };"
+  solution={`class Counter {
+    int step_;
+public:
+    explicit Counter(int s) : step_(s) {}
+    std::function<int(int)> makeIncrementer() const {
+        return [step = step_](int x) { return x + step; };
+    }
+};
+`}
+  sourceChecks={[{name: 'no default capture / this', pattern: '\\[\\s*(=|&|this)\\s*[,\\]]', must: false, hint: 'copy the member: [step = step_]'}, {name: 'copies the member', pattern: '\\[\\s*\\w+\\s*=\\s*(this->)?step_\\s*\\]|\\[\\s*\\w+\\s*\\]', must: true, hint: '[step = step_]'}]}
+  tests={[{"name": "closure owns its step", "equals": "13"}]}
+/>
+
+<CodeExercise
+  title="Move a unique_ptr into a closure"
+  heading="Exercise: Move a unique_ptr into a closure"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`makeReader takes ownership of a unique_ptr and returns a closure that reads it. [p] tries to COPY the unique_ptr and does not compile.
+
+Use an init capture that MOVES it in: [p = std::move(p)]. (The returned closure is move-only, which is why the return type is plain auto and not std::function.)`}
+  sampleLog={`42 42`}
+  starter={`auto makeReader(std::unique_ptr<int> p) {
+    return [p]() { return *p; };                 // TODO
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <utility>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    auto r = makeReader(std::make_unique<int>(42));
+    cout << r() << " " << r() << endl;
+    return 0;
+}
+`}
+  hint="return [p = std::move(p)]() { return *p; };"
+  solution={`auto makeReader(std::unique_ptr<int> p) {
+    return [p = std::move(p)]() { return *p; };
+}
+`}
+  sourceChecks={[{name: 'init capture with move', pattern: '\\[\\s*p\\s*=\\s*std::move\\s*\\(\\s*p\\s*\\)\\s*\\]', must: true, hint: '[p = std::move(p)]'}]}
+  tests={[{"name": "closure owns the int", "equals": "42 42"}]}
+/>
+
+<CodeExercise
+  title="Compute once with an init capture"
+  heading="Exercise: Compute once with an init capture"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`compute() is expensive: it counts its calls. makeScaler's closure calls it on EVERY invocation (3 calls here).
+
+Move the call into the capture list so it runs once, when the closure is created: [factor = compute()], then use factor in the body.`}
+  sampleLog={`total 60 compute calls 1`}
+  starter={`auto makeScaler() {
+    return [](int x) { return x * compute(); };            // TODO
+}
+`}
+  wrapPrefix={`#include <iostream>
+using namespace std;
+
+int g_calls = 0;
+int compute() {
+    ++g_calls;
+    return 10;
+}
+
+`}
+  wrapSuffix={`
+int main() {
+    auto f = makeScaler();
+    int total = f(1) + f(2) + f(3);
+    cout << "total " << total << " compute calls " << g_calls << endl;
+    return 0;
+}
+`}
+  hint="return [factor = compute()](int x) { return x * factor; };"
+  solution={`auto makeScaler() {
+    return [factor = compute()](int x) { return x * factor; };
+}
+`}
+  sourceChecks={[{name: 'init capture', pattern: '\\[\\s*\\w+\\s*=\\s*compute\\s*\\(\\s*\\)\\s*\\]', must: true, hint: '[factor = compute()]'}]}
+  tests={[{"name": "one call", "equals": "total 60 compute calls 1"}]}
+/>
+
+<CodeExercise
+  title="Forward through a generic lambda"
+  heading="Exercise: Forward through a generic lambda"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`relay takes an auto&& argument and calls target. Inside the lambda, arg is a named variable, so it is always an lvalue: relay(2) still reports "lvalue".
+
+Forward the argument with its own decltype: std::forward<decltype(arg)>(arg). Then an lvalue stays an lvalue and an rvalue stays an rvalue.`}
+  sampleLog={`lvalue rvalue`}
+  starter={`auto relay = [](auto&& arg) {
+    return target(arg);                       // TODO
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <utility>
+using namespace std;
+
+string target(int&) { return "lvalue"; }
+string target(int&&) { return "rvalue"; }
+
+`}
+  wrapSuffix={`
+int main() {
+    int x = 1;
+    cout << relay(x) << " " << relay(2) << endl;
+    return 0;
+}
+`}
+  hint="return target(std::forward<decltype(arg)>(arg));"
+  solution={`auto relay = [](auto&& arg) {
+    return target(std::forward<decltype(arg)>(arg));
+};
+`}
+  sourceChecks={[{name: 'forward<decltype(arg)>', pattern: 'std::forward\\s*<\\s*decltype\\s*\\(\\s*arg\\s*\\)\\s*>\\s*\\(\\s*arg\\s*\\)', must: true, hint: 'std::forward<decltype(arg)>(arg)'}]}
+  tests={[{"name": "value category survives", "equals": "lvalue rvalue"}]}
+/>
+
+<CodeExercise
+  title="Replace std::bind with a lambda"
+  heading="Exercise: Replace std::bind with a lambda"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`std::bind(report, tick()) evaluates tick() ONCE, when bind is called, and stores the result. So the callback prints "tick 1" three times.
+
+Write the callback as a lambda that calls report(tick()) inside its body. Now tick() runs on each call: tick 1, tick 2, tick 3.`}
+  sampleLog={`tick 1
+tick 2
+tick 3`}
+  starter={`std::function<void()> makeCallback() {
+    return std::bind(report, tick());               // TODO: replace bind
+}
+`}
+  wrapPrefix={`#include <functional>
+#include <iostream>
+using namespace std;
+
+int g_tick = 0;
+int tick() { return ++g_tick; }
+void report(int t) { cout << "tick " << t << endl; }
+
+`}
+  wrapSuffix={`
+int main() {
+    auto cb = makeCallback();
+    cb();
+    cb();
+    cb();
+    return 0;
+}
+`}
+  hint="return [] { report(tick()); };"
+  solution={`std::function<void()> makeCallback() {
+    return [] { report(tick()); };
+}
+`}
+  sourceChecks={[{name: 'no bind', pattern: 'std::bind|\\bbind\\s*\\(', must: false, hint: 'use a lambda'}, {name: 'lambda', pattern: '\\[\\s*\\]', must: true, hint: '[] { report(tick()); }'}]}
+  tests={[{"name": "evaluated per call", "equals": "tick 1\ntick 2\ntick 3"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-15-lambdas"
+  title="Lambda check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-15-lambdas/ref-dangle',
+      prompt: 'A function returns [&](int x) { return x + base; } where base is a local variable. What happens when the closure is called later?',
+      choices: ['It works: the closure keeps base alive', 'The reference dangles: undefined behavior', 'Compile error', 'It copies base at the call'],
+      answer: 1,
+      why: 'A reference capture does not extend lifetime. The local is gone when the function returns.',
+    },
+    {
+      diagram: 'cpp/lesson-15-lambdas/this-capture',
+      prompt: 'Inside a member function, [=] uses a member variable count_. What does the closure actually store?',
+      choices: ['A copy of count_', 'A copy of the this pointer', 'A reference to count_', 'Nothing: members are global'],
+      answer: 1,
+      why: 'Members are reached through this. [=] copies the pointer, so a closure that outlives the object dangles.',
+    },
+    {
+      diagram: 'cpp/lesson-15-lambdas/static-not-captured',
+      prompt: 'static int n = 1;   auto f = [=] { return n; };   n = 2;   What does f() return?',
+      choices: ['1', '2', 'Compile error', 'Undefined behavior'],
+      answer: 1,
+      why: 'Static and global variables are not captured at all. The lambda just names the variable, so it sees the current value.',
+    },
+    {
+      diagram: 'cpp/lesson-15-lambdas/init-capture',
+      prompt: 'Which captures a unique_ptr named p into a closure (C++14)?',
+      choices: ['[p]', '[&p]', '[p = std::move(p)]', '[=]'],
+      answer: 2,
+      why: '[p] and [=] would copy (not allowed). [&p] only refers. The init capture moves the pointer into a new closure member.',
+    },
+    {
+      diagram: 'cpp/lesson-15-lambdas/move-only-function',
+      prompt: 'A closure that owns a unique_ptr is assigned to std::function<int()> in C++14. What happens?',
+      choices: ['It works', 'Compile error: std::function requires a copyable callable', 'It is copied by moving', 'Run-time exception'],
+      answer: 1,
+      why: 'std::function can copy itself, so every callable it stores must be copyable. Keep the closure in an auto variable instead.',
+    },
+    {
+      diagram: 'cpp/lesson-15-lambdas/decltype-forward',
+      prompt: 'Why do you write std::forward<decltype(arg)>(arg) in a generic lambda?',
+      choices: ['A lambda has no template parameter T, and decltype(arg) tells forward whether an lvalue or rvalue was passed', 'decltype makes the code faster', 'It is required by auto', 'To remove const'],
+      answer: 0,
+      why: 'For an lvalue decltype(arg) is T&, for an rvalue it is T. std::forward<...> then keeps the argument\'s category.',
+    },
+    {
+      diagram: 'cpp/lesson-15-lambdas/bind-eval-time',
+      prompt: 'auto cb = std::bind(show, now());   cb();   cb();   How many times is now() called?',
+      choices: ['Twice: once per cb()', 'Once: when bind is called', 'Never', 'Three times'],
+      answer: 1,
+      why: 'bind evaluates its arguments immediately and stores the results. A lambda [] { show(now()); } evaluates on every call.',
+    },
+    {
+      diagram: 'cpp/lesson-15-lambdas/bind-overload',
+      prompt: 'Why is a lambda easier than std::bind with an overloaded function name?',
+      choices: ['Lambdas can not call overloaded functions', 'bind needs a cast to the exact function-pointer type; a lambda just calls the function and overload resolution happens inside', 'bind is deprecated', 'Lambdas are always faster'],
+      answer: 1,
+      why: 'bind(f, ...) has to name one specific f. Inside a lambda body the call f(x) is resolved normally.',
+    },
+  ]}
+/>
+
+## Summary
+
+- Don't use <Hl c="red">`[&]`</Hl> or <Hl c="red">`[=]`</Hl> for closures that may outlive their scope. Name each capture. `[=]` in a member copies `this`.
+- <Hl c="purple">Init capture</Hl> `[x = std::move(x)]` moves things in; `[v = f()]` computes once.
+- Move-only closures can't live in `std::function`. Use `auto`.
+- Use `std::forward<decltype(arg)>(arg)` in generic lambdas.
+- <Hl c="purple">Prefer lambdas to `std::bind`:</Hl> clearer, evaluated per call, overload-friendly and inlinable.
+
+Next: [16. Concurrency I: Tasks, Futures & Threads](./lesson-16-tasks-threads).

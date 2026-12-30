@@ -1,0 +1,184 @@
+---
+sidebar_position: 1
+title: "2.1 A Mostly Digital Design"
+sidebar_label: "2.1 Mostly digital design"
+---
+
+import {noiseBeforeOrAfter} from '@site/src/data/circuits/appliedElectronics';
+
+> **Follows the topics of Chapter 2, "Architecting the System", of Jerry Twomey, _Applied Embedded Electronics: Design Essentials for Robust Systems_ (O'Reilly).** The text, circuits and questions here are written for this course; the numbered figures are from the book. Click a **?** on a figure to check a label from memory.
+
+Architecture is the box-level plan: which parts the system has, which of them is in charge, and how they talk. Get it right and the later circuit work is routine.
+
+## Habits to drop first
+
+- **Simulating the whole board.** Simulate controller code in the development tools, but a first circuit board is cheap and quick, so build it and debug the real thing. Chip design is the opposite case: fabrication is slow and expensive, so chips are simulated heavily. A vendor's development board is the quickest start of all.
+- **Through-hole (leaded) parts.** They are large, unsuited to automated assembly and poor at high frequency. Use surface-mount parts.
+- **Building logic from 7400-series gates.** Put the logic in a programmed device. A single gate still earns its place as a buffer or level shifter.
+
+## Keep analog short
+
+A band-pass filter built from op-amps needs accurate, linear capacitors (four costly film ones in this example), matched resistors, and op-amps that add noise, distortion and offset. An analog-to-digital converter (**ADC**) followed by a digital signal processing (**DSP**) filter is cheap and behaves the same on every unit.
+
+<LessonFigure src="/img/applied-electronics/fig-2-1.png" alt="The same band-pass job: analog circuit above, digital chain below" caption="Figure 2.1: The same band-pass job: analog circuit above, digital chain below" maxWidth={520} cloze={[[41.4,85.4,8.4,9.9],[63.4,85.0,8.0,10.3]]} />
+
+The real world stays analog, so sensors still need care. The rule is to **turn a signal into numbers as close to its source as you can**. A small analog voltage on a long wire collects interference; a digital stream mostly does not.
+
+<LessonFigure src="/img/applied-electronics/fig-2-2.png" alt="Three places to put the amplifier and converter" caption="Figure 2.2: Three places to put the amplifier and converter" maxWidth={640} cloze={[[29.7,77.5,8.0,10.8],[75.6,10.0,7.8,11.2],[75.6,43.8,8.0,11.2],[90.3,10.9,7.5,9.9],[90.3,44.2,7.5,10.3],[90.3,78.0,7.5,10.3]]} />
+
+Case A amplifies after the long run, so the noise picked up on the way is amplified along with the signal. Case B amplifies first. Case C also converts at the sensor, and many sensors now ship with amplifier and ADC inside and a serial port out. Try the difference:
+
+<CircuitSim title="Amplify before the cable, or after it?" circuit={noiseBeforeOrAfter}>
+
+Two identical 10 mV sensors, two identical ×100 amplifiers, the same 10 mV of noise on the cable.
+
+- **Top trace (noise before the amplifier):** noise is amplified too, and is as large as the signal.
+- **Bottom trace (noise after the amplifier):** the same noise is one hundredth of the signal.
+- Raise either **noise** slider and compare how much each output suffers.
+
+</CircuitSim>
+
+The same thinking applies to control. A loop built from analog blocks, with a transfer function forward and another in the feedback path, still lives inside many chips but is rare at system level. A modern loop is mixed: the driver, the device under control (**DUC**) and the sensing stay partly analog, while the decisions are made in software.
+
+<LessonFigure src="/img/applied-electronics/fig-2-3.png" alt="A control loop, analog version and digital version" caption="Figure 2.3: A control loop, analog version and digital version" maxWidth={560} cloze={[[35.2,5.0,9.7,8.4],[37.9,29.3,10.1,8.5],[29.5,50.6,9.8,7.9],[44.3,74.1,10.1,8.5],[21.3,74.4,9.6,7.9],[70.4,5.2,12.4,7.9],[52.4,5.0,13.1,8.5],[51.8,50.4,12.9,8.5],[72.1,50.3,9.5,8.3],[65.7,29.1,13.7,8.3],[65.2,74.2,12.4,8.6]]} />
+
+Between boards, use **differential digital** links with error checking. Each board regulates its own power from a raw DC feed, because every board-to-board connection has impedance and its voltage will move around.
+
+<LessonFigure src="/img/applied-electronics/fig-2-4.png" alt="What connects two boards in one system" caption="Figure 2.4: What connects two boards in one system" maxWidth={480} cloze={[[27.8,0.1,37.3,14.1],[38.6,68.7,20.9,29.8]]} />
+
+<MultipleChoice
+  id="ae2-digitize"
+  title="Where the analog part should end"
+  questions={[
+    {
+      prompt: 'A thermocouple sits 2 m from the controller, in an electrically noisy cabinet. Which arrangement protects the reading best?',
+      choices: [
+        'Run the tiny sensor voltage to the board and amplify it there',
+        'Amplify at the sensor, then send the larger analog voltage',
+        'Amplify and convert at the sensor, then send digital data',
+        'Add a second long wire in parallel with the first',
+      ],
+      answer: 2,
+      why: 'Once the value is a number, noise on the cable no longer changes it, and error checking can catch a damaged frame.',
+      diagram: 'applied-electronics/architecture/quantize-near',
+    },
+    {
+      prompt: 'Why is an ADC plus a digital filter usually preferred to an op-amp band-pass filter?',
+      choices: [
+        'A digital filter needs no sampling',
+        'It avoids precision parts and gives the same response on every unit',
+        'Op-amps cannot filter signals',
+        'It removes the need for any analog circuit at all',
+      ],
+      answer: 1,
+      why: 'The analog response depends on component tolerances and op-amp errors. The digital one is defined by numbers.',
+      diagram: 'applied-electronics/architecture/analog-vs-dsp',
+    },
+    {
+      prompt: 'Two boards in one product must exchange commands. What should the architecture use?',
+      choices: [
+        'A single-ended analog voltage per command',
+        'A differential digital link with error checking, and local regulation on each board',
+        'One regulator that feeds every chip on both boards directly',
+        'A shared clock wire and no ground',
+      ],
+      answer: 1,
+      why: 'A differential receiver tolerates ground differences, and local regulators tolerate a sagging raw supply.',
+      diagram: 'applied-electronics/architecture/board-link',
+    },
+  ]}
+/>
+
+## The mostly digital system
+
+Three steps:
+
+1. **Convert** every analog input (control voltage, sound, image) into a digital stream.
+2. **Process** the stream with digital methods only.
+3. **Convert back** to analog only where an output really needs it.
+
+Anything you can write as a mathematical function or an input-output table can be done in DSP: mixing, sums, integrals and derivatives, filters (**FIR** and **IIR**), averaging, thresholds, modulation, encoding, Fourier transforms, PID control.
+
+<LessonFigure src="/img/applied-electronics/fig-2-5.png" alt="Signal in, math, signal out: the usual building blocks" caption="Figure 2.5: Signal in, math, signal out: the usual building blocks" maxWidth={620} cloze={[[36.1,2.8,10.1,6.0],[45.2,23.5,10.1,6.5],[64.3,22.7,12.1,7.0],[12.0,44.9,7.0,6.0],[12.2,56.6,6.4,6.0]]} />
+
+## The limit is the converter
+
+To sample a signal you must convert **faster than twice its bandwidth**. More bits give a better signal-to-noise ratio. Bits, rate and power pull against each other: pushing either of the first two raises the third.
+
+<LessonFigure src="/img/applied-electronics/fig-2-6.png" alt="Three properties of a converter that pull against each other" caption="Figure 2.6: Three properties of a converter that pull against each other" maxWidth={480} cloze={[[63.9,10.0,14.4,14.6],[46.4,77.5,14.4,9.5],[79.2,71.1,18.1,21.7]]} />
+
+As of 2023 converters span roughly 4 to 32 bits and 4 samples per second to 6.4 billion per second. The fastest ones are costly and power-hungry; there is plenty of cheap choice below about 500 million samples per second.
+
+**Software-defined radio** shows where the limit bites. The dream is an antenna wired to an ADC (Case 1). A receiver's dynamic range is about 90 dB, which calls for 16 bits or more, and 16-bit converters stop near 500 MS/s, good only for carriers up to about 250 MHz. Phones work from 900 MHz upward.
+
+<LessonFigure src="/img/applied-electronics/fig-2-7.png" alt="Four receiver front ends, from antenna to processor" caption="Figure 2.7: Four receiver front ends, from antenna to processor" maxWidth={480} cloze={[[20.2,24.4,9.8,5.8],[19.5,77.5,9.8,5.6],[19.6,49.9,9.9,6.5],[33.1,67.5,8.3,5.6],[33.3,94.3,8.1,5.7]]} />
+
+- **Case 2** adds a low-noise amplifier (**LNA**). About 20 dB of gain lowers the need to 12 bits, but the converter must still keep up with the carrier.
+- **Cases 3 and 4** add a **mixer** that shifts the signal down to **baseband**. Only the modulation bandwidth has to be converted, usually well under 100 MHz. Most phones work this way.
+
+<FormulaExplorer preset="aeeAdcBits" />
+
+The bits figure comes from the signal-to-noise ratio of an ideal converter, $SNR \approx 6.02N + 1.76$ dB. Real converters fall short of it, which is why the book rounds 90 dB up to "16 bits or more".
+
+<CodeExercise
+  lang="python"
+  title="How many bits does the converter need?"
+  prompt={`An ideal N-bit converter reaches 6.02*N + 1.76 dB. Gain placed ahead of it reduces the range it has to cover by the same number of dB. Return the smallest whole number of bits for a dynamic range dr_db with gain_db ahead of the converter.`}
+  starter={`def bits_needed(dr_db, gain_db):\n    pass\n`}
+  wrapSuffix={`\nimport sys\ndr, gain = map(float, sys.stdin.read().split())\nprint(bits_needed(dr, gain))\n`}
+  tests={[
+    {name: 'radio, no gain', stdin: '90 0', equals: '15'},
+    {name: 'radio with an LNA', stdin: '90 20', equals: '12'},
+    {name: 'modest sensor', stdin: '60 0', equals: '10'},
+    {name: 'high range', stdin: '120 40', equals: '13'},
+  ]}
+  hint="Solve 6.02*N + 1.76 >= dr_db - gain_db for N and round up with math.ceil."
+  solution={`import math\n\ndef bits_needed(dr_db, gain_db):\n    return math.ceil((dr_db - gain_db - 1.76) / 6.02)\n`}
+/>
+
+## Audio and sensors
+
+Modern audio is mostly digital inside. Microphone signals go to an ADC almost at once, and some studio-grade microphones have USB out. Studios that still run analog differential cables do so largely because the equipment is already there. On the output side the data stays digital up to a **Class D** amplifier: an encoder turns the numbers into the switching pattern that drives it.
+
+<LessonFigure src="/img/applied-electronics/fig-2-8.png" alt="An audio input path and an audio output path" caption="Figure 2.8: An audio input path and an audio output path" maxWidth={620} cloze={[[37.3,15.9,8.5,11.6],[36.4,68.0,7.6,10.8],[55.3,16.3,8.1,12.1],[51.2,67.5,15.6,13.7],[71.2,60.4,17.2,28.1],[15.4,59.2,11.1,28.0]]} />
+
+A sensor often needs two analog steps before conversion: **gain**, to use the whole input range of the ADC, and a **filter**, to remove content above half the sample rate that would otherwise **alias** into the band you care about.
+
+<LessonFigure src="/img/applied-electronics/fig-2-9.png" alt="Conditioning a sensor signal before conversion" caption="Figure 2.9: Conditioning a sensor signal before conversion" maxWidth={480} cloze={[[23.2,37.0,5.1,28.6],[41.7,35.7,13.9,30.0],[65.0,34.3,11.8,31.3]]} />
+
+<MultipleChoice
+  id="ae2-converters"
+  title="Converter limits"
+  questions={[
+    {
+      prompt: 'A signal has a bandwidth of 20 kHz. What sample rate is needed?',
+      choices: ['Exactly 20 kS/s', 'More than 40 kS/s', 'More than 10 kS/s', 'Any rate, if there are enough bits'],
+      answer: 1,
+      why: 'Convert faster than twice the bandwidth. More bits improve resolution, not the highest frequency you can capture.',
+      diagram: 'applied-electronics/architecture/nyquist',
+    },
+    {
+      prompt: 'You ask for more bits and a faster conversion rate from the same ADC technology. What happens to power?',
+      choices: ['It falls', 'It rises', 'It is unaffected', 'It depends only on the supply voltage'],
+      answer: 1,
+      why: 'Resolution, rate and power trade against each other.',
+      diagram: 'applied-electronics/architecture/adc-triangle',
+    },
+    {
+      prompt: 'What does a mixer in a receiver achieve?',
+      choices: [
+        'It adds gain so fewer bits are needed',
+        'It moves the signal to baseband, so the ADC only has to follow the modulation bandwidth',
+        'It converts analog to digital',
+        'It removes the need for an antenna',
+      ],
+      answer: 1,
+      why: 'The carrier can be gigahertz while the information riding on it is far narrower.',
+      diagram: 'applied-electronics/architecture/mixer',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-mostly-digital" />
+
+**Next:** [2.2 Controllers](./02-controllers.mdx)

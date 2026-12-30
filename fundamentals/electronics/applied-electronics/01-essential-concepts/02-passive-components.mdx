@@ -1,0 +1,225 @@
+---
+sidebar_position: 2
+title: "1.2 Real Capacitors, Resistors and Inductors"
+sidebar_label: "1.2 Passive components"
+---
+
+import {leakyCapacitor} from '@site/src/data/circuits/appliedElectronics';
+
+A schematic symbol promises one property: capacitance, resistance or inductance. The part you solder has that property plus several others you did not ask for. Engineers call the extras **parasitics**. This page is about surface-mount parts, which make up nearly all of a modern volume-produced board.
+
+## The capacitor model
+
+A multilayer ceramic capacitor (**MLCC**) is a stack of many thin plates. Behaviour seen from outside is captured well by a four-part model:
+
+| Element | Stands for | Matters when |
+| --- | --- | --- |
+| $C$ | the capacitance you bought | always |
+| ESL | equivalent series inductance | at high frequency: power filtering, RF |
+| ESR | equivalent series resistance | large surge currents flow through the part |
+| leakage resistance | slow loss of charge | a voltage must be held for a long time |
+
+<LessonFigure src="/img/applied-electronics/fig-1-11.png" alt="Many small plates in parallel, reduced to a four-element model" caption="Figure 1.11: Many small plates in parallel, reduced to a four-element model" maxWidth={480} cloze={[[0,4.2,23.0,6.2],[0.9,60.0,23.9,6.8],[28.7,64.2,12.4,5.7],[58.3,64.9,10.6,6.2],[59.5,84.1,14.2,6.1],[46.4,93.8,28.8,6.2]]} />
+
+### Self-resonance
+
+ESL in series with $C$ makes a tuned circuit. Below the **self-resonant frequency** the part behaves as a capacitor and its impedance falls as frequency rises. At resonance only ESR is left. Above it the inductance wins and the impedance **rises**: the "capacitor" is now an inductor.
+
+$$
+f_{SRF}=\frac{1}{2\pi\sqrt{ESL\cdot C}}
+$$
+
+<LessonFigure src="/img/applied-electronics/fig-1-12.png" alt="A surface-mount capacitor across frequency" caption="Figure 1.12: A surface-mount capacitor across frequency" maxWidth={420} cloze={[[0.3,28.2,6.9,27.5],[51.5,0.4,26.6,6.0],[54.1,68.3,10.3,5.7]]} />
+
+<FormulaExplorer preset="capacitorImpedance" />
+
+Try it: with 100 nF and 1 nH the resonance is near 16 MHz. Reduce C to 1 nF and it moves up to about 160 MHz. Now reduce ESL instead. This is why boards place several small capacitors right at a chip's pins rather than one large one further away.
+
+### Leakage
+
+<CircuitSim title="A charged capacitor slowly empties itself" circuit={leakyCapacitor}>
+
+The switch starts closed, so the 100 µF capacitor charges to about 5 V.
+
+- Click the switch to open it. The voltage decays through the **leakage resistance** alone.
+- With 10 kΩ, the time constant is $RC=1$ s. Drag **Leakage resistance** to 100 kΩ and repeat: it now takes ten times longer.
+
+The leakage here is exaggerated so you can watch it. A real ceramic capacitor leaks far more slowly, but not infinitely slowly.
+
+</CircuitSim>
+
+### Ceramic types: the three-character code
+
+**Class 1** ceramics (**C0G**, also called NP0) barely change with temperature or applied voltage. The price is less capacitance in a given size. Use them for tuned circuits and filters that must be accurate.
+
+**Class 2** ceramics (X5R, X7R, Y5V and others) pack in far more capacitance and give up stability. Their code reads as *minimum temperature, maximum temperature, change over that range*:
+
+| 1st: low | 2nd: high | 3rd: change |
+| --- | --- | --- |
+| X = −55 °C | 4 = 65 °C | P = ±10% |
+| Y = −30 °C | 5 = 85 °C | R = ±15% |
+| Z = +10 °C | 6 = 105 °C | S = ±22% |
+| | 7 = 125 °C | T = +22%, −33% |
+| | 8 = 150 °C | U = +22%, −56% |
+| | 9 = 200 °C | V = +22%, −82% |
+
+So **X7R** works from −55 °C to 125 °C and stays within ±15%.
+
+Class 2 parts also have a **DC bias effect**: capacitance falls as the DC voltage across the part rises, and it can lose more than half of its printed value. A part with a higher voltage rating usually loses less at the same voltage, but is larger. The code above says nothing about this, so read the manufacturer's curves.
+
+<CodeExercise
+  lang="python"
+  title="Decode a Class 2 dielectric code"
+  prompt={`Write decode(code) that turns a three-character code such as "X7R" into the text "-55 to 125 C, +15/-15 %". The three dictionaries are given.`}
+  starter={`LOW = {'X': -55, 'Y': -30, 'Z': 10}\nHIGH = {'4': 65, '5': 85, '6': 105, '7': 125, '8': 150, '9': 200}\nCHANGE = {'P': '+10/-10', 'R': '+15/-15', 'S': '+22/-22',\n          'T': '+22/-33', 'U': '+22/-56', 'V': '+22/-82'}\n\ndef decode(code):\n    pass\n`}
+  wrapSuffix={`\nimport sys\nfor c in sys.stdin.read().split():\n    print(decode(c))\n`}
+  tests={[
+    {name: 'X7R', stdin: 'X7R', equals: '-55 to 125 C, +15/-15 %'},
+    {name: 'X5R', stdin: 'X5R', equals: '-55 to 85 C, +15/-15 %'},
+    {name: 'Y5V', stdin: 'Y5V', equals: '-30 to 85 C, +22/-82 %'},
+    {name: 'Z5U', stdin: 'Z5U', equals: '10 to 85 C, +22/-56 %'},
+  ]}
+  hint="code[0], code[1] and code[2] are the three keys. An f-string builds the answer."
+  solution={`LOW = {'X': -55, 'Y': -30, 'Z': 10}\nHIGH = {'4': 65, '5': 85, '6': 105, '7': 125, '8': 150, '9': 200}\nCHANGE = {'P': '+10/-10', 'R': '+15/-15', 'S': '+22/-22',\n          'T': '+22/-33', 'U': '+22/-56', 'V': '+22/-82'}\n\ndef decode(code):\n    return f"{LOW[code[0]]} to {HIGH[code[1]]} C, {CHANGE[code[2]]} %"\n`}
+/>
+
+### Other capacitor families
+
+- **Aluminium electrolytic:** lots of capacitance, cheap, common in power supplies. High ESL (poor at high frequency), significant ESR, limited life that shortens with heat. Often paired with small MLCCs to cover high frequencies.
+- **Tantalum and aluminium-polymer:** available in long-life, high-reliability versions, and in short-life ones. Check each part.
+
+When choosing: value and tolerance, voltage rating, package size, dielectric and temperature behaviour, DC bias effect, ESL and self-resonance, ESR, and lifetime data.
+
+<MultipleChoice
+  id="ae1-capacitor"
+  title="Capacitors"
+  questions={[
+    {
+      prompt: 'A 10 µF X5R capacitor, rated 6.3 V, sits on a 5 V rail. Measured in circuit it behaves like about 4 µF. What explains this?',
+      choices: [
+        'The DC bias effect of a Class 2 dielectric',
+        'Leakage resistance has drained most of the charge',
+        'ESR is dividing the capacitance',
+        'The part was mislabelled, since ceramic capacitance never changes',
+      ],
+      answer: 0,
+      why: 'Class 2 ceramics lose capacitance as DC voltage rises, especially near the rating. A higher rating or a larger package reduces the loss.',
+      whyWrong: 'Leakage and ESR are real, but neither changes the capacitance value.',
+    },
+    {
+      prompt: 'Above its self-resonant frequency, a capacitor behaves mainly as:',
+      choices: ['a better capacitor', 'a resistor of value ESR', 'an inductor', 'an open circuit'],
+      answer: 2,
+      why: 'The reactance of ESL then exceeds that of C, so impedance rises with frequency, as for an inductor.',
+      whyWrong: 'ESR alone is what remains exactly at resonance, not above it.',
+    },
+    {
+      prompt: 'A filter must keep its cut-off frequency accurate from a cold start to a hot enclosure. Which dielectric do you choose?',
+      choices: ['Y5V', 'X5R', 'C0G (NP0)', 'Any of them, if the value is large enough'],
+      answer: 2,
+      why: 'C0G is Class 1: very little change with temperature or voltage.',
+    },
+  ]}
+/>
+
+## The resistor model
+
+Add to the ideal $R$: series inductance (**ESL**), capacitance across the part (**EPC**), and a small **noise voltage** the resistance generates by itself. For DC and low frequencies the first two can be ignored. Large wire-wound power resistors have much more of both.
+
+<LessonFigure src="/img/applied-electronics/fig-1-13.png" alt="High-frequency model of a resistor" caption="Figure 1.13: High-frequency model of a resistor" maxWidth={520} cloze={[[10.5,69.6,7.0,11.1],[66.6,37.4,18.5,11.1],[60.2,62.2,16.2,13.6],[60.2,74.6,17.2,14.4],[60.2,88.7,19.4,11.1],[33.9,28.3,7.3,10.7],[60.9,1.9,20.6,16.1]]} />
+
+Most surface-mount resistors are **film** types (thick, thin or metal film). Metal film is usually the quietest; older carbon types should be avoided. Check value and tolerance, film type, power rating, temperature range and coefficient, voltage rating, ESL, noise and aging.
+
+### Thermal noise
+
+Electrons jostling in any resistance produce noise, called **thermal** or **Johnson–Nyquist noise**:
+
+$$
+v_{rms}=\sqrt{4kTRB}
+$$
+
+with $k=1.38\times10^{-23}$ J/K, $T$ in kelvin, $R$ in ohms and $B$ the bandwidth in hertz. A 1 kΩ resistor at 300 K over 10 kHz produces about **0.4 µV**. This rarely matters for large signals, and matters a great deal for microvolt-level sensors and radio front ends.
+
+### High values leak around themselves
+
+Above roughly **100 kΩ**, the board's surface starts to compete. Dust, humidity and residue make a path in parallel with the resistor that can be lower than the resistor itself. Gigaohm parts exist but need guarding and clean, sealed surroundings. Modern designs mostly avoid them by doing the work digitally.
+
+<LessonFigure src="/img/applied-electronics/fig-1-14.png" alt="A second path can form around a high-value resistor" caption="Figure 1.14: A second path can form around a high-value resistor" maxWidth={380} cloze={[[10.2,3.0,29.9,14.8],[47.4,3.0,52.3,14.8]]} />
+
+<MultipleChoice
+  id="ae1-resistor"
+  title="Resistors"
+  questions={[
+    {
+      prompt: 'A 10 MΩ feedback resistor works on the bench and drifts badly in a humid greenhouse. Why?',
+      choices: [
+        'Its inductance increases with humidity',
+        'Moisture and dirt form a parallel path around it, lowering the effective resistance',
+        'Thermal noise stops in humid air',
+        'Film resistors cannot exceed 1 MΩ',
+      ],
+      answer: 1,
+      why: 'At very high values, surface leakage is comparable to the resistor, and the two are in parallel.',
+    },
+    {
+      prompt: 'You cut both the resistance and the bandwidth of a sensor front end to one quarter. What happens to the RMS thermal noise voltage?',
+      choices: ['It falls to 1/16', 'It falls to 1/4', 'It halves', 'It does not change'],
+      answer: 1,
+      why: 'v = √(4kTRB). R×B becomes 1/16 of its old value and the square root of 1/16 is 1/4.',
+      whyWrong: 'Remember the square root: 1/16 is the change in noise power, not in voltage.',
+    },
+  ]}
+/>
+
+## The inductor model
+
+The extras are winding capacitance (**EPC**) and winding resistance (**ESR**). $L$ and EPC in parallel resonate, so at its self-resonant frequency an inductor looks nearly like an **open circuit**. Below that it is an inductor; above it, a capacitor. ESR sets the quality factor $Q=2\pi fL/ESR$ in a filter, and wastes power in a converter.
+
+<LessonFigure src="/img/applied-electronics/fig-1-15.png" alt="High-frequency model of an inductor" caption="Figure 1.15: High-frequency model of an inductor" maxWidth={380} cloze={[[67.5,2.8,19.3,15.8],[53.6,82.5,19.3,15.8]]} />
+
+<FormulaExplorer preset="inductorImpedance" />
+
+The job decides what to look for:
+
+| Use | Priorities |
+| --- | --- |
+| Switching power converters | current rating, saturation current, temperature, low resistance |
+| RF tuned circuits | high Q, tight tolerance, self-resonance well above the signal |
+| EMI chokes | pass DC, resist fast current changes, carry the DC current |
+
+Also check the core material and whether the part is shielded.
+
+<MultipleChoice
+  id="ae1-inductor"
+  title="Inductors"
+  questions={[
+    {
+      prompt: 'An inductor is used at a frequency three times its self-resonant frequency. What does the circuit actually see?',
+      choices: [
+        'An inductor with three times the value',
+        'Something behaving like a capacitor',
+        'A short circuit',
+        'The same inductor, unchanged',
+      ],
+      answer: 1,
+      why: 'Above resonance the winding capacitance carries most of the current.',
+    },
+    {
+      prompt: 'Which specification matters most for the inductor in a 3 A buck converter and little for one in a low-level RF filter?',
+      choices: ['Saturation current', 'Self-resonant frequency', 'Tolerance of the value', 'Q factor'],
+      answer: 0,
+      why: 'Past saturation the core stops behaving and inductance collapses, so current climbs sharply.',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-passive-components" />
+
+## Takeaways
+
+- A capacitor is $C$ plus ESL, ESR and leakage. It stops being a capacitor above self-resonance.
+- Class 1 ceramics are stable; Class 2 trade stability for size, and lose value under DC bias.
+- Resistors add noise, and very high values leak through their surroundings.
+- Inductors have winding resistance and capacitance, and a self-resonance of their own.
+
+**Next:** [1.3 Sources, switches and amplifiers](./03-sources-switches-amplifiers.mdx)

@@ -3,7 +3,14 @@ import {t, box, line, arrow, curve, cross, tick, dot, person, lock, key, disk, f
 export default {
   'new-disk-order': {
     hook: 'Find, cut, format, name, write down, test.',
-    draw: (p) => p.steps(['Find the disk\nlsblk', 'Table + partition\nparted', 'File system\nmkfs.xfs', 'Read the UUID\nblkid', 'Write the line\n/etc/fstab', 'Make the folder, test\nmkdir, mount -a']),
+    draw: (p) => p.steps([
+      ['Find the disk\nlsblk', 'search'],
+      ['Table + partition\nparted', 'partition'],
+      ['File system\nmkfs.xfs', 'table'],
+      ['Read the UUID\nblkid', 'tag'],
+      ['Write the line\n/etc/fstab', 'edit'],
+      ['Make the folder, test\nmkdir, mount -a', 'plug'],
+    ]),
   },
   'gpt': {
     hook: 'MBR stops at 2 TiB. GPT = for Gigantic ParTitions.',

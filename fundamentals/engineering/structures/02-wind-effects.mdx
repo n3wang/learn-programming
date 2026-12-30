@@ -1,0 +1,163 @@
+---
+sidebar_position: 2
+title: Wind Effects
+---
+
+> Study notes on Chapter 26 of *The Engineering Handbook* (second edition) — "Wind Effects".
+
+Wind and earthquake are the two main **lateral** loads. Wind wraps the whole building: most surfaces, including most roofs, see **suction** that pulls cladding off and lifts roofs. Openings (designed or broken) and leakage add **internal pressure**.
+
+Check both **safety** (strength) and **serviceability** (cracked partitions, occupant discomfort). Three things set the load: the **wind climate**, the **local exposure** and the **pressure coefficients and load factors**. Slender or long flexible structures (height/width above 5, long bridges, stacks) also need **dynamic** analysis.
+
+## 26.1 Wind climate
+
+Storm types (extra-tropical cyclones, thunderstorms, downbursts, tornadoes, hurricanes) have different characters. Hurricane regions use **Monte Carlo simulation** of thousands of years of storms. Elsewhere, annual extreme speeds are fitted with a Type I extreme value distribution; the speed for an $N$-year return period is
+
+$$
+U_N = U_{avg} + 0.78\,s_N(\ln N - 0.577)
+$$
+
+with $s_N$ the standard deviation of the annual maxima. All data must share averaging time, terrain and height.
+
+**Averaging time matters.** US codes of the period used the **fastest mile** speed at 10 m in open country, whose averaging time is $t = 3600/U_{FM}$ seconds ($U_{FM}$ in mph), so it must be found by iteration. Canada uses the hourly mean, Australia a 2–3 s gust.
+
+<CodeExercise
+  lang="python"
+  title="Design wind speed"
+  prompt={`Write design_speed(mean, std, N).`}
+  starter={`import math
+
+def design_speed(mean, std, N):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = design_speed(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: '50 years', stdin: '60 8 50', equals: '80.8'},
+    {name: '100 years', stdin: '60 8 100', equals: '85.1'},
+  ]}
+  hint="math.log is the natural logarithm."
+  solution={`import math
+
+def design_speed(mean, std, N):
+    return mean + 0.78 * std * (math.log(N) - 0.577)
+`}
+/>
+
+## 26.2 and 26.3 Exposure and mean speed profile
+
+Terrain roughness slows wind near the ground. Above the **gradient height** (300–600 m) the surface no longer matters.
+
+$$
+\frac{U(z)}{U_g} = \left(\frac{z}{z_g}\right)^\alpha \quad\text{(power law)} \qquad U(z) = \frac{u_*}{k}\ln\frac{z}{z_0} \quad\text{(log law, } k = 0.4)
+$$
+
+| Terrain | $\alpha$ | $z_g$ (m) | $z_0$ (m) | $p$ | $\beta$ |
+|---|---|---|---|---|---|
+| Coastal | 0.10 | 230 | 0.005 | 0.83 | 6.5 |
+| Open | 0.14 | 275 | 0.07 | 1.00 | 6.0 |
+| Suburbs | 0.22 | 375 | 0.3 | 1.15 | 5.25 |
+| Dense suburbs | 0.26 | 400 | 1.0 | 1.33 | 4.85 |
+| City centre | 0.33 | 500 | 2.5 | 1.46 | 4.0 |
+
+$p$ is the ratio of shear velocity to that over open country. In dense areas replace $z$ by $z - d$ (displacement height).
+
+<FormulaExplorer preset="hb/ch026/profile" />
+
+## 26.4 Turbulence
+
+Speed is a mean plus a fluctuation. The peak for averaging time $t$ is $U_t = \bar U_{3600} + C(t)\,\sigma_u$:
+
+| $t$ (s) | 1 | 3 | 10 | 30 | 60 | 600 | 3600 |
+|---|---|---|---|---|---|---|---|
+| $C(t)$ hurricane | 4 | 3.62 | 3.06 | 2.23 | 1.75 | 0.43 | 0 |
+| $C(t)$ extra-tropical | 3 | 2.86 | 2.32 | 1.73 | 1.28 | 0.36 | 0 |
+
+With $\sigma_u = \sqrt\beta\,u_*$, everything combines into one conversion from open country:
+
+$$
+\frac{U_{t_1}(z_1)}{U_{t_2}(z_2)_{open}} = p\;\frac{\ln(z_1/z_0) + 0.4\sqrt{\beta}\,C(t_1)}{\ln(z_2/z_0)_{open} + 0.98\,C(t_2)} \tag{26.7}
+$$
+
+*(Checking Table 26.3 against this formula: example C uses $C = 1.58$ for a 60 s time whose table value is 1.28, and example F's listed inputs give about 0.73, not 0.56.)*
+
+<CodeExercise
+  lang="python"
+  title="Convert a wind speed"
+  prompt={`Write ratio(p, beta, z1, z01, C1, C2): terrain 1 against open country (z2 = 10 m, z0 = 0.07 m).`}
+  starter={`import math
+
+def ratio(p, beta, z1, z01, C1, C2):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = ratio(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'suburb, both 40 s', stdin: '1.15 5.25 10 0.3 1.58 1.58', equals: '0.88'},
+    {name: '3 s against 40 s, open', stdin: '1 6 10 0.07 2.86 1.58', equals: '1.19'},
+    {name: 'hourly, suburb', stdin: '1.15 5.25 10 0.3 0 0', equals: '0.81'},
+  ]}
+  hint="Equation (26.7)."
+  solution={`import math
+
+def ratio(p, beta, z1, z01, C1, C2):
+    top = math.log(z1 / z01) + 0.4 * math.sqrt(beta) * C1
+    bottom = math.log(10 / 0.07) + 0.98 * C2
+    return p * top / bottom
+`}
+/>
+
+## 26.5 Pressure coefficients and load factors
+
+Codes supply pressure coefficients, exposure and gust factors, which must match the code's **reference speed**. Modern local cladding pressures are much higher than older codes gave. Except on the windward wall, local pressure does not simply follow gusts in the approaching wind, so unusual shapes need **wind tunnel** tests.
+
+<MultipleChoice
+  id="hb026-wind"
+  title="Wind effects"
+  questions={[
+    {
+      prompt: 'On most roofs the wind pressure is:',
+      choices: ['Downward', 'Suction, lifting the roof', 'Zero', 'Only horizontal'],
+      answer: 1,
+      why: 'Flow separating over the roof lowers the pressure above it.',
+      diagram: 'handbook/ch026/roof',
+    },
+    {
+      prompt: 'At 30 m height, where is the mean wind strongest?',
+      choices: ['City centre', 'Suburbs', 'Open country', 'Coast'],
+      answer: 3,
+      why: 'Smoothest surface, smallest z0.',
+      diagram: 'handbook/ch026/terrain',
+    },
+    {
+      prompt: 'Compared with the hourly mean, a 3-second gust is:',
+      choices: ['Lower', 'The same', 'Higher', 'Unrelated'],
+      answer: 2,
+      why: 'Shorter averaging keeps more of the peaks.',
+      diagram: 'handbook/ch026/gust',
+    },
+    {
+      prompt: 'Which structure needs a dynamic wind study?',
+      choices: ['A single-storey warehouse', 'A slender stack with height/width of 12', 'A retaining wall', 'A small house'],
+      answer: 1,
+      why: 'Resonance and aerodynamic instability are outside ordinary coefficients.',
+      diagram: 'handbook/ch026/slender',
+    },
+  ]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Atmospheric boundary layer** | Lower air affected by the ground |
+| **Gradient height** | Height above which terrain has no effect |
+| **Roughness length $z_0$** | Terrain parameter in the log law |
+| **Fastest mile** | Speed averaged over the time one mile of wind passes |
+| **Cladding** | Exterior skin that passes loads to the structure |

@@ -1,0 +1,1 @@
+import{t as e}from"./DarlingtonElm-B6hlBAJk.js";var PDarlingtonElm=class extends e{constructor(e,t){super(e,t,!0)}getDumpClass(){return e}};export{PDarlingtonElm};

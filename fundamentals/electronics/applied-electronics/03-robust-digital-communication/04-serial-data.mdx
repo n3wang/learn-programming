@@ -1,0 +1,157 @@
+---
+sidebar_position: 4
+title: "3.4 Serial Data: Clocking and Vocabulary"
+sidebar_label: "3.4 Serial data"
+---
+
+Data can move in **parallel**, a whole word at once over many wires, or in **serial**, one bit after another. Parallel ports cost pins, silicon area and routing, and are mostly obsolete.
+
+<LessonFigure src="/img/applied-electronics/fig-3-21.png" alt="One bit at a time, or a whole word at once" caption="Figure 3.21: One bit at a time, or a whole word at once" maxWidth={520} cloze={[[11.6,2.3,20.4,8.2],[70.2,0.9,23.6,8.1]]} />
+
+## Four ways to share timing
+
+The receiver has to know when to look at the line.
+
+**Start-edge synchronisation.** Both sides agree on a data rate in advance. The first falling edge marks time zero, and the receiver samples where the middle of each bit should be. The two clocks never agree exactly, so the sample point drifts: this only works for slow, short frames. It is not recommended for new designs.
+
+<LessonFigure src="/img/applied-electronics/fig-3-22.png" alt="Timing taken from the first edge" caption="Figure 3.22: Timing taken from the first edge" maxWidth={620} cloze={[[0,35.9,13.3,34.6],[78.6,13.9,6.6,73.2]]} />
+
+<FormulaExplorer preset="aeeClockDrift" />
+
+**Parallel clock.** A second wire carries a clock that is in step with the data. The setup and hold times must be met, and keeping that phase relationship gets hard at high speed.
+
+<LessonFigure src="/img/applied-electronics/fig-3-23.png" alt="A timing wire alongside the data" caption="Figure 3.23: A timing wire alongside the data" maxWidth={620} />
+
+**Self-clocking (Manchester).** Every bit becomes an edge: in the version shown here a 1 is a rising edge and a 0 a falling edge (the other convention swaps them). The receiver needs no reference clock, but the signal needs up to twice the bandwidth of plain **NRZ** (non-return-to-zero) data.
+
+<LessonFigure src="/img/applied-electronics/fig-3-24.png" alt="Timing folded into the data as edges" caption="Figure 3.24: Timing folded into the data as edges" maxWidth={660} cloze={[[0,5.1,7.7,13.0],[0,30.6,7.1,25.6],[0,66.4,11.2,23.0]]} />
+
+**Embedded clock.** A PLL at the receiver rebuilds the clock from the data edges (**clock recovery**). A long run of identical bits would leave it with no edges to follow, so the data is first recoded to be **run length limited (RLL)**: a minimum and maximum distance between edges is guaranteed. Most fast links work this way.
+
+<LessonFigure src="/img/applied-electronics/fig-3-25.png" alt="Rebuilding the timing at the receiver" caption="Figure 3.25: Rebuilding the timing at the receiver" maxWidth={720} cloze={[[9.3,36.4,11.3,29.3],[67.8,9.8,10.0,32.5],[67.8,62.5,10.0,30.3],[82.2,26.3,8.4,44.7],[36.2,16.2,15.7,29.8],[53.9,44.9,9.5,13.3]]} />
+
+<CodeExercise
+  lang="python"
+  title="Manchester encoder"
+  prompt={`Encode a string of bits, turning each 1 into "01" (a rising edge) and each 0 into "10" (a falling edge). Then print the encoded string and, after a space, the length of its longest run of identical symbols.`}
+  starter={`def manchester(bits):\n    # return (encoded, longest_run)\n    pass\n`}
+  wrapSuffix={`\nimport sys\nprint(*manchester(sys.stdin.read().strip()))\n`}
+  tests={[
+    {name: 'alternating data', stdin: '1010', equals: '01100110 2'},
+    {name: 'a long run of ones', stdin: '1111', equals: '01010101 1'},
+    {name: 'zeros then ones', stdin: '0011', equals: '10100101 2'},
+  ]}
+  hint="Join the two-symbol codes first; then walk the result keeping the current run length and the best so far."
+  solution={`def manchester(bits):\n    out = "".join("01" if b == "1" else "10" for b in bits)\n    best = run = 1\n    for a, b in zip(out, out[1:]):\n        run = run + 1 if a == b else 1\n        best = max(best, run)\n    return out, best\n`}
+/>
+
+<MultipleChoice
+  id="ae3-clocking"
+  title="Clocking methods"
+  questions={[
+    {
+      prompt: 'Why are frames short when the only synchronisation is the starting edge?',
+      choices: [
+        'The two clocks differ slightly, so the sample point drifts',
+        'The wire runs out of charge',
+        'Parity can only cover eight bits',
+        'The receiver has no memory',
+      ],
+      answer: 0,
+      why: 'The error grows with every bit until the sample lands in the wrong one.',
+      diagram: 'applied-electronics/communication/sync-drift',
+    },
+    {
+      prompt: 'What is the price of Manchester coding?',
+      choices: [
+        'It needs a separate clock wire',
+        'It can need twice the bandwidth',
+        'It cannot send long runs of ones',
+        'It only works differentially',
+      ],
+      answer: 1,
+      why: 'Every bit carries a transition, sometimes two.',
+      diagram: 'applied-electronics/communication/manchester',
+    },
+    {
+      prompt: 'Why is data run length limited before a link with an embedded clock?',
+      choices: [
+        'To encrypt it',
+        'To guarantee enough edges for the receiver to recover the clock',
+        'To shorten every packet',
+        'To remove the need for error checking',
+      ],
+      answer: 1,
+      why: 'A PLL can only stay aligned if transitions keep arriving.',
+      diagram: 'applied-electronics/communication/rll',
+    },
+  ]}
+/>
+
+## Words used to compare links
+
+- **Data rate:** data per second (bits, bytes, or symbols, which are called baud). Quoted figures may ignore protocol overhead.
+- **Distance:** every method has a limit, and longer often means slower.
+- **Addressing:** how the destination is named, which also limits the number of devices.
+- **Error checking:** hardly needed between neighbouring chips, essential over distance, speed or noise.
+- **Protocol:** the agreed procedure: order and size of data, encoding, checks, acknowledgments and handshakes.
+
+A **packet** is a block of data laid out as the protocol says: a **preamble** that lets the receiver settle and synchronise, **addressing**, the **payload**, and an **error check**, often a cyclic redundancy check (**CRC**).
+
+<LessonFigure src="/img/applied-electronics/fig-3-26.png" alt="What a block of transmitted data contains" caption="Figure 3.26: What a block of transmitted data contains" maxWidth={620} cloze={[[3.4,32.6,14.8,30.6],[19.5,35.4,16.3,33.5],[50.3,12.3,12.5,67.3],[84.8,20.5,10.1,65.8]]} />
+
+## Who is connected to whom
+
+- **Point to point:** two devices, one at each end. Kind to high frequencies.
+- **Multidrop:** one transmitter, several receivers.
+- **Multipoint:** several transmitters and receivers.
+- One transmitter per receiver gives several receivers while staying point to point.
+
+<LessonFigure src="/img/applied-electronics/fig-3-27.png" alt="Ways to arrange talkers and listeners" caption="Figure 3.27: Ways to arrange talkers and listeners" maxWidth={420} cloze={[[1.7,0,26.0,5.2],[1.9,17.6,17.9,5.2],[1.7,39.7,68.1,5.3],[0,79.8,19.5,4.8]]} />
+
+**Hot plugging** means connecting or removing a device under power without damage or disruption. The **medium** may be copper traces or pairs, coaxial cable, optical fibre, infrared, magnetic coupling or radio.
+
+## Which way can data flow?
+
+- **Simplex:** one direction only.
+- **Half duplex:** both directions, taking turns.
+- **Full duplex:** both at once. Two simplex links make one.
+
+<LessonFigure src="/img/applied-electronics/fig-3-28.png" alt="Which way data can flow" caption="Figure 3.28: Which way data can flow" maxWidth={420} cloze={[[38.7,2.9,16.6,8.1],[29.1,44.5,30.2,16.3],[39.9,80.8,14.8,7.8]]} />
+
+<MultipleChoice
+  id="ae3-terms"
+  title="Link vocabulary"
+  questions={[
+    {
+      prompt: 'One transmitter feeds several receivers along a shared line. What is that called?',
+      choices: ['Point to point', 'Multidrop', 'Multipoint', 'Full duplex'],
+      answer: 1,
+      why: 'Multipoint would have several transmitters as well.',
+      diagram: 'applied-electronics/communication/multidrop',
+    },
+    {
+      prompt: 'Two radios can both talk, but only one at a time. What is this?',
+      choices: ['Simplex', 'Half duplex', 'Full duplex', 'Multidrop'],
+      answer: 1,
+      why: 'Both directions, shared in time.',
+      diagram: 'applied-electronics/communication/half-duplex',
+    },
+    {
+      prompt: 'What is the preamble at the start of a packet for?',
+      choices: [
+        'It carries the payload',
+        'It checks for errors',
+        'It gives the receiver time to adjust and lock its clock',
+        'It names the destination',
+      ],
+      answer: 2,
+      why: 'The content matters less than the steady edges it provides.',
+      diagram: 'applied-electronics/communication/preamble',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-serial" />
+
+**Next:** [3.5 Buses on the board](./05-buses-on-the-board.mdx)

@@ -1,0 +1,163 @@
+---
+sidebar_position: 2
+title: "3.2 Lumped or Distributed: When a Wire Needs Termination"
+sidebar_label: "3.2 Transmission lines"
+---
+
+import {lineEnds} from '@site/src/data/circuits/appliedElectronics';
+
+A signal takes time to travel. In a **lumped** connection every device sees it at effectively the same moment. In a **distributed** one the delay is long enough that different points see different voltages, and the connection has to be treated as a transmission line.
+
+## Rise time
+
+An ideal edge is instant. A real one ramps, with **rise** and **fall** times that are similar but never identical.
+
+<LessonFigure src="/img/applied-electronics/fig-3-8.png" alt="From an ideal edge to a real one" caption="Figure 3.8: From an ideal edge to a real one" maxWidth={560} cloze={[[15.0,90.6,10.7,8.9],[70.4,87.1,11.8,12.3]]} />
+
+Data sheets usually measure from **10 % to 90 %**. Typical logic ranges from 0.1 to 5 ns; many FPGAs let you choose the output drive strength to set it. When the two edges differ, use the faster one.
+
+## Delay against rise time
+
+On ordinary FR4 circuit board a signal takes about **60 to 70 ps per centimetre**.
+
+<LessonFigure src="/img/applied-electronics/fig-3-9.png" alt="The same step, arriving later" caption="Figure 3.9: The same step, arriving later" maxWidth={560} cloze={[[39.7,1.7,15.5,9.5],[29.5,64.9,13.1,11.4]]} />
+
+<LessonFigure src="/img/applied-electronics/fig-3-10.png" alt="A slow edge on a short connection" caption="Figure 3.10: A slow edge on a short connection" maxWidth={560} cloze={[[27.6,34.5,9.6,9.7],[27.1,89.6,15.5,10.4],[63.6,79.6,27.3,11.2]]} />
+
+<LessonFigure src="/img/applied-electronics/fig-3-11.png" alt="A fast edge on a long connection" caption="Figure 3.11: A fast edge on a long connection" maxWidth={560} cloze={[[29.7,46.3,12.9,10.3],[4.3,85.5,27.4,10.3],[60.7,83.3,9.6,9.2]]} />
+
+## How long is an edge?
+
+Divide the rise time by the delay per centimetre and you get the length of the edge as it sits on the board.
+
+| Rise time | Edge length | 20 % of it | Terminate beyond |
+|---|---|---|---|
+| 0.1 ns | 1.7 cm | 0.34 cm | 0.8 cm |
+| 0.5 ns | 8.3 cm | 1.7 cm | 4.2 cm |
+| 1 ns | 17 cm | 3.4 cm | 8.3 cm |
+| 2 ns | 34 cm | 6.8 cm | 17 cm |
+| 3 ns | 51 cm | 10 cm | 25 cm |
+| 5 ns | 85 cm | 17 cm | 42 cm |
+
+*Calculated with 60 ps/cm.* The two right-hand columns are two different lines:
+
+- Up to about **20 %** of the edge length the connection is safely lumped (other texts use 16 to 25 %).
+- Where the one-way delay passes **half the rise time**, $T_{rise} < 2\,T_{delay}$, use a transmission line with termination (**TLT**).
+- In between, look more carefully.
+
+<FormulaExplorer preset="aeeLineLength" />
+
+## Modelling a trace
+
+A detailed analysis is rarely needed, but it shows what a trace is made of: series inductance and resistance with capacitance to ground, repeated along its length. Simulate it as a chain of small RLC sections, using at least ten per edge length.
+
+<LessonFigure src="/img/applied-electronics/fig-3-12.png" alt="A 10 cm trace broken into small sections" caption="Figure 3.12: A 10 cm trace broken into small sections" maxWidth={520} cloze={[[7.0,18.1,19.6,4.4],[7.0,21.3,22.1,4.5],[7.0,24.6,19.2,4.4],[8.7,35.1,36.4,4.3],[47.7,41.7,30.9,4.4],[44.5,48.2,36.8,4.4]]} />
+
+## Terminating
+
+<LessonFigure src="/img/applied-electronics/fig-3-13.png" alt="Three edge speeds on one line, and a way to end it" caption="Figure 3.13: Three edge speeds on one line, and a way to end it" maxWidth={460} cloze={[[38.5,0,14.2,4.2],[66.7,9.1,12.3,4.5],[73.9,23.7,21.9,4.7],[4.0,37.0,13.4,4.5],[66.1,42.1,31.3,4.7],[67.3,60.3,29.1,4.7],[44.6,74.4,29.3,4.6],[41.3,96.4,34.9,3.6]]} />
+
+The figures draw one resistor, but boards often use a **Thevenin termination**: for a 50 Ω line, 100 Ω to ground and 100 Ω to the supply. That loads the driver evenly in both logic states and still looks like 50 Ω to the signal.
+
+<CircuitSim title="Terminated and open lines" circuit={lineEnds}>
+
+Two identical 50 Ω lines, 3 ns long, driven by the same kind of fast driver. The top one ends in 50 Ω; the bottom one starts almost open. Look at the far-end voltage, then slide the bottom **load resistor** down towards 50 Ω, or raise the bottom **driver resistor** towards 40 Ω, and watch the ringing disappear.
+
+</CircuitSim>
+
+Edges under 1 ns are very restrictive on a PCB; most board-level logic runs at 1 to 5 ns. If a fast part is causing trouble, weaken its drive strength, or add a small resistor (typically 10 to 100 Ω) at the driver to slow the edge. Short runs can rely on stray capacitance; beyond about 5 cm, put a capacitor next to the resistor.
+
+<LessonFigure src="/img/applied-electronics/fig-3-14.png" alt="Slowing the edge to get away with a longer run" caption="Figure 3.14: Slowing the edge to get away with a longer run" maxWidth={460} cloze={[[38.5,0,14.2,4.9],[66.7,11.8,12.3,5.2],[73.9,30.4,21.9,5.5],[4.0,47.3,13.4,5.2],[66.1,53.8,31.3,5.5],[67.3,76.9,29.1,5.5],[44.6,94.8,29.3,5.2]]} />
+
+This shifts timing slightly, but it can rescue a board without a redesign. For speed, distance and noise immunity, a terminated differential pair is still better.
+
+<CodeExercise
+  lang="python"
+  title="Classify a connection"
+  prompt={`Input: the rise time in ns and the trace length in cm. Use 60 ps per cm. The edge length is rise time divided by delay per cm, and the one-way delay is length times delay per cm. Print "lumped" if the length is at most 20 percent of the edge length, "terminate" if the delay is more than half the rise time, and "check" otherwise.`}
+  starter={`def classify(rise_ns, length_cm):\n    pass\n`}
+  wrapSuffix={`\nimport sys\nprint(classify(*map(float, sys.stdin.read().split())))\n`}
+  tests={[
+    {name: 'short trace', stdin: '1 3', equals: 'lumped'},
+    {name: 'long trace', stdin: '1 10', equals: 'terminate'},
+    {name: 'in between', stdin: '1 6', equals: 'check'},
+    {name: 'very fast edge', stdin: '0.1 2', equals: 'terminate'},
+  ]}
+  hint="Work in picoseconds: rise_ps = rise_ns * 1000 and delay_ps = length_cm * 60."
+  solution={`def classify(rise_ns, length_cm):\n    rise = rise_ns * 1000\n    delay = length_cm * 60\n    if length_cm <= 0.2 * rise / 60:\n        return "lumped"\n    return "terminate" if delay > rise / 2 else "check"\n`}
+/>
+
+<MultipleChoice
+  id="ae3-lumped"
+  title="Edges and lengths"
+  questions={[
+    {
+      prompt: 'Between which levels is rise time usually specified?',
+      choices: ['0 % and 100 %', '10 % and 90 %', '40 % and 60 %', 'Only up to 50 %'],
+      answer: 1,
+      why: 'The flat tails near 0 and 100 % are left out.',
+      diagram: 'applied-electronics/communication/rise-def',
+    },
+    {
+      prompt: 'How long on an FR4 board is a 2 ns edge?',
+      choices: ['About 3 cm', 'About 12 cm', 'About 33 cm', 'About 2 m'],
+      answer: 2,
+      why: '2000 ps ÷ 60 ps/cm ≈ 33 cm.',
+      diagram: 'applied-electronics/communication/edge-length',
+    },
+    {
+      prompt: 'With a 1 ns edge, up to what length can a trace safely be treated as lumped?',
+      choices: ['About 3.4 cm', 'About 17 cm', 'About 34 cm', 'Any length on one board'],
+      answer: 0,
+      why: 'About 20 % of the 17 cm edge length.',
+      diagram: 'applied-electronics/communication/lumped-limit',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="ae3-termination"
+  title="Termination"
+  questions={[
+    {
+      prompt: 'When does a connection call for a terminated transmission line?',
+      choices: [
+        'When the rise time is less than twice the one-way delay',
+        'When the data rate is below 1 kHz',
+        'Whenever there is a ground plane',
+        'When the rise time is much longer than the delay',
+      ],
+      answer: 0,
+      why: 'The edge then finishes before its reflection could get back.',
+      diagram: 'applied-electronics/communication/tlt-rule',
+    },
+    {
+      prompt: 'A 50 Ω line gets a Thevenin termination. Which pair of resistors?',
+      choices: [
+        '50 Ω to ground and 50 Ω to the supply',
+        '100 Ω to ground and 100 Ω to the supply',
+        '25 Ω to ground and 25 Ω to the supply',
+        '100 Ω in series at the driver',
+      ],
+      answer: 1,
+      why: 'The signal sees them in parallel: 100 ∥ 100 = 50 Ω.',
+      diagram: 'applied-electronics/communication/thevenin',
+    },
+    {
+      prompt: 'A short run rings because the driver is very fast. What is a cheap fix?',
+      choices: [
+        'A small resistor at the driver to slow the edge',
+        'A stub to absorb the energy',
+        'A stronger drive strength',
+        'A higher supply voltage',
+      ],
+      answer: 0,
+      why: 'A slower edge makes the same trace behave as lumped.',
+      diagram: 'applied-electronics/communication/series-slow',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-lines" />
+
+**Next:** [3.3 Clock distribution](./03-clock-distribution.mdx)

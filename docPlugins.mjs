@@ -65,6 +65,7 @@ export const FUNDAMENTALS_FOLDERS = [
   'network-ccna',
   'data-science',
   'electronics',
+  'engineering',
   'finance',
   'international-business',
   'game-engine-development',

@@ -1,0 +1,289 @@
+---
+sidebar_position: 7
+title: Urban Storm Water Design and Management
+---
+
+> Study notes on Chapter 94 of *The Engineering Handbook* (second edition) — "Urban Storm Water Design and Management". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+An urban drainage system is more than pipes: streets, gutters, inlets, sewers, open channels, detention basins and pollutant controls work together. It can never remove all flood risk, since a bigger storm than the design storm is always possible.
+
+## 94.1 The design sequence
+
+1. Define the drainage areas. 2. Find the runoff for a design or actual storm. 3. Size the conduits. 4. Check the effect on flow quantity and quality. 5. Mitigate any harm.
+
+Local criteria usually exist already (city, state transportation department, federal agency). Start there.
+
+## 94.2 Design procedures
+
+The drainage area map is the foundation: it must show where water really flows, from topographic maps, aerial elevation models or **LiDAR**.
+
+<LessonFigure src="/img/handbook/ch094/fig-94-1.png" alt="Map of streets with shaded sub areas, each draining to a numbered node, ending at a waterway" caption="Figure 94.1 — A drainage area map" maxWidth={560} />
+
+A **design storm** has a return period; its chance of being exceeded in any year is the inverse.
+
+| Return period (years) | 2 | 5 | 10 | 25 | 50 | 100 | 500 |
+|---|---|---|---|---|---|---|---|
+| Chance each year (%) | 50 | 20 | 10 | 4 | 2 | 1 | 0.2 |
+
+### The Rational Method
+
+$$
+Q = C\,i\,A
+$$
+
+Peak flow $Q$ (cfs) from the runoff coefficient $C$, rainfall intensity $i$ (in./h) and area $A$ (acres). It is normally used below 200 acres.
+
+| Land use | $C$ |
+|---|---|
+| Unimproved | 0.10 – 0.30 |
+| Residential | 0.35 – 0.55 |
+| Industrial | 0.60 – 0.85 |
+| Multifamily | 0.65 – 0.80 |
+| Business | 0.70 – 0.90 |
+
+The intensity is read at the **time of concentration** $T_c$, the travel time from the hydraulically most remote point. The method assumes a triangular hydrograph peaking at $T_c$:
+
+<LessonFigure src="/img/handbook/ch094/fig-94-2.png" alt="A rectangular rainfall bar above a triangular flow curve whose peak lines up with the end of the rain" caption="Figure 94.2 — What the method assumes about a storm" maxWidth={360} cloze={[[52.9,2.5,31.4,5.8],[70.0,38.7,29.6,6.1]]} />
+
+<LessonFigure src="/img/handbook/ch094/fig-94-3.png" alt="Family of falling curves on logarithmic axes, one for each return period" caption="Figure 94.3 — Intensity, duration and frequency curves" maxWidth={480} />
+
+<FormulaExplorer preset="hb/ch094/rational" />
+
+For larger or complex basins: regional regression equations, TR-20 or HEC-HMS.
+
+### Sizing conduits
+
+$$
+Q = \frac{1.49}{n} A R^{2/3} S^{1/2}
+$$
+
+**Manning's equation**, with $R = A/P$ the hydraulic radius (ft), $S$ the slope and $n$ about 0.011–0.013 for concrete and 0.020–0.035 for turf ditches. Solved for head loss over a length $L$:
+
+$$
+h_l = L \left( \frac{Q n}{1.49\, A R^{2/3}} \right)^2
+$$
+
+<FormulaExplorer preset="hb/ch094/pipe" />
+
+<CodeExercise
+  lang="python"
+  title="Full pipe capacity"
+  prompt={`Write capacity(D, S, n): the flow in cfs of a circular pipe flowing just full, with D in feet. For a full circle R = D / 4.`}
+  starter={`import math
+
+def capacity(D, S, n):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = capacity(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: '24 inch', stdin: '2 0.0022 0.013', equals: '10.6'},
+    {name: '48 inch', stdin: '4 0.001 0.013', equals: '45.5'},
+    {name: '18 inch', stdin: '1.5 0.0039 0.013', equals: '6.6'},
+  ]}
+  hint="A = π D² / 4, then apply Manning with R = D / 4."
+  solution={`import math
+
+def capacity(D, S, n):
+    A = math.pi * D * D / 4
+    return 1.49 / n * A * (D / 4) ** (2 / 3) * S ** 0.5
+`}
+/>
+
+### Grade lines
+
+The **hydraulic grade line** (HGL) is where water would stand in open tubes. The **energy grade line** adds the velocity head:
+
+$$
+EGL = HGL + \frac{V^2}{2g}
+$$
+
+<LessonFigure src="/img/handbook/ch094/fig-94-4.png" alt="A pipe with vertical tubes showing two different water levels along the flow" caption="Figure 94.4 — The two grade lines" maxWidth={540} cloze={[[58.6,3.8,23.8,5.9],[25.4,54.1,12.0,5.6],[19.0,36.2,13.3,5.6]]} />
+
+The HGL is computed **upstream** from the outlet, so the outlet water level matters. If it rises above the ground, the street floods. Keep velocities between about 3 and 8 ft/s. Losses at junctions and bends are $K V^2/2g$, with $K$ from 0.05 (straight through) to 1.33 (a 90° junction).
+
+The design works from upstream to downstream, adding up $CA$, updating $T_c$ and intensity, then sizing each reach:
+
+<LessonFigure src="/img/handbook/ch094/fig-94-5.png" alt="A wide design spreadsheet with one row for each pipe reach" caption="Figure 94.5 — A storm sewer design sheet" maxWidth={680} />
+
+### Inlets
+
+The conduits are useless if water cannot get in. **Inlets** link the primary system (sewers) to the secondary one (the street). They act as **weirs** until submerged, then as **orifices**; in the transition compute both and take the smaller:
+
+$$
+\begin{aligned}
+Q_{weir} &= C_w (L + 1.8W)\, h^{1.5} \\
+Q_{orifice} &= C_o\, d_o L \sqrt{2gh}
+\end{aligned}
+$$
+
+with $C_o = 0.67$; $L$ inlet length, $W$ depression width, $h$ head, $d_o$ opening depth.
+
+:::warning
+The handbook gives $C_w$ = 3.087 in English units and 1.25 in metric. These do not correspond: 1.25 metric converts to about 2.3. Take coefficients from HEC-22 for your inlet type.
+:::
+
+What the sewer cannot take ponds in the street and flows overland, so know those routes.
+
+## 94.3 Routing flood waves
+
+Basic design uses steady flow, $Q = V_1A_1 = V_2A_2$. Large systems need storage and time:
+
+$$
+Q_{in} - Q_{out} = \frac{\Delta S}{\Delta t}
+$$
+
+**Hydrologic** routing uses continuity alone (Muskingum, modified Puls). **Hydraulic** routing solves continuity and momentum together (the Saint Venant equations).
+
+| Wave model | Momentum equation keeps |
+|---|---|
+| Kinematic | $S_f = S_0$ |
+| Diffusion | plus the depth slope $\partial y/\partial x$ |
+| Steady nonuniform | plus convective acceleration |
+| Full dynamic | plus local acceleration $\partial v/\partial t$ |
+
+<LessonFigure src="/img/handbook/ch094/fig-94-6.png" alt="A river bend with an observer, above two sketches of water surfaces at successive times" caption="Figure 94.6 — Two kinds of flood wave" maxWidth={560} cloze={[[13.3,40.8,9.8,3.3],[55.8,40.8,10.6,3.3]]} />
+
+Common programs: HEC-HMS (hydrology), HEC-RAS (rivers), TR-20 and **SWMM** (urban systems).
+
+## 94.4 Hydraulic impact and mitigation
+
+A project that adds pavement usually raises peak flow. It is an **adverse impact** only if it worsens flooding, erosion or damage. To find out: model existing conditions, model proposed conditions, compare, mitigate, and model again, including the 100-year event.
+
+The usual remedy is **detention**. The storage needed is the area between the two hydrographs where the new one exceeds the old:
+
+<LessonFigure src="/img/handbook/ch094/fig-94-7.png" alt="Two hydrographs, a tall early one and a lower later one, with the excess area shaded" caption="Figure 94.7 — Sizing a detention basin" maxWidth={460} cloze={[[39.6,32.6,31.9,3.9]]} />
+
+A higher local peak can be harmless or harmful depending on **timing** against the river's own flood wave. In this example the new peak arrived with it, and the river rose:
+
+<LessonFigure src="/img/handbook/ch094/fig-94-8.png" alt="Two sharp flow curves over time, the new one peaking higher" caption="Figure 94.8 — Outlet flows before and after development" maxWidth={420} />
+
+<LessonFigure src="/img/handbook/ch094/fig-94-9.png" alt="The same curves after storage was added, with the peaks nearly equal" caption="Figure 94.9 — The outlet flow with detention (the last time label should read 3000)" maxWidth={420} />
+
+## 94.5 Sediment and pollutant control
+
+Pavement turns nearly all rain into runoff: downstream flooding, bank erosion, more sediment, warmer and dirtier water. Pollutants come from traffic, industry, soil erosion, animals, fertilizers, de-icing and litter, and from leaks and illegal connections.
+
+<LessonFigure src="/img/handbook/ch094/fig-94-10.png" alt="Perspective drawing of houses and shops draining through street openings and a pipe to a pond" caption="Figure 94.10 — Where runoff picks up pollution" maxWidth={540} cloze={[[20.2,45.4,6.9,3.4],[18.9,73.3,14.8,4.1],[1.6,94.1,32.1,4.3]]} />
+
+Storm water carries **much suspended solids** but relatively little BOD and nutrients compared with sewage. The **first flush** is the high concentration early in a storm, as material built up in dry weather washes off.
+
+The **event mean concentration** is flow weighted:
+
+$$
+EMC = \frac{\int C(t)\,Q(t)\,dt}{\int Q(t)\,dt}
+$$
+
+<CodeExercise
+  lang="python"
+  title="Event mean concentration"
+  prompt={`The input is pairs of flow and concentration at equal time steps: Q1 C1 Q2 C2 ... Write emc(flows, concs).`}
+  starter={`def emc(flows, concs):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+v = list(map(float, input().split()))
+r = emc(v[0::2], v[1::2])
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'peak carries most', stdin: '1 100 3 200 1 100', equals: '160.0'},
+    {name: 'equal flows', stdin: '2 50 2 150', equals: '100.0'},
+    {name: 'first flush', stdin: '1 500 4 100', equals: '180.0'},
+  ]}
+  hint="Total mass divided by total volume; the time step cancels."
+  solution={`def emc(flows, concs):
+    return sum(q * c for q, c in zip(flows, concs)) / sum(flows)
+`}
+/>
+
+Median values from a national US study (residential): BOD₅ 10 mg/L, suspended solids 101 mg/L, lead 144 µg/L, zinc 135 µg/L, total phosphorus 383 µg/L.
+
+Quality design targets **small, frequent** storms (under the 1-year storm): capturing the 2-month storm treats about 90 % of events. Four principles: prevent deposition, control pollutants at source, **disconnect impervious areas**, and use a **treatment train**.
+
+| Practice | How it works | Suspended solids removed (%) |
+|---|---|---|
+| Swales and filter strips | Vegetation slows and filters | about 80 of contaminants |
+| Percolation trench | Stone filled trench, drains in 48–72 h | 99 |
+| Infiltration basin | Ponds and soaks away within 72 h | 0 – 99 |
+| Extended detention (dry) | Empties between storms; settling only | 50 – 70 |
+| Retention pond (wet) | Permanent pool, settling and biology | 91 |
+| Sand filter | Filtration | 60 – 80 |
+
+A **retention** pond removes far more nutrients than a dry basin. Make it about 3.5 to 12 ft deep, and check the water budget in dry climates. Dry basins need more than 24 h of detention to work well. Trenches and infiltration basins need permeable soil with the bottom at least 4 ft above groundwater and rock.
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch094/fig-94-1.png", "caption": "Map of streets with shaded sub areas, each draining to a numbered node, ending at a waterway."}, {"src": "/img/handbook/ch094/fig-94-2.png", "caption": "A rectangular rainfall bar above a triangular flow curve whose peak lines up with the end of the rain."}, {"src": "/img/handbook/ch094/fig-94-3.png", "caption": "Family of falling curves on logarithmic axes, one for each return period."}, {"src": "/img/handbook/ch094/fig-94-4.png", "caption": "A pipe with vertical tubes showing two different water levels along the flow."}, {"src": "/img/handbook/ch094/fig-94-5.png", "caption": "A wide design spreadsheet with one row for each pipe reach."}, {"src": "/img/handbook/ch094/fig-94-6.png", "caption": "A river bend with an observer, above two sketches of water surfaces at successive times."}, {"src": "/img/handbook/ch094/fig-94-7.png", "caption": "Two hydrographs, a tall early one and a lower later one, with the excess area shaded."}, {"src": "/img/handbook/ch094/fig-94-8.png", "caption": "Two sharp flow curves over time, the new one peaking higher."}, {"src": "/img/handbook/ch094/fig-94-9.png", "caption": "The same curves after storage was added, with the peaks nearly equal."}, {"src": "/img/handbook/ch094/fig-94-10.png", "caption": "Perspective drawing of houses and shops draining through street openings and a pipe to a pond."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Time of concentration** | Travel time from the most remote point |
+| **HGL / EGL** | Water level line / total energy line |
+| **Hydraulic impact** | Harm caused by increased runoff |
+| **Detention / retention** | Holds and releases / keeps a permanent pool |
+| **First flush** | Dirtiest runoff at the start of a storm |
+| **EMC** | Storm pollutant mass divided by runoff volume |
+| **Combined sewer** | Carries storm water and sewage together |
+
+<MultipleChoice
+  id="hb094-storm-water"
+  title="Urban storm water"
+  questions={[
+    {
+      prompt: 'With C = 0.5, i = 3 in./h and A = 10 acres, the Rational Method gives:',
+      choices: ['1.5 cfs', '15 cfs', '30 cfs', '150 cfs'],
+      answer: 1,
+      why: 'Q = 0.5 × 3 × 10.',
+      diagram: 'handbook/ch094/rational',
+    },
+    {
+      prompt: 'A 100-year storm has what chance of occurring in any one year?',
+      choices: ['100 %', '10 %', '1 %', '0.01 %'],
+      answer: 2,
+      why: 'The annual chance is the inverse of the return period.',
+      diagram: 'handbook/ch094/century',
+    },
+    {
+      prompt: 'The energy grade line lies above the hydraulic grade line by:',
+      choices: ['The pipe diameter', 'The velocity head', 'The friction slope', 'The rainfall depth'],
+      answer: 1,
+      why: 'V²/2g.',
+      diagram: 'handbook/ch094/grade',
+    },
+    {
+      prompt: 'A submerged curb inlet behaves as:',
+      choices: ['A weir', 'An orifice', 'A pump', 'A detention basin'],
+      answer: 1,
+      why: 'Shallow flow spills over like a weir; deep flow is throttled by the opening.',
+      diagram: 'handbook/ch094/inlet',
+    },
+    {
+      prompt: 'Detention storage is estimated from:',
+      choices: ['The area between proposed and existing hydrographs', 'The pipe roughness', 'The annual rainfall', 'The number of inlets'],
+      answer: 0,
+      why: 'That is the extra volume that has to be held back.',
+      diagram: 'handbook/ch094/storage',
+    },
+    {
+      prompt: 'The "first flush" is:',
+      choices: ['High pollutant concentration early in a storm', 'The first storm of a century', 'Cleaning a new pipe', 'Water from a treatment plant'],
+      answer: 0,
+      why: 'Material that built up in dry weather washes off first.',
+      diagram: 'handbook/ch094/flush',
+    },
+    {
+      prompt: 'A retention pond differs from an extended detention basin because it:',
+      choices: ['Has a permanent pool of water', 'Is always smaller', 'Removes no nutrients', 'Never fills'],
+      answer: 0,
+      why: 'The pool allows settling and biological uptake.',
+      diagram: 'handbook/ch094/pond',
+    },
+  ]}
+/>

@@ -1,0 +1,203 @@
+---
+sidebar_position: 9
+title: Nonlinear Dynamics of Structures
+---
+
+> Study notes on Chapter 33 of *The Engineering Handbook* (second edition) — "Nonlinear Dynamics of Structures". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+A structure behaves nonlinearly under dynamic loads for two separate reasons:
+
+| Source | Cause | Comes from |
+|---|---|---|
+| **Geometric** | Large deformations | Equilibrium written on the **deformed** shape |
+| **Material** | Stress beyond the proportional limit | The stress distribution over the cross-section |
+
+Both fade to the linear case when the effects are small. Solutions march in time (linear acceleration or Newmark methods), with iteration or load increments.
+
+## 33.1 and 33.2 Geometry
+
+Assumptions: homogeneous isotropic material, linear **strain** across the section. Three axis systems are used:
+
+| System | Describes |
+|---|---|
+| **Total Lagrangian** (XYZ) | Joints of the structure |
+| **Updated Lagrangian** | Member displacements and rotations |
+| **Eulerian** | Strains and stresses at a point |
+
+<LessonFigure src="/img/handbook/ch033/fig-33-1.png" alt="A curved deformed frame member drawn with its original and updated axes" caption="Figure 33.1 — Axis systems in a frame member" maxWidth={360} />
+
+<LessonFigure src="/img/handbook/ch033/fig-33-2.png" alt="A short bent element with axial force, shear and moment acting on both faces" caption="Figure 33.2 — Element on the deformed shape" maxWidth={360} />
+
+*(Several axis labels show as "??" in the source file.)*
+
+Equilibrium of the bent element couples axial force $P$, shear $V$ and moment:
+
+$$
+\frac{dM}{d\xi} = \sqrt{1 + w'^2}\;V
+$$
+
+With no inertia or load along the member, the end forces have fixed global components, and tilting just re-splits them:
+
+$$
+P = \frac{-C_1w' + C_2}{\sqrt{1 + w'^2}}, \qquad V = \frac{C_1 + C_2w'}{\sqrt{1 + w'^2}}, \qquad P^2 + V^2 = \text{constant}
+$$
+
+<CodeExercise
+  lang="python"
+  title="Forces on a tilted section"
+  prompt={`Write forces(C1, C2, slope) returning P and V.`}
+  starter={`import math
+
+def forces(C1, C2, slope):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = forces(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.2f} {r[1]:.2f}")
+`}
+  tests={[
+    {name: 'level', stdin: '3 4 0', equals: '4.00 3.00'},
+    {name: '45 degrees', stdin: '0 10 1', equals: '7.07 7.07'},
+    {name: 'transverse end force', stdin: '10 0 0.75', equals: '-6.00 8.00'},
+  ]}
+  hint="Divide both by sqrt(1 + slope²)."
+  solution={`import math
+
+def forces(C1, C2, slope):
+    d = math.sqrt(1 + slope * slope)
+    return (-C1 * slope + C2) / d, (C1 + C2 * slope) / d
+`}
+/>
+
+## 33.3 Material behaviour
+
+Stress is written as one continuous curve rather than straight segments. For ductile metal at distance $z$ from the neutral axis:
+
+$$
+\sigma = a_\sigma\tanh(\alpha + \beta z)\left[1 + \frac{(\beta z)^2}{3\cosh^2(\alpha + \beta z)}\right]
+$$
+
+where $\alpha$ comes from axial strain, $\beta$ from curvature, and $a_\sigma$, $c_\sigma$ are material constants. Concrete uses a similar expression.
+
+<LessonFigure src="/img/handbook/ch033/fig-33-3.png" alt="Two stress-strain curves, one for steel and one for concrete, each with its idealised straight-line version" caption="Figure 33.3 — Curves for steel and concrete" maxWidth={440} />
+
+**Loading and unloading** passes through four phases: linear up to the proportional limit; curved to yield; beyond yield; and **unloading parallel to the initial slope**, then curving again on reversal.
+
+<LessonFigure src="/img/handbook/ch033/fig-33-5.png" alt="Stress against strain loops comparing a linear, an idealised and a continuous model" caption="Figure 33.5 — Loading and unloading" maxWidth={320} />
+
+Integrating stress over the section gives $P$ and $M$, which are now **coupled**: bending changes the axial force and vice versa.
+
+## 33.4 – 33.6 Equations of motion
+
+Equating the forces from geometry with those from the material gives differential equations for axial displacement $u$ and deflection $w$. For computing, moment and shear are **linearised** about the current state (secant factors times the usual cubic shape functions), giving
+
+$$
+[M]\{\ddot D\} + [C]\{\dot D\} + [K_{nl}]\{D\} = \{F(t)\}
+$$
+
+*(The handbook prints this without the time-derivative dots.)* Trusses need only the axial law, $P = a_\sigma bh\tanh\alpha$. **Continuous**, **consistent** or **lumped** mass matrices can all be used.
+
+## 33.7 Practical application
+
+A two-span truss gets a suddenly applied constant load:
+
+<LessonFigure src="/img/handbook/ch033/fig-33-6.png" alt="A plane truss fixed at the left with a downward load on a lower joint" caption="Figure 33.6 — Two-span truss" maxWidth={280} />
+
+<LessonFigure src="/img/handbook/ch033/fig-33-7.png" alt="Deflection against time step for two methods, linear and nonlinear, with one curve climbing without returning" caption="Figure 33.7 — Linear and nonlinear response, P = 10 kips" maxWidth={320} />
+
+<LessonFigure src="/img/handbook/ch033/fig-33-8.png" alt="Deflection against time for two load levels, the larger load diverging" caption="Figure 33.8 — Effect of load size" maxWidth={320} />
+
+The lessons:
+
+- The **nonlinear natural frequency is lower** than the linear one, and peaks are larger.
+- At 5 kips the truss still oscillates; at 10 kips it runs away: members meeting at one joint pass yield and the joint becomes **locally unstable**.
+
+<FormulaExplorer preset="hb/ch033/sudden" />
+
+<CodeExercise
+  lang="python"
+  title="Peak of a suddenly loaded softening spring"
+  prompt={`A spring with force tanh(u) (dimensionless) gets a constant load P at once. The mass stops where the work P·u equals the stored energy ln(cosh u). Write peak(P): that u, or "unstable" when it never stops (P ≥ 1).`}
+  starter={`import math
+
+def peak(P):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = peak(float(input()))
+print("none" if r is None else r if isinstance(r, str) else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'small load', stdin: '0.2', equals: '0.41'},
+    {name: 'half capacity', stdin: '0.5', equals: '1.22'},
+    {name: 'near capacity', stdin: '0.8', equals: '3.46'},
+    {name: 'over capacity', stdin: '1.2', equals: 'unstable'},
+  ]}
+  hint="Bisect ln(cosh u) − P·u for its positive root."
+  solution={`import math
+
+def peak(P):
+    if P >= 1:
+        return "unstable"
+    lo, hi = 1e-9, 500.0
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        if math.log(math.cosh(mid)) > P * mid:
+            hi = mid
+        else:
+            lo = mid
+    return lo
+`}
+/>
+
+<MultipleChoice
+  id="hb033-nonlinear"
+  title="Nonlinear dynamics"
+  questions={[
+    {
+      prompt: 'A very flexible elastic rod bending far over is mainly:',
+      choices: ['Materially nonlinear', 'Geometrically nonlinear', 'Plastic', 'Linear'],
+      answer: 1,
+      why: 'It springs back, but equilibrium depends on the deformed shape.',
+      diagram: 'handbook/ch033/rod',
+    },
+    {
+      prompt: 'Compared with the linear model, a softening structure vibrates at:',
+      choices: ['A higher frequency', 'A lower frequency', 'The same frequency', 'No frequency at any load'],
+      answer: 1,
+      why: 'Its effective stiffness drops.',
+      diagram: 'handbook/ch033/frequency',
+    },
+    {
+      prompt: 'After yielding, unloading follows a line:',
+      choices: ['Back along the loading curve', 'Parallel to the initial slope', 'Horizontal', 'Straight to the origin'],
+      answer: 1,
+      why: 'Elastic recovery, leaving permanent strain.',
+      diagram: 'handbook/ch033/unload',
+    },
+    {
+      prompt: 'A system is elastic if:',
+      choices: ['Stress is proportional to strain', 'It returns to its original shape when unloaded', 'It never deflects', 'It yields slowly'],
+      answer: 1,
+      why: 'Elastic does not have to mean linear.',
+      diagram: 'handbook/ch033/elastic',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch033/fig-33-1.png", "caption": "A curved deformed frame member drawn with its original and updated axes."}, {"src": "/img/handbook/ch033/fig-33-2.png", "caption": "A short bent element with axial force, shear and moment acting on both faces."}, {"src": "/img/handbook/ch033/fig-33-3.png", "caption": "Two stress-strain curves, one for steel and one for concrete, each with its idealised straight-line version."}, {"src": "/img/handbook/ch033/fig-33-5.png", "caption": "Stress against strain loops comparing a linear, an idealised and a continuous model."}, {"src": "/img/handbook/ch033/fig-33-6.png", "caption": "A plane truss fixed at the left with a downward load on a lower joint."}, {"src": "/img/handbook/ch033/fig-33-7.png", "caption": "Deflection against time step for two methods, linear and nonlinear, with one curve climbing without returning."}, {"src": "/img/handbook/ch033/fig-33-8.png", "caption": "Deflection against time for two load levels, the larger load diverging."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Geometric linearity** | Deformation proportional to load |
+| **Material linearity** | Stress proportional to strain |
+| **Elastic** | Returns to shape on unloading |
+| **Plastic** | Strain grows at constant stress |
+| **Updated Lagrangian** | Axes that move with the member |
+| **Lumped mass** | Member mass concentrated at joints |

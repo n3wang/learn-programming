@@ -67,7 +67,7 @@ function inGame(g, id) {
 }
 
 export default function HostShell({mod}) {
-  usePartySfx();
+  usePartySfx(mod.sfxFiles);
   const gameId = mod.id;
   const test = isTestMode();
   const saved = useRef(null);

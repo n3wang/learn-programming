@@ -1,0 +1,234 @@
+---
+sidebar_position: 4
+title: Structural Analysis
+---
+
+> Study notes on Chapter 28 of *The Engineering Handbook* (second edition) — "Structural Analysis". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Analysis finds a structure's **reactions, internal forces, deflections, stresses and strains** under loads and imposed movements.
+
+## 28.1 Stability and determinacy
+
+A structure must first be **geometrically stable**: enough restraints, properly arranged, that it cannot move as a rigid body or collapse.
+
+| Unknowns against equilibrium equations | Name | What you need |
+|---|---|---|
+| Too few, or badly arranged | Unstable | Nothing to analyse |
+| Equal | Statically determinate | Equilibrium only |
+| More | Statically indeterminate | Equilibrium **and compatibility** |
+
+<LessonFigure src="/img/handbook/ch028/table-28-1.png" alt="Table comparing three beams with different supports, their free body diagrams and their classification" caption="Table 28.1 — Three beams, three classes" maxWidth={480} cloze={[[29.3,89.5,9.2,5.8],[53.6,96.0,12.4,5.8],[76.7,96.0,14.3,5.8]]} />
+
+In the plane there are three equations ($\sum F_x = \sum F_y = \sum M_z = 0$); in space, six. Cut a member to expose its internal forces:
+
+<LessonFigure src="/img/handbook/ch028/fig-28-1.png" alt="A beam cut at a section, showing the unknown axial force, shear and moment on the cut face" caption="Figure 28.1 — Internal forces at a cut" maxWidth={420} />
+
+For an indeterminate beam, remove a redundant support and require the deflections to cancel there (**consistent displacements**): $\delta_{vB,F} + \delta_{vB,B_y} = 0$. Adding effects like this is **superposition**, valid only for **linear elastic** structures.
+
+## 28.2 Cables
+
+A cable carries tension only and takes the **funicular** shape of its load: straight segments under point loads, a **parabola** under load uniform per unit span, a **catenary** under its own weight.
+
+<LessonFigure src="/img/handbook/ch028/fig-28-2.png" alt="Three hanging cables, loaded by point forces, by uniform load over the span, and by self weight" caption="Figure 28.2 — Cable shapes under different loads" maxWidth={340} />
+
+For a parabola with supports $h_A$, $h_B$ above the low point, the horizontal tension $H$ is constant:
+
+$$
+H = \frac{wL_A^2}{2h_A} = \frac{wL_B^2}{2h_B}, \qquad T_{max} = \sqrt{H^2 + (wL_m)^2}
+$$
+
+where $L_m$ is the longer horizontal distance from the low point. For the catenary, $T_{max} = H\cosh(wL_m/H)$ and $H$ comes from $\frac{H}{w}\left[\cosh\frac{wL_A}{H} - 1\right] = h_A$ with the matching equation for B.
+
+<CodeExercise
+  lang="python"
+  title="Cable with level supports"
+  prompt={`Write cable(w, L, d): horizontal tension and maximum tension for a uniform load w over span L with sag d.`}
+  starter={`import math
+
+def cable(w, L, d):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = cable(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.1f} {r[1]:.1f}")
+`}
+  tests={[
+    {name: 'long span', stdin: '10 100 10', equals: '1250.0 1346.3'},
+    {name: 'short span', stdin: '2 40 5', equals: '80.0 89.4'},
+  ]}
+  hint="Each half spans L/2 and rises by d."
+  solution={`import math
+
+def cable(w, L, d):
+    H = w * (L / 2) ** 2 / (2 * d)
+    return H, math.hypot(H, w * L / 2)
+`}
+/>
+
+## 28.3 Arches
+
+A **funicular arch** is an inverted cable: compression only, same equations. Other arches also bend. A **three-hinged** arch is determinate (cut at the crown hinge and use equilibrium on each half); two-hinged and hingeless arches need compatibility, or a chain of short straight frame elements on a computer.
+
+## 28.4 Trusses
+
+Straight members, **frictionless pins**, loads at joints only, so every member is in pure tension or compression. Determinate trusses yield to the **method of joints**. Otherwise use the **matrix (stiffness) method**: each element has
+
+$$
+\mathbf{k}\mathbf{u} + \mathbf{r}_F = \mathbf{r}, \qquad \mathbf{k} = \mathbf{C}^T\mathbf{k}'\mathbf{C}
+$$
+
+with $\mathbf{C}$ rotating from global to member axes. Assembling gives $\mathbf{KU} + \mathbf{R}_F = \mathbf{R}$: solve the free displacements first, then the reactions and member forces.
+
+<LessonFigure src="/img/handbook/ch028/fig-28-3.png" alt="An inclined bar element with two degrees of freedom at each end, and a frame element with three at each end" caption="Figure 28.3 — Truss and frame elements" maxWidth={320} />
+
+For a truss bar the only local stiffness is axial, $EA/L$. A lack of fit $\delta$ (positive if too long) or a temperature rise ($\delta = \alpha\,\Delta T\,L$) enters as the fixed-end force $EA\delta/L$.
+
+## 28.5 Beams and frames
+
+Load, shear, moment, slope and deflection are linked by differentiation:
+
+$$
+q = \frac{dV}{dx}, \qquad V = \frac{dM}{dx}, \qquad M = EI\frac{d^2v}{dx^2}
+$$
+
+So the **change in shear** equals the area under the load diagram, and the **change in moment** the area under the shear diagram.
+
+<LessonFigure src="/img/handbook/ch028/fig-28-4.png" alt="A beam fixed at the left with a uniform load, an internal hinge and a point load near the roller, above its shear and moment diagrams" caption="Figure 28.4 — Shear and moment diagrams" maxWidth={420} />
+
+Boundary conditions: roller or pin $v = 0$; fixed end $v = 0$ and $dv/dx = 0$. Two useful deflections (downward negative):
+
+| Case | Deflection |
+|---|---|
+| Cantilever, load $P$ at $a$ | $v = -\dfrac{Px^2}{6EI}(3a - x)$ for $x \le a$; $\;-\dfrac{Pa^2}{6EI}(3x - a)$ beyond |
+| Simple span, load $P$ at $a$ ($b = L - a$) | $v = -\dfrac{Pbx}{6LEI}(L^2 - b^2 - x^2)$ for $x \le a$ |
+
+<CodeExercise
+  lang="python"
+  title="Wall reactions of the hinged beam"
+  prompt={`For the beam in the figure (load w over length L, then L/2 to the hinge, then P midway between hinge and roller), write wall(w, P, L) giving the shear and moment magnitude at the wall.`}
+  starter={`def wall(w, P, L):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = wall(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:g} {r[1]:g}")
+`}
+  tests={[
+    {name: 'both loads', stdin: '2 8 4', equals: '12 40'},
+    {name: 'point load only', stdin: '0 10 2', equals: '5 15'},
+    {name: 'uniform only', stdin: '5 0 6', equals: '30 90'},
+  ]}
+  hint="The hinge passes P/2 to the left part, at 1.5 L from the wall."
+  solution={`def wall(w, P, L):
+    V = w * L + P / 2
+    M = w * L * L / 2 + (P / 2) * 1.5 * L
+    return V, M
+`}
+/>
+
+## 28.6 Plates and shells
+
+Beyond simple cases use **finite elements**: assume a displacement field $\mathbf{u}_e = \mathbf{Nu}$, then $\boldsymbol{\varepsilon} = \mathbf{Bu}$, $\boldsymbol{\sigma} = \mathbf{D}\boldsymbol{\varepsilon}$ and $\mathbf{k} = \int_V \mathbf{B}^T\mathbf{DB}\,dV$.
+
+<LessonFigure src="/img/handbook/ch028/fig-28-5.png" alt="Four flat and curved plate elements with different numbers of nodes" caption="Figure 28.5 — Plate and shell elements" maxWidth={340} cloze={[[14.0,75.7,16.2,4.2],[72.2,87.2,9.0,4.2]]} />
+
+## 28.7 Influence lines
+
+An **influence line** plots one response at one point while a **unit load** moves along the structure (a surface, in 3D). By the **Müller-Breslau principle**, remove the restraint behind that response and push by one unit: the deflected shape is the line. Determinate structures give straight segments, indeterminate ones curves.
+
+<LessonFigure src="/img/handbook/ch028/fig-28-6.png" alt="Influence lines for reactions, shear and moment of a hinged beam and of a continuous beam" caption="Figure 28.6 — Influence lines: determinate (left) and indeterminate (right)" maxWidth={420} />
+
+The response is $Py$ for one load, $\sum P_iy_i$ for several and $\int_a^b qy\,dx$ for a distributed load: place live load where $y$ has the sign you want to maximise.
+
+<FormulaExplorer preset="hb/ch028/influence" />
+
+## 28.8 Stability
+
+A slender column **buckles** sideways at a critical load, the eigenvalue of $EIv'''' + Pv'' = 0$:
+
+$$
+P_{cr} = \frac{\pi^2 EI}{(KL)^2}
+$$
+
+$KL$, the **effective length**, is the distance between inflection points.
+
+<LessonFigure src="/img/handbook/ch028/table-28-4.png" alt="Six columns with different end restraints and their buckled shapes, with critical load and effective length factor" caption="Table 28.4 — Effective length factors" maxWidth={480} />
+
+Numerically, solve $\det|\mathbf{K} + \mathbf{K_G}| = 0$, where $\mathbf{K_G}$ is the **geometric stiffness** and depends on $P$. For inelastic buckling replace $E$ with the **tangent modulus** $E_t$. For steel:
+
+$$
+E_t = \begin{cases} E & \sigma \le 0.5\sigma_y \\ 4E\,\dfrac{\sigma}{\sigma_y}\left(1 - \dfrac{\sigma}{\sigma_y}\right) & \sigma > 0.5\sigma_y \end{cases}
+$$
+
+*(The handbook prints the two conditions swapped in equation 28.35.)*
+
+## 28.9 Advanced analysis
+
+"Advanced" analysis models both **geometric** nonlinearity and **material** yielding. A **plastic zone** analysis traces the spread of yield with fibre elements: accurate but expensive. The cheaper **plastic hinge** method lumps yield into zero-length hinges and solves increments
+
+$$
+\Delta\mathbf{R} = (\mathbf{K} + \mathbf{K_G} + \mathbf{K_P})\,\Delta\mathbf{U}
+$$
+
+iteratively (Newton–Raphson, arc length and others).
+
+<MultipleChoice
+  id="hb028-analysis"
+  title="Structural analysis"
+  questions={[
+    {
+      prompt: 'A beam built in at one end and on a roller at the other is:',
+      choices: ['Unstable', 'Statically determinate', 'Statically indeterminate', 'A mechanism'],
+      answer: 2,
+      why: 'Four reactions, three equations.',
+      diagram: 'handbook/ch028/propped',
+    },
+    {
+      prompt: 'A cable carrying a load uniform along the horizontal hangs as:',
+      choices: ['A catenary', 'A parabola', 'A circular arc', 'Two straight lines'],
+      answer: 1,
+      why: 'The catenary belongs to load uniform along the cable itself.',
+      diagram: 'handbook/ch028/cable',
+    },
+    {
+      prompt: 'Effective length factor of a column fixed at the base and free at the top?',
+      choices: ['0.5', '0.7', '1.0', '2.0'],
+      answer: 3,
+      why: 'Its buckled shape is half of a pinned column twice as long.',
+      diagram: 'handbook/ch028/flagpole',
+    },
+    {
+      prompt: 'Where should a single load stand to give the largest reaction at B in this hinged beam?',
+      choices: ['At A', 'At D', 'At B', 'At the hinge'],
+      answer: 3,
+      why: 'The influence line peaks at 4/3 on the hinge.',
+      diagram: 'handbook/ch028/hinged',
+    },
+    {
+      prompt: 'Superposition is valid when the structure is:',
+      choices: ['Determinate', 'Linear elastic', 'A truss', 'Unloaded first'],
+      answer: 1,
+      why: 'Responses must be proportional to load.',
+      diagram: 'handbook/ch028/superpose',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch028/fig-28-1.png", "caption": "A beam cut at a section, showing the unknown axial force, shear and moment on the cut face."}, {"src": "/img/handbook/ch028/fig-28-2.png", "caption": "Three hanging cables, loaded by point forces, by uniform load over the span, and by self weight."}, {"src": "/img/handbook/ch028/fig-28-3.png", "caption": "An inclined bar element with two degrees of freedom at each end, and a frame element with three at each end."}, {"src": "/img/handbook/ch028/fig-28-4.png", "caption": "A beam fixed at the left with a uniform load, an internal hinge and a point load near the roller, above its shear and moment diagrams."}, {"src": "/img/handbook/ch028/fig-28-5.png", "caption": "Four flat and curved plate elements with different numbers of nodes."}, {"src": "/img/handbook/ch028/fig-28-6.png", "caption": "Influence lines for reactions, shear and moment of a hinged beam and of a continuous beam."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Geometrically stable** | No rigid body motion or collapse under any load |
+| **Funicular** | Shape carrying its load by axial force only |
+| **Stiffness matrix** | Relates displacements to forces |
+| **Influence line** | Response against the position of a unit load |
+| **Effective length $KL$** | Distance between inflection points of a buckled column |
+| **Geometric nonlinearity** | Caused by change of shape |
+| **Material nonlinearity** | Caused by yielding or curved stress–strain |
+| **Plastic moment** | Moment with the whole section yielded |

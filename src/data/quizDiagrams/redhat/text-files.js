@@ -3,7 +3,14 @@ import {t, box, line, arrow, curve, cross, tick, dot, person, lock, key, disk, f
 export default {
   'vim-order': {
     hook: 'Open, go, insert, type, Escape, write-quit.',
-    draw: (p) => p.steps(['vim notes.txt', 'G\nlast line', 'o\nnew line below\n(insert mode)', 'type the text', 'Esc\ncommand mode', ':wq\nsave and quit']),
+    draw: (p) => p.steps([
+      ['vim notes.txt', 'file'],
+      ['G\nlast line', 'bottom'],
+      ['o\nnew line below\n(insert mode)', 'new-line'],
+      ['type the text', 'keyboard'],
+      ['Esc\ncommand mode', 'terminal'],
+      [':wq\nsave and quit', 'save'],
+    ]),
   },
   'append': {
     hook: '> wipes and writes. >> adds after: two arrows, two contents.',

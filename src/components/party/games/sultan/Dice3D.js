@@ -1,9 +1,10 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useLayoutEffect, useRef, useState} from 'react';
+import {DICE_ROLL_MS} from './rules';
 import styles from './sultan.module.css';
 
 /**
  * Isometric SVG d6. Host settles `face` (1–6); we tumble (random bounce axes)
- * then land on that face. Tap → onLaunch. `bonus` = +1; `base` = Charisma/Combat.
+ * then land with that number on top. `still` = already landed, no tumble. Tap → onLaunch. `bonus` = +1; `base` = Charisma/Combat.
  */
 
 const PIPS = {
@@ -58,34 +59,31 @@ function topPip(ux, uy) {
   return {cx: u * 44 + v * 44, cy: u * 24 - v * 24};
 }
 
+/** [front, right] for each number on top, as on a real die (opposite sides add up to 7). */
+const SIDES = {1: [2, 3], 2: [3, 1], 3: [1, 2], 4: [2, 1], 5: [1, 3], 6: [3, 2]};
+
+/** `face` is the number on top: the one that counts. */
 function DieSvg({face}) {
-  const show = face || 1;
-  const topN = show === 6 ? 1 : (show % 6) + 1;
-  const rightN = 7 - show;
+  const top = face || 1;
+  const [front, right] = SIDES[top];
+  const pips = (n, place, r) =>
+    PIPS[n].map(([ux, uy], i) => {
+      const {cx, cy} = place(ux, uy);
+      return <circle key={i} cx={cx} cy={cy} r={r} fill="#2a1630" />;
+    });
   return (
-    <svg className={styles.diceSvg} viewBox="0 0 120 120" width="100" height="100" aria-hidden="true">
+    <svg className={styles.diceSvg} viewBox="0 0 120 120" width="100" height="100" aria-hidden="true" data-top={top}>
       <g className={styles.diceSvgBody}>
         <path d="M60 70 L104 46 L104 90 L60 114 Z" fill="#e0b86a" stroke="#2a1630" strokeWidth="2.5" strokeLinejoin="round" />
-        <path d="M16 46 L60 22 L104 46 L60 70 Z" fill="#fff3d6" stroke="#2a1630" strokeWidth="2.5" strokeLinejoin="round" />
-        <path d="M16 46 L60 70 L60 114 L16 90 Z" fill="#fffdf8" stroke="#2a1630" strokeWidth="2.5" strokeLinejoin="round" />
-        <g transform="translate(16 46)" opacity="0.55">
-          {PIPS[topN].map(([ux, uy], i) => {
-            const {cx, cy} = topPip(ux, uy);
-            return <circle key={`t${i}`} cx={cx} cy={cy} r="3" fill="#2a1630" />;
-          })}
+        <path d="M16 46 L60 70 L60 114 L16 90 Z" fill="#f3d79b" stroke="#2a1630" strokeWidth="2.5" strokeLinejoin="round" />
+        <path d="M16 46 L60 22 L104 46 L60 70 Z" fill="#fffdf8" stroke="#2a1630" strokeWidth="2.5" strokeLinejoin="round" />
+        <g transform="translate(16 46)" opacity="0.45">
+          {pips(front, frontPip, 3.2)}
         </g>
-        <g transform="translate(60 70)" opacity="0.7">
-          {PIPS[rightN].map(([ux, uy], i) => {
-            const {cx, cy} = rightPip(ux, uy);
-            return <circle key={`r${i}`} cx={cx} cy={cy} r="3.4" fill="#2a1630" />;
-          })}
+        <g transform="translate(60 70)" opacity="0.45">
+          {pips(right, rightPip, 3.2)}
         </g>
-        <g transform="translate(16 46)">
-          {PIPS[show].map(([ux, uy], i) => {
-            const {cx, cy} = frontPip(ux, uy);
-            return <circle key={i} cx={cx} cy={cy} r="5.4" fill="#2a1630" />;
-          })}
-        </g>
+        <g transform="translate(16 46)">{pips(top, topPip, 4.8)}</g>
       </g>
     </svg>
   );
@@ -122,17 +120,18 @@ function tumbleKeyframes() {
   ];
 }
 
-const ROLL_MS = 1100;
+/** The result is on top from here on, while the last small bounce fades out. */
+const LAND_MS = DICE_ROLL_MS * 0.72;
 
-export default function Dice3D({face = null, launched = false, bonus = 0, base = null, mine = false, onLaunch, label, hint}) {
+export default function Dice3D({face = null, launched = false, bonus = 0, base = null, mine = false, onLaunch, label, hint, still = false}) {
   const [spinning, setSpinning] = useState(false);
   const [displayFace, setDisplayFace] = useState(face);
   const tumbleRef = useRef(null);
   const animRef = useRef(null);
 
-  useEffect(() => {
-    if (face == null) {
-      setDisplayFace(null);
+  useLayoutEffect(() => {
+    if (face == null || still) {
+      setDisplayFace(face);
       setSpinning(false);
       if (animRef.current) {
         animRef.current.cancel();
@@ -146,38 +145,37 @@ export default function Dice3D({face = null, launched = false, bonus = 0, base =
     if (el && typeof el.animate === 'function') {
       if (animRef.current) animRef.current.cancel();
       animRef.current = el.animate(tumbleKeyframes(), {
-        duration: ROLL_MS,
+        duration: DICE_ROLL_MS,
         easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
         fill: 'forwards',
       });
     }
 
-    // Face flicker: fast early, slower near the end, then land on result.
-    let n = 0;
-    const steps = 14;
-    let delay = 40;
+    // Face flicker, slowing down; then the result, always at the same moment.
     let timer;
+    let n = 0;
     const tick = () => {
       n += 1;
-      if (n >= steps) {
-        setDisplayFace(face);
-        setSpinning(false);
-        return;
-      }
-      setDisplayFace(1 + Math.floor(Math.random() * 6));
-      delay = 40 + n * 12;
-      timer = window.setTimeout(tick, delay);
+      setDisplayFace((was) => 1 + (((was || 1) + Math.floor(Math.random() * 5)) % 6));
+      timer = window.setTimeout(tick, 40 + n * 12);
     };
-    timer = window.setTimeout(tick, delay);
+    tick();
+    const land = window.setTimeout(() => {
+      window.clearTimeout(timer);
+      setDisplayFace(face);
+    }, LAND_MS);
+    const rest = window.setTimeout(() => setSpinning(false), DICE_ROLL_MS);
 
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(land);
+      window.clearTimeout(rest);
       if (animRef.current) {
         animRef.current.cancel();
         animRef.current = null;
       }
     };
-  }, [face]);
+  }, [face, still]);
 
   const waiting = mine && !launched && face == null && Boolean(onLaunch);
   const shown = displayFace || 1;

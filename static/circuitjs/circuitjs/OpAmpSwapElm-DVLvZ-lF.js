@@ -1,0 +1,1 @@
+import{d as e}from"./circuitjs-CkcF4Tt3.js";var OpAmpSwapElm=class extends e{constructor(e,t){super(e,t),this.flags|=this.FLAG_SWAP}getDumpClass(){return e}getShortcut(){return 65}};export{OpAmpSwapElm};

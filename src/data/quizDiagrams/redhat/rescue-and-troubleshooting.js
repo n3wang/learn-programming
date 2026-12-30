@@ -3,7 +3,13 @@ import {t, box, line, arrow, curve, cross, tick, dot, person, lock, key, disk, f
 export default {
   'root-reset-order': {
     hook: 'Break in, make writable, step inside, relabel, leave.',
-    draw: (p) => p.steps(['Edit GRUB entry\nadd rd.break', 'Remount /sysroot\nread-write', 'chroot /sysroot\npasswd root', 'touch\n/.autorelabel', 'exit twice\nrelabel and boot']),
+    draw: (p) => p.steps([
+      ['Edit GRUB entry\nadd rd.break', 'edit'],
+      ['Remount /sysroot\nread-write', 'unlock'],
+      ['chroot /sysroot\npasswd root', 'key'],
+      ['touch\n/.autorelabel', 'tag'],
+      ['exit twice\nrelabel and boot', 'power'],
+    ]),
   },
   'autorelabel': {
     hook: 'New shadow file, wrong label: SELinux says no until you relabel.',

@@ -1,0 +1,152 @@
+---
+sidebar_position: 1
+title: "3.1 Differential Signals and Clean Connections"
+sidebar_label: "3.1 Differential signals"
+---
+
+import {noisyLink} from '@site/src/data/circuits/appliedElectronics';
+
+> Based on Chapter 3 of *Applied Embedded Electronics* by Jerry Twomey (O'Reilly, 2023), rewritten as study notes. Tap the hidden labels on the figures to test yourself.
+
+Moving data slowly across one board is usually easy. It gets hard when the data leaves the board, travels a distance, runs fast or passes near electrical noise. Many products work on the bench and then fail in the field for exactly these reasons.
+
+## What damages a digital signal
+
+<LessonFigure src="/img/applied-electronics/fig-3-1.png" alt="What attacks a signal on its way" caption="Figure 3.1: What attacks a signal on its way" maxWidth={620} cloze={[[0,1.2,11.7,20.2],[85.0,3.8,11.4,19.1],[2.2,80.7,13.3,18.9],[86.3,78.9,13.3,19.8],[19.8,7.1,10.9,18.7],[47.0,7.5,19.3,19.5],[26.1,75.0,17.3,21.1],[57.3,74.2,16.5,19.5]]} />
+
+Power and ground noise hit both ends. The connection's limited bandwidth shrinks and delays the fast parts of each edge. Neighbouring signals couple in through capacitance and magnetic fields. Fast edges also expose any impedance mismatch, which reflects part of the signal back.
+
+## Ground-referenced or differential
+
+A **ground-referenced** signal is judged against ground, so any noise on power or ground moves the receiver's switching point. A **differential** signal is the difference of two wires, $V_{pos}-V_{neg}$. The pair is often driven with a small swing, hence **low-voltage differential signalling (LVDS)**. The book uses that name for all small-swing differential signalling, not only the TIA/EIA-644 standard.
+
+<LessonFigure src="/img/applied-electronics/fig-3-2.png" alt="The same data on one wire and on two" caption="Figure 3.2: The same data on one wire and on two" maxWidth={520} cloze={[[28.7,10.0,32.2,7.6],[34.5,48.9,18.5,7.0]]} />
+
+The two wires carry equal and opposite signals, over a PCB or a cable:
+
+<LessonFigure src="/img/applied-electronics/fig-3-3.png" alt="Two ways to carry a pair" caption="Figure 3.3: Two ways to carry a pair" maxWidth={580} cloze={[[2.2,12.9,13.4,9.2],[1.7,45.0,12.9,18.7]]} />
+
+Why it is worth the second wire:
+
+- **Noise:** the wires run together, so both pick up the same interference and the receiver rejects it.
+- **Ground and supply noise:** also common to both wires, so also rejected.
+- **Timing:** the difference changes twice as fast as either wire, so the switching moment is better defined.
+- **Bandwidth:** a weakened differential signal is smaller but still symmetrical.
+- **Power:** two small swings often cost less than one rail-to-rail swing at high frequency.
+- **Emissions:** equal and opposite currents close together largely cancel.
+
+Ethernet, USB, PCI Express and CAN all use differential pairs.
+
+<CircuitSim title="One wire against a pair, with the same noise" circuit={noisyLink}>
+
+Both links send the same 1 kHz bits and both suffer the same ground noise. The top receiver compares one wire with a fixed 1.65 V; the bottom one compares the two wires of a pair that swings only 0.3 V each. Raise either noise slider and watch which output survives.
+
+</CircuitSim>
+
+<CodeExercise
+  lang="python"
+  title="Two receivers, one noisy link"
+  prompt={`Bits are sent two ways while noise (in volts, one value per bit) is added. Ground-referenced: the wire is 3.3 V for a 1 and 0 V for a 0, plus noise; the receiver reads 1 above 1.65 V. Differential: the pair is (1.35, 1.05) for a 1 and (1.05, 1.35) for a 0, with the same noise added to both wires; the receiver reads 1 if the first is higher. Input: the bit string, then the noise values. Print the two received strings separated by a space.`}
+  starter={`def receive(bits, noise):\n    # return (ground_referenced, differential) as strings of 0 and 1\n    pass\n`}
+  wrapSuffix={`\nimport sys\nlines = sys.stdin.read().split("\\n")\nprint(*receive(lines[0].strip(), [float(v) for v in lines[1].split()]))\n`}
+  tests={[
+    {name: 'quiet line', stdin: '1010\n0 0 0 0', equals: '1010 1010'},
+    {name: 'ground bounce', stdin: '1010\n0 2 -2 0', equals: '1100 1010'},
+    {name: 'large noise both ways', stdin: '0011\n3 -3 3 -3', equals: '1010 0011'},
+  ]}
+  hint="Walk over zip(bits, noise). In the differential case the noise appears on both sides of the comparison."
+  solution={`def receive(bits, noise):\n    single, pair = "", ""\n    for b, n in zip(bits, noise):\n        level = (3.3 if b == "1" else 0.0) + n\n        single += "1" if level > 1.65 else "0"\n        high, low = (1.35, 1.05) if b == "1" else (1.05, 1.35)\n        pair += "1" if high + n > low + n else "0"\n    return single, pair\n`}
+/>
+
+<MultipleChoice
+  id="ae3-differential"
+  title="Differential signalling"
+  questions={[
+    {
+      prompt: 'Why does a differential receiver shrug off noise picked up along the way?',
+      choices: [
+        'It uses a much larger voltage swing',
+        'The noise lands on both wires alike and subtracts out',
+        'It filters out everything above the data rate',
+        'The pair is shielded from all fields',
+      ],
+      answer: 1,
+      why: 'Only the difference is read, so anything common to both wires disappears.',
+      diagram: 'applied-electronics/communication/noise-common',
+    },
+    {
+      prompt: 'A pair sits at 1.45 V and 1.15 V. Noise adds 0.8 V to both wires. What difference does the receiver see?',
+      choices: ['+1.10 V', '+0.30 V', '−0.50 V', '+1.90 V'],
+      answer: 1,
+      why: '(1.45 + 0.8) − (1.15 + 0.8) = 0.30 V, the same as before.',
+      diagram: 'applied-electronics/communication/diff-bit',
+    },
+    {
+      prompt: 'Why does a differential pair radiate less than a single fast wire?',
+      choices: [
+        'Its edges are slower',
+        'It carries no current',
+        'Equal and opposite currents close together cancel at a distance',
+        'It always runs at a lower data rate',
+      ],
+      answer: 2,
+      why: 'The two fields are nearly equal and opposite, so little is left a short way off.',
+      diagram: 'applied-electronics/communication/diff-emi',
+    },
+  ]}
+/>
+
+## Slow, soft, short
+
+Under about **10 MB/s**, with edges slower than **3 ns** and runs shorter than **25 cm**, data usually just works on a PCB. Outside those limits the shape of the wiring starts to matter.
+
+<LessonFigure src="/img/applied-electronics/fig-3-4.png" alt="A tangle: one driver, many loads, no plan" caption="Figure 3.4: A tangle: one driver, many loads, no plan" maxWidth={460} />
+
+One driver, five loads and no plan: every branch can reflect, and nobody can say whether it works without knowing the lengths and edge speeds.
+
+<LessonFigure src="/img/applied-electronics/fig-3-5.png" alt="The same loads gathered into groups" caption="Figure 3.5: The same loads gathered into groups" maxWidth={520} />
+
+Grouping loads that sit close together helps, because each group behaves as one node. A side branch in the middle of a fast line (a **stub**, as in multidrop buses) still causes reflections, so avoid it or keep it very short.
+
+The friendliest shape is **point to point**: one driver, one controlled-impedance connection, one receiver, with a **termination resistor** at the far end.
+
+<LessonFigure src="/img/applied-electronics/fig-3-6.png" alt="One driver, one line, one receiver" caption="Figure 3.6: One driver, one line, one receiver" maxWidth={520} cloze={[[63.6,62.5,12.9,13.1]]} />
+
+When several places need the signal, give each its own driver and its own line:
+
+<LessonFigure src="/img/applied-electronics/fig-3-7.png" alt="A separate driver and line for each group" caption="Figure 3.7: A separate driver and line for each group" maxWidth={560} />
+
+<MultipleChoice
+  id="ae3-topology"
+  title="Shaping the connection"
+  questions={[
+    {
+      prompt: 'A fast signal line has a side branch to one extra load halfway along. What is the concern?',
+      choices: [
+        'The branch is a stub that causes reflections',
+        'The supply voltage will rise',
+        'The extra load makes the data differential',
+        'There is none, if the branch is long',
+      ],
+      answer: 0,
+      why: 'The impedance changes at the branch. Remove it, or keep it as short as possible.',
+      diagram: 'applied-electronics/communication/stub',
+    },
+    {
+      prompt: 'Two groups of fast loads sit far apart. What is the cleanest arrangement?',
+      choices: [
+        'One long line that visits every load',
+        'A star of bare wires from one pin',
+        'A separate driver and terminated line for each group',
+        'Slower data on the same tangle',
+      ],
+      answer: 2,
+      why: 'Separate drivers keep the two lines from disturbing each other.',
+      diagram: 'applied-electronics/communication/split-drivers',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-differential" />
+
+**Next:** [3.2 Lumped or distributed?](./02-lumped-or-distributed.mdx)

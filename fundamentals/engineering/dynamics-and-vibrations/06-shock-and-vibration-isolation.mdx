@@ -1,0 +1,208 @@
+---
+sidebar_position: 6
+title: Applications — Shock and Vibration Isolation
+---
+
+> Study notes on Chapter 17 of *The Engineering Handbook* (second edition) — "Applications — Shock and Vibration Isolation". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+The goal of isolation is to control the force passed between a **base** and a **structure** joined by a spring–damper **isolator**. One degree of freedom already shows most of what matters.
+
+<LessonFigure src="/img/handbook/ch017/fig-17-1.png" alt="A mass on an isolator above a base, shown unloaded, loaded and in motion" caption="Figure 17.1 — The working model: isolator alone, loaded, and as a free body" maxWidth={620} />
+
+With $x$ the stretch of the isolator from its static position, $y(t)$ the base motion and $F(t)$ a force on the mass:
+
+$$
+M\ddot x + C\dot x + Kx = F(t) - M\ddot y(t) \tag{17.5}
+$$
+
+The weight cancels against the static spring force. Laplace transforms solve it for any input. The working constants are $f_n = \tfrac{1}{2\pi}\sqrt{K/M}$, $\zeta = C/(4\pi M f_n)$, $\omega_d = \omega_n\sqrt{1-\zeta^2}$ and the decay rate $\eta = \omega_n\zeta$.
+
+| Loaded through the **base** | Loaded through the **structure** |
+|---|---|
+| Buildings in earthquakes | Unbalanced rotating machines |
+| Vehicle suspension over a road | A dropped package (free fall) |
+| Shipboard electronics under water shock | |
+
+## 17.1 Base loaded: vehicle suspension
+
+A steady sinusoidal input gives the **transmission ratio**, peak output over peak input, with $\beta = f/f_n$:
+
+$$
+T_A = \sqrt{\frac{1 + (2\zeta\beta)^2}{(1-\beta^2)^2 + (2\zeta\beta)^2}} \tag{17.11}
+$$
+
+<LessonFigure src="/img/handbook/ch017/fig-17-2.png" alt="Transmission ratio against frequency ratio; all damping curves cross where the ratio is one" caption="Figure 17.2 — Transmission for a harmonic force or base acceleration" maxWidth={520} />
+
+**Every curve crosses $T_A = 1$ at $\beta = \sqrt2$.** Below that the isolator **amplifies**; only above it does it **isolate**. So choose a soft mount, with $f_n < f/\sqrt2$. Above the crossover, damping makes isolation *worse*; near resonance it is what saves you.
+
+<FormulaExplorer preset="hb/ch017/transmit" />
+
+The relative displacement ratio is $T_D = \beta^2/\sqrt{(1-\beta^2)^2+(2\zeta\beta)^2}$.
+
+<LessonFigure src="/img/handbook/ch017/fig-17-3.png" alt="Relative displacement ratio against frequency ratio for several damping ratios" caption="Figure 17.3 — Magnification for base excitation (the handbook's axis label was left as a placeholder)" maxWidth={480} />
+
+**Design.** A 2000 lb trailer at 60 mph crosses two swells 20 ft long ($f = 4.4$ Hz). To hold $T_A$ to 0.4 with $\zeta = 0.5$, solve (17.11) for $\beta$:
+
+$$
+\beta = \sqrt{\frac{(a + 2T_A^2 - aT_A^2) + \sqrt{(a+2T_A^2-aT_A^2)^2 - 4T_A^2(T_A^2-1)}}{2T_A^2}}, \qquad a = (2\zeta)^2 \tag{17.13}
+$$
+
+giving $\beta = 2.81$, $f_n = 1.56$ Hz. With two isolators, $K = (2\pi f_n)^2 M = 250$ lb/in and $C = 4\pi M\zeta f_n = 25.5$ lb·s/in each. For light damping $\beta \approx \sqrt{1 + 1/T_A}$.
+
+<LessonFigure src="/img/handbook/ch017/fig-17-4.png" alt="Time histories of displacement, velocity and acceleration as the trailer crosses the swells" caption="Figure 17.4 — The road input and the response" maxWidth={560} />
+
+The **transient** peak (0.62) overshoots the steady-state design target (0.4). A second pass with a lower target fixes it.
+
+Catalogues often quote only the transmission at resonance; then estimate $\zeta \approx 0.5\sqrt{1/(T_A^2 - 1)}$.
+
+<LessonFigure src="/img/handbook/ch017/fig-17-5.png" alt="Peak transmission at resonance against damping ratio, exact and approximate" caption="Figure 17.5 — Transmission at resonance" maxWidth={480} />
+
+<CodeExercise
+  lang="python"
+  title="Choose the isolator frequency"
+  prompt={`Write natural_freq(f, TA, zeta) returning the isolator natural frequency in Hz that gives transmission TA (< 1) for a drive frequency f, using equation (17.13).`}
+  starter={`import math
+
+def natural_freq(f, TA, zeta):
+    a = (2 * zeta) ** 2
+    # TODO: beta from (17.13), then fn = f / beta
+    return -1.0
+`}
+  wrapSuffix={`
+print(f"{natural_freq(*map(float, input().split())):.3f}")
+`}
+  tests={[
+    {name: 'trailer', stdin: '4.4 0.4 0.5', equals: '1.564'},
+    {name: 'motor', stdin: '9 0.2 0.0502', equals: '3.630'},
+    {name: 'undamped', stdin: '10 0.25 0', equals: '4.472'},
+  ]}
+  hint="With zeta = 0 the answer must give beta² = 1 + 1/TA."
+  solution={`import math
+
+def natural_freq(f, TA, zeta):
+    a = (2 * zeta) ** 2
+    b = a + 2 * TA**2 - a * TA**2
+    beta = math.sqrt((b + math.sqrt(b * b - 4 * TA**2 * (TA**2 - 1))) / (2 * TA**2))
+    return f / beta
+`}
+/>
+
+## 17.1 Base loaded: shock on fragile equipment
+
+A 50 lb unit gets a half-sine base pulse of peak $A_0 = 16g$ lasting $T_P = 11$ ms, and must feel no more than $4g$. Steady-state methods do not apply. Instead treat a short pulse as an **impulse**: a sudden velocity change equal to the area under the acceleration,
+
+$$
+\bar A = \frac{2A_0T_P}{\pi}
+$$
+
+Then the response is free damped vibration, with $x_{max} = \bar A e^{-\alpha}/\omega_n$, $\alpha = \dfrac{\zeta}{\sqrt{1-\zeta^2}}\sin^{-1}\sqrt{1-\zeta^2}$, and for a half-sine pulse $f_n = T_A/(4T_P D_i)$, where $D_i \to 1$ for light damping. With $\zeta = 0.2$, $D_i = 0.821$, $f_n = 6.92$ Hz, $K = 245$ lb/in, $C = 2.25$ lb·s/in and $x_{max} = 0.75$ in. The method needs $T_P \ll 1/f_n$.
+
+<LessonFigure src="/img/handbook/ch017/fig-17-6.png" alt="Response to the half-sine pulse, with the impulse approximation marked by symbols" caption="Figure 17.6 — Half-sine pulse: exact input against the impulse approximation" maxWidth={560} />
+
+Check the deflection against the space available (the **sway space**) and the isolator's rating.
+
+## 17.2 Structure loaded: rotating machinery
+
+An eccentric mass $m_e$ at radius $r_e$ spinning at $\omega$ forces the machine with $m_e r_e\omega^2\cos\omega t$. The force transmission $T_U$ has the **same form** as (17.11).
+
+An 800 lb motor at 540 rpm (9 Hz) on four mounts, with 80% isolation ($T_U = 0.2$) and at most $T_U = 10$ if ever run at resonance: $\zeta = 0.050$, $\beta = 2.48$, $f_n = 3.63$ Hz, $K = 270$ lb/in, $C = 1.19$ lb·s/in per mount.
+
+<LessonFigure src="/img/handbook/ch017/fig-17-7.png" alt="Force transmitted as the motor runs up, exceeding the steady limit for a while" caption="Figure 17.7 — Run-up into the steady state" maxWidth={560} />
+
+The run-up reaches 0.28. Better than isolating a large unbalance is to **remove it at the source**.
+
+## 17.2 Structure loaded: free-fall shock
+
+Dropped from height $H$, the object hits with $V = \sqrt{2gH}$, and the isolator must limit the peak force to a **fragility factor** $T_U$ (in $g$). The weight no longer cancels, so measure $x$ from the unstretched position. With $W = V\omega_n/g$ and no damping the peak is $1 + \sqrt{1 + W^2}$, never less than 2 *(written out here)*. A 50 lb weight dropped 6 in, limited to 8 g with $\zeta = 0.2$, needs $W = 8.87$, so $f_n = 8.0$ Hz, $K = 328$ lb/in and $C = 2.61$ lb·s/in.
+
+<LessonFigure src="/img/handbook/ch017/fig-17-8.png" alt="Displacement and force after impact, with the force swinging into tension" caption="Figure 17.8 — The drop response" maxWidth={560} />
+
+The force turns into tension after 0.062 s: unless held down, the object **bounces** off the floor (the "pogo stick" effect).
+
+<CodeExercise
+  lang="python"
+  title="Drop test without damping"
+  prompt={`Write peak_g(H, fn) returning the peak force divided by weight when an object is dropped H metres onto an undamped isolator of natural frequency fn (Hz). g = 9.81.`}
+  starter={`import math
+
+def peak_g(H, fn):
+    # TODO: impact speed, W = V * wn / g, then 1 + sqrt(1 + W²)
+    return 0.0
+`}
+  wrapSuffix={`
+print(f"{peak_g(*map(float, input().split())):.2f}")
+`}
+  tests={[
+    {name: 'set down gently', stdin: '0 10', equals: '2.00'},
+    {name: 'desk edge', stdin: '0.75 8', equals: '20.68'},
+    {name: 'softer mount', stdin: '0.75 4', equals: '10.88'},
+  ]}
+  hint="V = sqrt(2 g H) and wn = 2 pi fn."
+  solution={`import math
+
+def peak_g(H, fn):
+    W = math.sqrt(2 * 9.81 * H) * 2 * math.pi * fn / 9.81
+    return 1 + math.sqrt(1 + W * W)
+`}
+/>
+
+## 17.3 Many degrees of freedom
+
+One-degree models can mislead: a four-wheeled car also pitches and rolls. Finite elements give $[M]$, $[C]$, $[K]$. The **direct solution** integrates the coupled equations. The **modal solution** substitutes $\{Z\} = [\Phi]\{\chi\}$ with the mode shapes; with proportional (**Rayleigh**) damping $[C] = a[M] + b[K]$, orthogonality uncouples them into one single-degree equation per mode, and the high modes can usually be **truncated**. Very large deflections make real isolators nonlinear.
+
+<MultipleChoice
+  id="hb017-isolation"
+  title="Isolation"
+  questions={[
+    {
+      prompt: 'A mount isolates (transmits less than it receives) only when f/fn is:',
+      choices: ['Below 1', 'Exactly 1', 'Above √2', 'Above 0.5'],
+      answer: 2,
+      why: 'All transmissibility curves cross 1 at √2.',
+      diagram: 'handbook/ch017/crossover',
+    },
+    {
+      prompt: 'Well above the crossover, adding damping to the mount makes isolation:',
+      choices: ['Better', 'Worse', 'Unchanged', 'Perfect'],
+      answer: 1,
+      why: 'The dashpot passes force straight through at high frequency.',
+      diagram: 'handbook/ch017/damping',
+    },
+    {
+      prompt: 'A pulse much shorter than the natural period can be replaced by:',
+      choices: ['A constant force', 'A sudden velocity change', 'A static displacement', 'A sinusoid at resonance'],
+      answer: 1,
+      why: 'Only its area, the impulse per unit mass, matters.',
+      diagram: 'handbook/ch017/pulse',
+    },
+    {
+      prompt: 'The force from an unbalanced rotor grows with speed as:',
+      choices: ['ω', 'ω²', '1/ω', 'It is constant'],
+      answer: 1,
+      why: 'F = m r ω².',
+      diagram: 'handbook/ch017/unbalance',
+    },
+    {
+      prompt: 'Rayleigh damping is used in modal analysis because it:',
+      choices: ['Is the most physical model', 'Lets the mode equations stay uncoupled', 'Removes resonance', 'Needs no mass matrix'],
+      answer: 1,
+      why: 'C = aM + bK is diagonalised by the same modes.',
+      diagram: 'handbook/ch017/rayleigh',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch017/fig-17-1.png", "caption": "A mass on an isolator above a base, shown unloaded, loaded and in motion."}, {"src": "/img/handbook/ch017/fig-17-2.png", "caption": "Transmission ratio against frequency ratio; all damping curves cross where the ratio is one."}, {"src": "/img/handbook/ch017/fig-17-3.png", "caption": "Relative displacement ratio against frequency ratio for several damping ratios."}, {"src": "/img/handbook/ch017/fig-17-4.png", "caption": "Time histories of displacement, velocity and acceleration as the trailer crosses the swells."}, {"src": "/img/handbook/ch017/fig-17-5.png", "caption": "Peak transmission at resonance against damping ratio, exact and approximate."}, {"src": "/img/handbook/ch017/fig-17-6.png", "caption": "Response to the half-sine pulse, with the impulse approximation marked by symbols."}, {"src": "/img/handbook/ch017/fig-17-7.png", "caption": "Force transmitted as the motor runs up, exceeding the steady limit for a while."}, {"src": "/img/handbook/ch017/fig-17-8.png", "caption": "Displacement and force after impact, with the force swinging into tension."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Transmissibility** | Peak output over peak input across a mount |
+| **Vibration isolation** | Reducing steady transmitted vibration |
+| **Shock isolation** | Storing a sharp pulse and releasing it gently |
+| **Fragility factor** | Largest acceleration, in $g$, an item survives |
+| **Sway space** | Deflection the isolator is allowed |
+| **Modal truncation** | Dropping the high modes from a solution |

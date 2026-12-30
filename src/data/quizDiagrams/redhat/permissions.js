@@ -3,7 +3,12 @@ import {t, box, line, arrow, curve, cross, tick, dot, person, lock, key, disk, f
 export default {
   'check-order': {
     hook: 'Root, owner, group, other: the first match decides, then it stops.',
-    draw: (p) => p.steps(['Is alice root?\nno', 'Is alice the owner?\nno, bob is', 'In group developers?\nYES: use  ---', 'Denied. "other r--"\nis never checked']),
+    draw: (p) => p.steps([
+      ['Is alice root?\nno', 'shield'],
+      ['Is alice the owner?\nno, bob is', 'user'],
+      ['In group developers?\nYES: use  ---', 'users'],
+      ['Denied. "other r--"\nis never checked', 'deny'],
+    ]),
   },
   'chmod-750': {
     hook: '7 = rwx, 5 = r-x, 0 = nothing. Add r4 + w2 + x1.',

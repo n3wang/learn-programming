@@ -1,0 +1,158 @@
+---
+sidebar_position: 11.5
+title: "Check 4 — Types, Syntax & Promises"
+sidebar_label: "Check 4 — Types, Syntax & Promises"
+---
+
+# Check 4 — Types, Syntax & Promises
+
+**Covers:** [9. Deducing Types & auto](./lesson-9-deducing-types) · [10. Initialization, nullptr, Enums & override](./lesson-10-modern-syntax) · [11. const_iterator, noexcept, constexpr & Special Members](./lesson-11-modern-functions)
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+First read the two figures, then answer the questions, then do the coding streak: each card shows a whole program and asks for one missing piece. This check covers deduction, `auto`, modern syntax, and the promises `const`, `noexcept` and `constexpr`.
+
+## Part A — Read the diagram
+
+<LessonFigure src="/img/cpp-intermediate/template-deduction.svg" alt="Grid showing T for f(x), f(cx) and f(rx) with T&, const T& and by-value parameters" caption="Figure A — what T becomes" maxWidth={720} />
+
+<LessonFigure src="/img/cpp-intermediate/special-members.svg" alt="Matrix showing which special member functions are generated after you declare one" caption="Figure B — which special members the compiler writes" maxWidth={720} />
+
+<MultipleChoice
+  id="cpp-int-check-4-diagrams"
+  title="Diagram questions"
+  questions={[
+    {
+      diagram: 'cpp/check-4/const-ref-param',
+      prompt: 'Figure A: template<typename T> void f(const T& p);   int x = 5;   f(x);   What are T and the parameter type?',
+      choices: ['T = const int, parameter const int&', 'T = int, parameter const int&', 'T = int&, parameter int&', 'T = const int&, parameter const int&&'],
+      answer: 1,
+      why: 'The const is already written in the parameter, so T only needs to be int.',
+    },
+    {
+      diagram: 'cpp/check-4/ref-param-const',
+      prompt: 'Figure A: template<typename T> void f(T& p);   const int& rx = x;   f(rx);   What is T?',
+      choices: ['int', 'const int&', 'const int', 'int&'],
+      answer: 2,
+      why: 'The reference of the argument is ignored, its const is kept. The parameter is therefore const int&.',
+    },
+    {
+      diagram: 'cpp/check-4/move-deletes-copy',
+      prompt: 'Figure B: a class declares a move constructor and nothing else. What about its copy constructor?',
+      choices: ['Still generated', 'Not generated at all (a compile error to copy)', 'Generated as deleted: copying is an error', 'Becomes a move'],
+      answer: 2,
+      why: 'Declaring a move operation implicitly deletes the copy operations. Write = default to bring them back.',
+    },
+    {
+      diagram: 'cpp/check-4/copy-only-no-move',
+      prompt: 'Figure B: a class declares only a copy constructor. What does Widget b(std::move(a)) do?',
+      choices: ['Moves, using a generated move constructor', 'Copies, because no move constructor was generated', 'Does not compile', 'Moves each member'],
+      answer: 1,
+      why: 'A user-declared copy operation switches off the generated moves, and the rvalue binds to the copy constructor.',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-4a"
+  title="Types, auto and syntax"
+  questions={[
+    {
+      diagram: 'cpp/check-4/paren-decltype',
+      prompt: 'decltype(auto) f() { int x = 1; return (x); }   What does f return?',
+      choices: ['An int, a copy of x', 'An int&: a reference to a local variable that is gone, so the caller gets a dangling reference', 'A const int', 'It does not compile'],
+      answer: 1,
+      why: 'decltype((x)) is int&. With decltype(auto) the extra parentheses change the return type to a reference.',
+    },
+    {
+      diagram: 'cpp/check-4/array-decay',
+      prompt: 'template<typename T> void f(T p);   int a[3];   f(a);   What is T?',
+      choices: ['int[3]', 'int*', 'int(&)[3]', 'int'],
+      answer: 1,
+      why: 'By value, an array decays to a pointer to its first element and the size is lost.',
+    },
+    {
+      diagram: 'cpp/check-4/array-ref',
+      prompt: 'template<typename T> void f(T& p);   int a[3];   f(a);   What is T?',
+      choices: ['int*', 'int', 'int(*)[3]', 'int[3]'],
+      answer: 3,
+      why: 'A reference parameter doesn\'t decay: T is the whole array type, with its size. That is the trick behind arraySize.',
+    },
+    {
+      diagram: 'cpp/check-4/deleted-promotion',
+      prompt: 'void f(int);   void f(double) = delete;   f(\'a\');   What happens?',
+      choices: ['Calls f(int): char to int is a promotion, which beats the conversion to double', 'Compile error: f(double) is chosen and is deleted', 'Ambiguous call', 'Calls f(double)'],
+      answer: 0,
+      why: 'Deleted functions take part in overload resolution, but here the promotion wins. To reject char you would also delete f(char).',
+    },
+    {
+      diagram: 'cpp/check-4/enum-size',
+      prompt: 'enum class Level { Low, High };   What is sizeof(Level)?',
+      choices: ['1, the smallest type that fits', 'sizeof(int): int is the default underlying type of a scoped enum', 'Unspecified', '0'],
+      answer: 1,
+      why: 'Scoped enums default to int. Write enum class Level : std::uint8_t to shrink it.',
+    },
+    {
+      diagram: 'cpp/check-4/alias-trait',
+      prompt: 'Which C++14 name replaces typename std::remove_const<T>::type?',
+      choices: ['std::remove_const<T>()', 'std::remove_const_t<T>', 'typename remove_const_t<T>::type', 'std::remove_const<T>::value'],
+      answer: 1,
+      why: 'The _t traits are alias templates, so no typename and no ::type is needed.',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-4b"
+  title="const, noexcept, constexpr and special members"
+  questions={[
+    {
+      diagram: 'cpp/check-4/cit-erase',
+      prompt: 'auto it = std::find(v.cbegin(), v.cend(), 3);   v.erase(it);   What happens in C++11 and later?',
+      choices: ['Compile error: erase needs an iterator', 'It works: erase accepts a const_iterator', 'It works only for std::list', 'Undefined behavior'],
+      answer: 1,
+      why: 'C++11 changed insert and erase to take const_iterator, so the read-only search can be used directly.',
+    },
+    {
+      diagram: 'cpp/check-4/dtor-noexcept',
+      prompt: 'A destructor body is  { throw 1; }  with no try/catch and no noexcept specifier. What happens when the object is destroyed?',
+      choices: ['The caller can catch it', 'std::terminate: destructors are implicitly noexcept', 'It is ignored', 'It does not compile'],
+      answer: 1,
+      why: 'Since C++11 a destructor is noexcept by default, so an exception leaving it ends the program.',
+    },
+    {
+      diagram: 'cpp/check-4/constexpr-runtime-init',
+      prompt: 'constexpr int sq(int x) { return x * x; }   int n = readInput();   constexpr int r = sq(n);   What happens?',
+      choices: ['It evaluates at run time', 'Compile error: a constexpr variable needs a constant expression, and n is not one', 'It reads the input at compile time', 'Undefined behavior'],
+      answer: 1,
+      why: 'The function could run at compile time, but this context demands it. Call sq(n) into a normal variable instead.',
+    },
+    {
+      diagram: 'cpp/check-4/mutex-member',
+      prompt: 'A class has a std::mutex member and no special member functions. Can you copy an object of it?',
+      choices: ['Yes, the mutex is copied too', 'No: the generated copy constructor is deleted because mutex is not copyable', 'Yes, with the mutex unlocked', 'Only with std::move'],
+      answer: 1,
+      why: 'The compiler can generate a function only if every member supports it. A mutex can be neither copied nor moved, so the class has neither.',
+    },
+    {
+      diagram: 'cpp/check-4/rule-of-zero',
+      prompt: 'A class has only std::string and std::vector<int> members and declares no special member functions. What can you do with it?',
+      choices: ['Only move it', 'Copy and move it: everything is generated (the Rule of Zero)', 'Neither', 'Only copy it'],
+      answer: 1,
+      why: 'Members that manage themselves make the generated functions correct, so there is nothing to write.',
+    },
+    {
+      diagram: 'cpp/check-4/template-ctor',
+      prompt: 'class W { public: template<typename T> W(const T&); };   Does this template constructor stop the compiler from generating W\'s copy constructor?',
+      choices: ['Yes', 'Only for const objects', 'Only the move constructor is lost', 'No: member function templates never suppress the special members'],
+      answer: 3,
+      why: 'A template is never a copy constructor, so the normal one is still generated. (For a W argument the non-template wins.)',
+    },
+  ]}
+/>
+
+## Part B — Coding streak
+
+<CppApiDrillSimulator pack="cpp-4" />
+
+Next: [12. Smart Pointers: unique_ptr, shared_ptr & weak_ptr](./lesson-12-smart-pointers).

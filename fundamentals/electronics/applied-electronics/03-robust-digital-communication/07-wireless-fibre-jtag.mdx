@@ -1,0 +1,148 @@
+---
+sidebar_position: 7
+title: "3.7 Wireless Links, Optical Fibre and JTAG"
+sidebar_label: "3.7 Wireless, fibre, JTAG"
+---
+
+Radio modules and their software have become black boxes with a digital interface, so adding wireless needs very little RF knowledge.
+
+## WiFi
+
+In use since 1997 and the usual way to reach the internet without a cable, on 2.4 and 5 GHz. With about 100 mW and ordinary antennas, plan for roughly **50 m**. The book lists 1 to 54 Mbit/s; current WiFi generations are far faster.
+
+<LessonFigure src="/img/applied-electronics/fig-3-47.png" alt="Reaching the internet by radio" caption="Figure 3.47: Reaching the internet by radio" maxWidth={600} cloze={[[56.3,48.1,13.1,38.5],[72.1,53.9,15.4,16.6],[90.5,58.2,7.6,19.2]]} />
+
+## Bluetooth and Bluetooth Low Energy
+
+**Bluetooth** builds a small personal network at 2.4 GHz: one manager with up to **seven** subordinates, 1 to 3 Mbit/s, reaching from centimetres to about 100 m depending on transmit power. It suits headsets, speakers and controllers.
+
+<LessonFigure src="/img/applied-electronics/fig-3-48.png" alt="A small radio network" caption="Figure 3.48: A small radio network" maxWidth={520} cloze={[[2.3,71.4,21.9,17.1],[33.7,68.9,22.7,22.2],[81.1,71.2,16.6,19.1]]} />
+
+**Bluetooth Low Energy** (Bluetooth 4.0 onwards) sleeps most of the time and wakes briefly, so a sensor can run for **years** where classic Bluetooth lasts days. It runs at 125 kbit/s to 2 Mbit/s, has mesh networking, and is not meant for duplex audio.
+
+## ZigBee and other low-power networks
+
+**ZigBee** targets mesh networks of small devices at 250 kbit/s, such as alarm sensors and locks. Certification requires two years of battery life, and a network may hold about 64 000 devices.
+
+<LessonFigure src="/img/applied-electronics/fig-3-49.png" alt="A mesh of radios" caption="Figure 3.49: A mesh of radios" maxWidth={680} cloze={[[72.8,82.3,21.7,7.0],[72.2,87.9,16.9,7.0],[74.4,93.2,20.6,6.8]]} />
+
+One **coordinator** runs the network, **routers** relay and extend it, and **end devices** join without relaying.
+
+**Z-Wave** is a similar mesh below 1 GHz (908 MHz in the US) with up to 232 devices and four hops. **ANT** serves sports and fitness sensors.
+
+## Infrared and optical fibre
+
+**Infrared** is cheap, electrically isolating and short range, and it must point roughly at the receiver: the classic remote control.
+
+**Optical fibre** is for going far and fast: tens to hundreds of Gbit/s per channel over more than 100 km, with many channels per fibre. Copper cannot do both.
+
+| Link | Reach | Rate |
+|---|---|---|
+| Bluetooth LE | tens of metres | up to 2 Mbit/s |
+| ZigBee | 10 to 100 m per hop | 250 kbit/s |
+| WiFi | about 50 m | tens of Mbit/s and up |
+| Ethernet on copper | 100 m | up to 1 Gbit/s here, 10 Gbit/s exists |
+| Optical fibre | over 100 km | hundreds of Gbit/s per channel |
+
+<MultipleChoice
+  id="ae3-wireless"
+  title="Wireless and fibre"
+  questions={[
+    {
+      prompt: 'A coin-cell sensor sends a few bytes now and then. Which link suits it?',
+      choices: ['WiFi', 'Bluetooth Low Energy', 'Classic Bluetooth', 'Ethernet'],
+      answer: 1,
+      why: 'Long sleep between short bursts keeps the average current tiny.',
+      diagram: 'applied-electronics/communication/ble-choice',
+    },
+    {
+      prompt: 'In a ZigBee mesh, which devices can pass other devices’ traffic along to extend the network?',
+      choices: ['End devices', 'Routers', 'Only the host computer', 'None'],
+      answer: 1,
+      why: 'End devices can connect but not relay.',
+      diagram: 'applied-electronics/communication/zigbee-roles',
+    },
+    {
+      prompt: 'You need 100 Gbit/s over 10 km. What can do it?',
+      choices: ['Ethernet over twisted pair', 'PCIe', 'Optical fibre', 'WiFi'],
+      answer: 2,
+      why: 'Copper gives up either the speed or the distance.',
+      diagram: 'applied-electronics/communication/go-far',
+    },
+  ]}
+/>
+
+## JTAG: the door for test and programming
+
+**JTAG** is a serial test port found on most digital chips. The chips on a board are chained so that one connector reaches all of them, and controllers, FPGAs and memories are often programmed through it after assembly.
+
+| Signal | Job |
+|---|---|
+| **TDI** | test data in |
+| **TDO** | test data out |
+| **TCK** | test clock |
+| **TMS** | test mode select |
+
+<LessonFigure src="/img/applied-electronics/fig-3-50.png" alt="Three chips on one test port" caption="Figure 3.50: Three chips on one test port" maxWidth={600} cloze={[[11.1,11.7,11.4,9.9],[23.8,37.5,7.5,9.1],[50.0,37.5,7.3,9.1],[74.7,37.5,7.3,9.1],[10.7,21.3,11.7,9.1],[32.4,37.0,9.7,10.8],[59.5,37.5,8.1,8.7],[84.9,38.0,7.5,8.3],[23.8,65.4,18.7,11.4],[50.0,65.3,18.4,11.5],[74.7,65.7,18.4,11.1],[11.1,66.3,8.0,9.1],[9.5,85.0,8.8,9.1]]} />
+
+TMS and TCK steer a **test access port (TAP)** controller in every chip. Data goes in at TDI, through each chip, and out at TDO into the next one. **Boundary scan** (IEEE 1149.1) uses this to drive and read the pins, testing the connections between chips without probes. TCK usually stays below 10 MHz and the slowest chip sets the limit.
+
+Put a JTAG port on every board: design for test from the start.
+
+<CodeExercise
+  lang="python"
+  title="Shifting a JTAG chain"
+  prompt={`Each chip holds a short shift register, and the registers form one long chain from TDI to TDO. On every clock the last bit of the chain appears on TDO, everything moves one place towards TDO, and the TDI bit enters at the front. Input: the registers, chip 1 first, then the TDI bits. Print the TDO bits, then the final registers.`}
+  starter={`def shift(registers, tdi):\n    # registers: list of bit strings. return (tdo_bits, new_registers)\n    pass\n`}
+  wrapSuffix={`\nimport sys\nlines = sys.stdin.read().split("\\n")\ntdo, regs = shift(lines[0].split(), lines[1].strip())\nprint(tdo, *regs)\n`}
+  tests={[
+    {name: 'read three chips', stdin: '10 11 00\n000000', equals: '001101 00 00 00'},
+    {name: 'load new values', stdin: '00 00\n1101', equals: '0000 10 11'},
+    {name: 'partial shift', stdin: '1010\n11', equals: '01 1110'},
+  ]}
+  hint="Join the registers into one string. Each clock: output chain[-1], then chain = bit + chain[:-1]. Cut it back into the original sizes at the end."
+  solution={`def shift(registers, tdi):\n    sizes = [len(r) for r in registers]\n    chain = "".join(registers)\n    tdo = ""\n    for bit in tdi:\n        tdo += chain[-1]\n        chain = bit + chain[:-1]\n    out, at = [], 0\n    for n in sizes:\n        out.append(chain[at:at + n])\n        at += n\n    return tdo, out\n`}
+/>
+
+<MultipleChoice
+  id="ae3-jtag"
+  title="JTAG"
+  questions={[
+    {
+      prompt: 'How are several chips connected to one JTAG port?',
+      choices: [
+        'All TDI and TDO pins wired together',
+        'TDO of each chip to TDI of the next, with TCK and TMS shared',
+        'Each chip needs its own connector',
+        'Through an I²C bus',
+      ],
+      answer: 1,
+      why: 'Data threads through the chain while every chip gets the same clock and mode.',
+      diagram: 'applied-electronics/communication/jtag-chain',
+    },
+    {
+      prompt: 'What does boundary scan let you test?',
+      choices: [
+        'The connections between chips on the board',
+        'The temperature of each chip',
+        'The strength of a radio link',
+        'The charge of the battery',
+      ],
+      answer: 0,
+      why: 'One chip drives its pins and another reports what arrives.',
+      diagram: 'applied-electronics/communication/boundary-scan',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-wireless" />
+
+## Chapter in one page
+
+- Watch signal quality; slow, soft and short usually just works.
+- Differential signals for speed, distance and noise.
+- Compare edge length with trace length to decide on termination, and skew with the clock period to decide on balancing.
+- Chip to chip: I²C or SPI, and SerDes when it must be fast.
+- Cables: RS-485, CAN or Ethernet, with error detection and handshaking. Hosts and peripherals: USB.
+- Wireless is easy to design in; far and fast needs fibre.
+- Always include JTAG.

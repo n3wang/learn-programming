@@ -1,0 +1,415 @@
+---
+sidebar_position: 7
+title: Heat Transfer
+---
+
+> Study notes on Chapter 51 of *The Engineering Handbook* (second edition) — "Heat Transfer". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Heat moves in two basic ways. **Diffusion** (conduction and convection) is driven by a gradient and needs a material; **radiation** is electromagnetic and needs none.
+
+| Mode | What carries the energy |
+|---|---|
+| **Conduction** | Molecular motion, lattice vibrations or free electrons, with the material at rest |
+| **Convection** | Bulk movement and mixing of a fluid, plus conduction |
+| **Radiation** | Electromagnetic waves from anything above absolute zero |
+| **Phase change** | Latent heat absorbed or released |
+
+## 51.1 Conduction
+
+In dielectric solids the carriers are **phonons**, quanta of lattice vibration. In metals **free electrons** dominate.
+
+### Fourier's law
+
+$$
+Q_x = -kA\frac{dT}{dx}, \qquad \mathbf q = -k\nabla T
+$$
+
+$Q$ is heat flow (W), $\mathbf q$ heat flux (W/m²), a vector. The minus sign makes heat run from hot to cold.
+
+<LessonFigure src="/img/handbook/ch051/fig-51-1.png" alt="A slab with a temperature that falls across it and an arrow of heat passing through" caption="Figure 51.1 — Heat flow through a slab" maxWidth={260} />
+
+<CodeExercise
+  lang="python"
+  title="Heat through a wall"
+  prompt={`Write conduction(k, A, T1, T2, L): steady heat flow in W through a flat wall of thickness L metres.`}
+  starter={`def conduction(k, A, T1, T2, L):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = conduction(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'brick', stdin: '0.8 10 20 0 0.2', equals: '800.0'},
+    {name: 'copper bar', stdin: '400 0.01 100 20 0.5', equals: '640.0'},
+  ]}
+  hint="k A (T1 − T2) / L."
+  solution={`def conduction(k, A, T1, T2, L):
+    return k * A * (T1 - T2) / L
+`}
+/>
+
+### Thermal conductivity
+
+It spans about four orders of magnitude, from gases (around 0.02 W/m·K) through insulators, oils and oxides to the metals (copper and silver near 400). It varies with temperature: usually **falling in metals** and **rising in gases and most insulators**. Good electrical conductors conduct heat well; the **Wiedemann–Franz law** says $k/(\sigma_e T)$ is nearly constant for metals, about $2.44\times10^{-8}$ W·Ω/K².
+
+:::warning
+The handbook puts metals at about $10^4$ W/m·K (copper is about 400), lists hydrogen and helium at the low end (they are the most conductive gases), and gives the Wiedemann–Franz constant as $2.23\times10^{-8}$.
+:::
+
+Fourier's law fails when the body is comparable in size to the carriers' mean free path (thin films, nanoscale).
+
+### The energy equation
+
+Heat conducted in, plus other modes and internal generation $g$ (W/m³), equals the rate of storage. For constant $k$:
+
+$$
+\nabla^2 T + \frac{g}{k} = \frac{1}{\alpha}\frac{\partial T}{\partial t}, \qquad \alpha = \frac{k}{\rho C_p}
+$$
+
+**Thermal diffusivity** $\alpha$ (m²/s) sets how fast temperature changes travel. Without generation this is the **diffusion equation**. If the body can be taken to be at one temperature, integrating gives the **lumped** form, with $T$ a function of time only.
+
+Three kinds of boundary condition:
+
+| Name | Prescribes |
+|---|---|
+| Dirichlet | Surface temperature |
+| Neumann | Surface heat flux |
+| Mixed (Cauchy or Robin) | A combination, as with convection |
+
+### Limits of Fourier's law
+
+The diffusion equation implies a disturbance is felt everywhere instantly. For very fast, very cold, very steep or very small problems, add a relaxation time $\tau$:
+
+$$
+\tau\frac{\partial \mathbf q}{\partial t} + \mathbf q = -k\nabla T
+$$
+
+This gives the **telegrapher's equation**, in which heat travels as a wave at speed $c = \sqrt{\alpha/\tau}$. *(The handbook prints the exponent as −1/2 and writes $g$ where $T$ belongs in the wave equation.)*
+
+### Dimensionless numbers
+
+| Number | Definition | Meaning |
+|---|---|---|
+| **Fourier** | $Fo = \alpha t/L^2$ | Dimensionless time: conducted against stored. Large: transients over |
+| **Biot** | $Bi = hL/k$ | Surface convection against internal conduction. Below 0.1: treat the body as one temperature |
+
+<FormulaExplorer preset="hb/ch051/cooling" />
+
+<CodeExercise
+  lang="python"
+  title="Lumped cooling"
+  prompt={`Write cool_time(h, D, rho, c, T0, Tinf, T): seconds for a small sphere of diameter D (m) to go from T0 to T in fluid at Tinf, treating it as one temperature.`}
+  starter={`import math
+
+def cool_time(h, D, rho, c, T0, Tinf, T):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = cool_time(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'copper ball in air', stdin: '20 0.01 8933 385 200 20 100', equals: '232.4'},
+    {name: 'same ball, fast stream', stdin: '500 0.01 8933 385 200 20 100', equals: '9.3'},
+  ]}
+  hint="The volume to area ratio of a sphere is D/6, so the time constant is ρ c D / (6h)."
+  solution={`import math
+
+def cool_time(h, D, rho, c, T0, Tinf, T):
+    tau = rho * c * D / (6 * h)
+    return tau * math.log((T0 - Tinf) / (T - Tinf))
+`}
+/>
+
+## 51.2 Convection
+
+A fluid moving over a surface at a different temperature carries heat away. **Newton's law of cooling**:
+
+$$
+q = h\,(T_w - T_f)
+$$
+
+**Forced** convection is driven from outside (fans, pumps), **free** (natural) convection by buoyancy, and **mixed** has both.
+
+### Thermal boundary layer and h
+
+Like the velocity boundary layer, there is a thermal one. With $\theta = (T-T_w)/(T_\infty - T_w)$, its edge is where $\theta = 0.99$. At the wall the fluid is at rest, so heat crosses by conduction, which gives
+
+$$
+h_x = -\frac{k_f\,(\partial T/\partial y)_{y=0}}{T_w - T_\infty}, \qquad h_m = \frac1L\int_0^L h_x\,dx
+$$
+
+*(The handbook writes $T_\infty - T_w$ below, which makes $h$ negative.)*
+
+<LessonFigure src="/img/handbook/ch051/fig-51-2.png" alt="Flow along a flat plate with curves growing away from the surface and small profiles of speed and temperature" caption="Figure 51.2 — Boundary layers on a flat plate" maxWidth={520} cloze={[[70.1,10.7,11.9,8.8],[30.3,6.8,11.1,8.8]]} />
+
+The **Nusselt number** $Nu_x = h_x x/k_f$ compares convection with pure conduction across a layer of that thickness. (It looks like Biot, but uses the **fluid's** conductivity.)
+
+### Similarity parameters
+
+Nine variables collapse into a few groups, $Nu = f(Re, Pr, Gr, Ec)$:
+
+| Number | Definition | Compares |
+|---|---|---|
+| **Reynolds** | $U_\infty x/\nu$ | Inertia with viscosity |
+| **Prandtl** | $\nu/\alpha$ | Momentum diffusion with heat diffusion: ≪1 liquid metals, ≫1 oils |
+| **Grashof** | $g\beta x^3 (T_w - T_\infty)/\nu^2$ | Buoyancy with viscosity |
+| **Eckert** | $U_\infty^2/(C_p\,\Delta T)$ | Flow kinetic energy with enthalpy difference |
+
+### External forced flow
+
+With negligible dissipation, $Nu_x = f(Re_x, Pr)$, often as $K\,Re_x^a Pr^b$; also used is the **Péclet** number $Pe = Re\,Pr$. Laminar correlations can be derived; turbulent ones are measured. It is often easier to measure drag and use the **Reynolds–Colburn analogy**:
+
+$$
+St_x\,Pr^{2/3} = \tfrac12 c_x, \qquad St_x = \frac{Nu_x}{Re_x Pr} = \frac{h_x}{\rho U_\infty C_p}
+$$
+
+Properties are evaluated at the **film temperature** $T_f = (T_w + T_\infty)/2$.
+
+### Flow in ducts
+
+From the inlet the thermal boundary layer grows until it fills the tube: the **thermal entrance region**, of length $L_t$. Beyond it the flow is **thermally developed**. The relevant fluid temperature is the flow-weighted **mean (bulk) temperature**, and the relevant size the **hydraulic diameter** $D_h = 4A_c/P$. For the whole duct use the **log mean temperature difference**
+
+$$
+\Delta T_{ln} = \frac{\Delta T_1 - \Delta T_2}{\ln(\Delta T_1/\Delta T_2)}
+$$
+
+Turbulent tube flow uses the **Dittus–Boelter** or **Petukhov** correlations. In microchannels viscous heating can matter.
+
+<LessonFigure src="/img/handbook/ch051/fig-51-3.png" alt="A tube with fluid entering and curves closing from the walls toward the axis" caption="Figure 51.3 — Developing thermal flow in a duct" maxWidth={420} cloze={[[29.1,17.4,11.8,6.6],[76.1,86.2,13.7,6.6]]} />
+
+<CodeExercise
+  lang="python"
+  title="Log mean temperature difference"
+  prompt={`Write lmtd(dT1, dT2). When the two are equal the answer is that value.`}
+  starter={`import math
+
+def lmtd(dT1, dT2):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = lmtd(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'unequal ends', stdin: '60 20', equals: '36.41'},
+    {name: 'equal ends', stdin: '30 30', equals: '30.00'},
+    {name: 'nearly equal', stdin: '80 70', equals: '74.89'},
+  ]}
+  hint="(dT1 − dT2) / ln(dT1 / dT2), with the equal case handled first."
+  solution={`import math
+
+def lmtd(dT1, dT2):
+    if dT1 == dT2:
+        return dT1
+    return (dT1 - dT2) / math.log(dT1 / dT2)
+`}
+/>
+
+### Free convection
+
+Heated fluid next to a hot vertical plate rises, giving coupled velocity and temperature layers. The Grashof number plays the part Reynolds plays in forced flow.
+
+| $Gr/Re^2$ | Regime |
+|---|---|
+| ≪ 1 | Forced dominates |
+| ≈ 1 | Both matter |
+| ≫ 1 | Free dominates: $Nu = f(Gr, Pr)$ |
+
+The **Rayleigh number** $Ra = Gr\,Pr$ is used too. A fluid heated from below in an enclosure stays still, conducting only, until $Ra$ passes a critical value; then regular **Bénard cells** form.
+
+<LessonFigure src="/img/handbook/ch051/fig-51-4.png" alt="A heated vertical plate with curves showing how speed and temperature vary across the rising layer" caption="Figure 51.4 — Free convection at a hot plate" maxWidth={260} cloze={[[73.9,45.7,20.6,5.1],[50.7,75.5,28.0,5.1]]} />
+
+## 51.3 Radiation
+
+Waves travel at $c = 3\times10^8$ m/s with $\nu = c/\lambda$. **Thermal radiation** covers about 0.1 to 100 µm.
+
+<LessonFigure src="/img/handbook/ch051/fig-51-5.png" alt="A wavelength and frequency scale with bands marked along it" caption="Figure 51.5 — The thermal part of the spectrum" maxWidth={420} cloze={[[28.9,65.7,11.3,6.1],[59.0,87.2,14.4,6.1],[35.2,87.3,9.8,6.1],[57.7,8.2,8.0,6.1]]} />
+
+*(The figure prints ultraviolet as 0.4–100 µm; ultraviolet lies **below** 0.4 µm.)*
+
+### Vocabulary
+
+Incident radiation is **absorbed** ($\alpha$), **reflected** ($\rho$), **transmitted** ($\tau$) or scattered. **Spectral** (monochromatic) means per wavelength, **directional** per direction; summing over all directions gives *hemispherical*, over all wavelengths *total*. **Emissive power** $E$ is what a surface itself emits; **radiosity** $J$ is everything leaving it (emitted plus reflected); **irradiation** $G$ is what arrives.
+
+### Blackbody
+
+A **blackbody** absorbs everything and, at its temperature, emits the most possible. Planck's law:
+
+$$
+E_{b\lambda} = \frac{c_1}{\lambda^5\left(e^{c_2/\lambda T}-1\right)}
+$$
+
+with $c_1 = 3.743\times10^8$ W·µm⁴/m², $c_2 = 1.4387\times10^4$ µm·K. Integrated, the **Stefan–Boltzmann law**, and at the peak **Wien's law**:
+
+$$
+E_b = \sigma T^4, \quad \sigma = 5.67\times10^{-8}\ \mathrm{W/m^2K^4}; \qquad \lambda_{max}T = 2897.6\ \mu\mathrm{m\,K}
+$$
+
+The fraction emitted between two wavelengths is read from tables of $f_{0,\lambda}(T)$.
+
+<FormulaExplorer preset="hb/ch051/planck" />
+
+<CodeExercise
+  lang="python"
+  title="Blackbody"
+  prompt={`Write blackbody(T): return (total emissive power in W/m², wavelength of the peak in µm) for T in kelvin.`}
+  starter={`def blackbody(T):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = blackbody(float(input()))
+print("none" if r is None else f"{r[0]:.0f} {r[1]:.2f}")
+`}
+  tests={[
+    {name: 'room temperature', stdin: '300', equals: '459 9.66'},
+    {name: 'furnace', stdin: '1000', equals: '56700 2.90'},
+  ]}
+  hint="σ T⁴ and 2897.6 / T."
+  solution={`def blackbody(T):
+    return 5.67e-8 * T ** 4, 2897.6 / T
+`}
+/>
+
+### Intensity
+
+**Intensity** is power per unit projected area per unit solid angle. A surface with the same intensity in all directions is **diffuse**; then the flux is $q = \pi I$, and for a blackbody $I_b = \sigma T^4/\pi$. Flux received falls with the square of distance and with the cosine of the angle (**Lambert**).
+
+<LessonFigure src="/img/handbook/ch051/fig-51-6.png" alt="A small surface patch with a direction line at an angle to its normal and a distant area element" caption="Figure 51.6 — Defining intensity" maxWidth={220} />
+
+### Real surfaces
+
+$$
+\varepsilon_\lambda = \frac{E_\lambda}{E_{b\lambda}}, \qquad \alpha + \rho + \tau = 1, \qquad \text{opaque: } \rho = 1 - \alpha
+$$
+
+A **gray** surface has the same emissivity at all wavelengths. Emissivity is a property of the surface; **absorptivity** also depends on where the incoming radiation comes from, so it cannot simply be tabulated. Reflection may be **specular** (mirror) or diffuse.
+
+**Kirchhoff's law:** $\varepsilon_\lambda = \alpha_\lambda$. The **total** values are equal only if the surface is gray, or the incoming spectrum is that of a blackbody at the surface's temperature.
+
+### Shape (view) factors
+
+$F_{1,2}$, the fraction of what leaves surface 1 that reaches surface 2, depends only on geometry:
+
+$$
+F_{1,2} = \frac{1}{A_1}\int_{A_1}\int_{A_2}\frac{\cos\theta_1\cos\theta_2}{\pi r^2}\,dA_2\,dA_1
+$$
+
+- **Reciprocity:** $A_1F_{1,2} = A_2F_{2,1}$
+- **Additivity** over the parts of a surface
+- **Enclosure:** $\sum_j F_{i,j} = 1$
+
+<LessonFigure src="/img/handbook/ch051/fig-51-7.png" alt="Two irregular surfaces with a line joining small patches on them at angles to their normals" caption="Figure 51.7 — Geometry of a view factor" maxWidth={280} />
+
+### Participating media
+
+Gases and dusty media absorb, emit and scatter. A beam decays exponentially, $\tau_\lambda = e^{-\beta_\lambda s}$, with extinction $\beta$ the sum of absorption and scattering coefficients *(the handbook drops the minus sign)*. The **radiative transfer equation** supplies the radiation term in the energy equation.
+
+## 51.4 Phase change
+
+**Melting and freezing** are hard because the interface moves and its position is part of the answer.
+
+### Condensation
+
+Vapour on a surface below saturation temperature condenses, either as:
+
+- **Filmwise:** a continuous film, which is itself a resistance. Usual with clean vapour and surfaces. Nusselt analysed the falling film on a cold plate.
+- **Dropwise:** drops that grow and run off, leaving bare surface. Coefficients are far higher (quoted as 57,000–500,000 against about 5,000 W/m²·K), but it needs **promoters** (fatty acids, noble-metal coatings) and is hard to sustain industrially.
+
+For film flow, $Re = 4\dot m/(\mu_f P)$ with wetted perimeter $P$. In a vertical tier of $N$ horizontal tubes draining onto each other, $Nu_N = N^{-1/4}\,Nu_1$.
+
+**Non-condensable gas** such as air collects at the surface, lowers the vapour's partial pressure there and cuts $h$ badly, so condensers are **vented**.
+
+<LessonFigure src="/img/handbook/ch051/fig-51-8.png" alt="A cold vertical wall with a layer running down it that thickens, beside profiles of speed and temperature" caption="Figure 51.8 — Film condensation" maxWidth={240} />
+
+### Pool boiling
+
+Nukiyama (1934) heated a wire in saturated water. As the surface superheat $\Delta T = T_w - T_s$ rises:
+
+1. **Free convection:** a few degrees, no bubbles.
+2. **Nucleate boiling:** bubbles at favoured sites, first collapsing in the liquid, then rising in columns. Flux climbs fast.
+3. **Peak (critical) heat flux**, also burnout point or DNB.
+4. **Unstable film boiling:** flux *falls* as $\Delta T$ rises.
+5. **Stable film boiling:** a vapour blanket insulates; radiation joins at high temperature.
+
+If the **heat flux** is what you control and you exceed the peak, the surface jumps to a far higher temperature and may melt.
+
+<LessonFigure src="/img/handbook/ch051/fig-51-9.png" alt="A curve of heat transfer coefficient against temperature excess that rises to a peak, dips and rises again" caption="Figure 51.9 — The boiling curve of water" maxWidth={520} cloze={[[14.5,68.2,7.7,5.3],[48.1,68.2,13.2,5.3],[69.8,68.2,7.7,5.3]]} />
+
+<MultipleChoice
+  id="hb051-heat"
+  title="Heat transfer"
+  questions={[
+    {
+      prompt: 'A small metal bead with Bi = 0.01 cools in air. You may assume:',
+      choices: ['No convection', 'It is at one temperature throughout', 'Steady state', 'Radiation only'],
+      answer: 1,
+      why: 'Conduction inside is far easier than convection off the surface.',
+      diagram: 'handbook/ch051/biot',
+    },
+    {
+      prompt: 'Liquid metals have Pr ≪ 1, so their thermal boundary layer is:',
+      choices: ['Much thinner than the velocity layer', 'Much thicker than the velocity layer', 'The same', 'Absent'],
+      answer: 1,
+      why: 'Heat diffuses faster than momentum.',
+      diagram: 'handbook/ch051/prandtl',
+    },
+    {
+      prompt: 'Doubling the absolute temperature of a blackbody multiplies its emission by:',
+      choices: ['2', '4', '8', '16'],
+      answer: 3,
+      why: 'T to the fourth power.',
+      diagram: 'handbook/ch051/fourth',
+    },
+    {
+      prompt: 'Surface 1 (area A) sees only surface 2 (area 4A), so F12 = 1. F21 is:',
+      choices: ['1', '0.25', '4', '0'],
+      answer: 1,
+      why: 'Reciprocity: A1 F12 = A2 F21.',
+      diagram: 'handbook/ch051/view',
+    },
+    {
+      prompt: 'Which gives the higher heat transfer coefficient?',
+      choices: ['Filmwise condensation', 'Dropwise condensation', 'They are equal', 'Neither transfers heat'],
+      answer: 1,
+      why: 'No continuous film in the way.',
+      diagram: 'handbook/ch051/drop',
+    },
+    {
+      prompt: 'An electric heater in water passes the critical heat flux. Its temperature:',
+      choices: ['Falls', 'Rises slightly', 'Jumps sharply', 'Stays at 100 °C'],
+      answer: 2,
+      why: 'It moves to film boiling behind a vapour blanket.',
+      diagram: 'handbook/ch051/burnout',
+    },
+    {
+      prompt: 'Why are condensers vented?',
+      choices: ['To raise the pressure', 'To remove gas that gathers at the cold surface', 'To let condensate out', 'To cool the vapour'],
+      answer: 1,
+      why: 'Vapour must diffuse through the trapped gas.',
+      diagram: 'handbook/ch051/vent',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch051/fig-51-1.png", "caption": "A slab with a temperature that falls across it and an arrow of heat passing through."}, {"src": "/img/handbook/ch051/fig-51-2.png", "caption": "Flow along a flat plate with curves growing away from the surface and small profiles of speed and temperature."}, {"src": "/img/handbook/ch051/fig-51-3.png", "caption": "A tube with fluid entering and curves closing from the walls toward the axis."}, {"src": "/img/handbook/ch051/fig-51-4.png", "caption": "A heated vertical plate with curves showing how speed and temperature vary across the rising layer."}, {"src": "/img/handbook/ch051/fig-51-5.png", "caption": "A wavelength and frequency scale with bands marked along it."}, {"src": "/img/handbook/ch051/fig-51-6.png", "caption": "A small surface patch with a direction line at an angle to its normal and a distant area element."}, {"src": "/img/handbook/ch051/fig-51-7.png", "caption": "Two irregular surfaces with a line joining small patches on them at angles to their normals."}, {"src": "/img/handbook/ch051/fig-51-8.png", "caption": "A cold vertical wall with a layer running down it that thickens, beside profiles of speed and temperature."}, {"src": "/img/handbook/ch051/fig-51-9.png", "caption": "A curve of heat transfer coefficient against temperature excess that rises to a peak, dips and rises again."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Thermal diffusivity** | $k/\rho C_p$: speed of temperature changes |
+| **Biot / Nusselt** | $hL/k$ with the solid's / the fluid's conductivity |
+| **Film temperature** | Mean of wall and free-stream temperatures |
+| **Blackbody** | Perfect absorber and ideal emitter |
+| **Gray surface** | Emissivity independent of wavelength |
+| **Participating medium** | One that absorbs, emits and scatters |
+| **Nucleate boiling** | Bubbles forming at favoured sites |
+| **Promoter** | Additive that causes dropwise condensation |

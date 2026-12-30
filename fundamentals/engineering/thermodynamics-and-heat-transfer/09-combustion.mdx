@@ -1,0 +1,293 @@
+---
+sidebar_position: 9
+title: Industrial Combustion
+---
+
+> Study notes on Chapter 53 of *The Engineering Handbook* (second edition) — "Industrial Combustion". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+**Combustion** is the controlled release of heat by reaction between a fuel and an oxidiser. It joins thermodynamics, heat transfer, chemical kinetics, turbulent multiphase flow and pollution control. Industrial combustion burns mostly hydrocarbons:
+
+$$
+\text{fuel} + \text{oxidiser} \rightarrow CO_2 + H_2O + \text{other species (N}_2\text{, O}_2\text{, NO}_x\text{, CO)}
+$$
+
+## 53.2 Fundamentals
+
+### Heating value
+
+| Value | Water in the products |
+|---|---|
+| **Higher (HHV)** | Condensed, its latent heat recovered |
+| **Lower (LHV)** | Left as vapour, the usual case in industry |
+
+Fuel composition also fixes the products, the oxidiser needed and the tendency to soot.
+
+### Oxidiser
+
+Air is usual, about 21 % O₂. Raising it, **oxygen-enhanced combustion**, can raise production considerably even in small amounts. With $\Omega$ the O₂ mole fraction of the oxidiser, air is 0.21 and pure oxygen 1.0; **enrichment** is $\Omega - 0.21$.
+
+### Mixture ratio
+
+Methane burning stoichiometrically in air:
+
+$$
+CH_4 + (2\,O_2 + 7.52\,N_2) \rightarrow CO_2 + 2H_2O + 7.52\,N_2
+$$
+
+| Measure | Definition | CH₄ in air |
+|---|---|---|
+| $S_1$ | O₂ volume flow / fuel volume flow | 2.0 |
+| $S_2$ | Oxidiser flow / fuel flow (US industry) | 9.52 |
+| $\phi$ (equivalence ratio) | stoichiometric O:F / actual O:F | 1.0 |
+
+$\phi < 1$ is **fuel-lean** (spare oxygen), $\phi > 1$ **fuel-rich**.
+
+<CodeExercise
+  lang="python"
+  title="Air for a fuel"
+  prompt={`Write air_fuel(x, y): stoichiometric air to fuel volume ratio for the hydrocarbon CxHy, taking 3.76 mol of N₂ with each mol of O₂.`}
+  starter={`def air_fuel(x, y):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = air_fuel(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'methane', stdin: '1 4', equals: '9.52'},
+    {name: 'propane', stdin: '3 8', equals: '23.80'},
+    {name: 'hydrogen', stdin: '0 2', equals: '2.38'},
+  ]}
+  hint="O₂ needed is x + y/4; multiply by 4.76."
+  solution={`def air_fuel(x, y):
+    return (x + y / 4) * 4.76
+`}
+/>
+
+### Excess oxygen
+
+Because mixing is never perfect, burners run with some spare O₂ to keep CO low. Too much wastes fuel heating gas that does nothing, so run at the lowest level that does not produce significant CO. The exhaust O₂ is the usual control signal.
+
+:::note
+The handbook speaks of 2–3 % more O₂ than theoretical and shows methane with 2.06 mol of O₂. That 3 % surplus leaves only about **0.6 %** O₂ in the exhaust. The "2–3 %" familiar in practice is O₂ **measured in the exhaust**, which corresponds to roughly 10–15 % excess air.
+:::
+
+<CodeExercise
+  lang="python"
+  title="Exhaust oxygen"
+  prompt={`Methane burns completely with a fraction e of excess air. Write exhaust_o2(e): return (dry, wet) O₂ volume percent in the exhaust.`}
+  starter={`def exhaust_o2(e):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = exhaust_o2(float(input()))
+print("none" if r is None else f"{r[0]:.2f} {r[1]:.2f}")
+`}
+  tests={[
+    {name: '3 % excess', stdin: '0.03', equals: '0.68 0.56'},
+    {name: '15 % excess', stdin: '0.15', equals: '3.02 2.51'},
+  ]}
+  hint="Products per mol of CH₄: 1 CO₂, 2 H₂O (left out of dry), 2e O₂, 7.52(1+e) N₂."
+  solution={`def exhaust_o2(e):
+    o2 = 2 * e
+    dry = 1 + o2 + 7.52 * (1 + e)
+    return 100 * o2 / dry, 100 * o2 / (dry + 2)
+`}
+/>
+
+<FormulaExplorer preset="hb/ch053/flue" />
+
+### Products and flame temperature
+
+The **adiabatic** flame temperature assumes no heat leaves; it is a reference, about **2220 K** for methane in air. Real flames are cooler because combustion is imperfect and the flame **radiates**: a luminous flame runs cooler than a clear one, and cold, absorbing walls and load pull the temperature down.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-1.png" alt="Two charts of gas composition against the oxygen content of the oxidiser" caption="Figure 53.1 — Products as nitrogen is removed" maxWidth={560} />
+
+Taking N₂ out of the oxidiser raises CO, CO₂ and H₂O, and at high O₂ much CO exists at equilibrium.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-2.png" alt="Two charts of gas composition against product temperature" caption="Figure 53.2 — Products against temperature" maxWidth={560} />
+
+<LessonFigure src="/img/handbook/ch053/fig-53-3.png" alt="Two charts of gas composition against mixture ratio" caption="Figure 53.3 — Products against equivalence ratio" maxWidth={560} />
+
+Flame temperature peaks at $\phi = 1$ in theory, and in real flames slightly lean, since a little extra O₂ is needed to find all the fuel.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-4.png" alt="Curves of flame temperature against mixture ratio for three fuels, each with a peak" caption="Figure 53.4 — Flame temperature and mixture" maxWidth={280} />
+
+### Available heat
+
+**Available heat** is the fuel's gross heating value less what the hot exhaust carries away (wall and opening losses are not counted). It tracks thermal efficiency. It **falls steeply with exhaust temperature** and hardly depends on which of H₂, CH₄ or C₃H₈ is burned, and it **rises with oxygen enrichment**, which removes nitrogen that would leave hot.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-5.png" alt="Nearly straight falling lines of heat left over against exhaust temperature for three fuels" caption="Figure 53.5 — Available heat and exhaust temperature" maxWidth={340} />
+
+<LessonFigure src="/img/handbook/ch053/fig-53-6.png" alt="Rising curves of heat left over against oxygen content at three exhaust temperatures" caption="Figure 53.6 — Available heat and enrichment" maxWidth={320} />
+
+<FormulaExplorer preset="hb/ch053/available" />
+
+### Pollution
+
+| Pollutant | Source and concern |
+|---|---|
+| **NOx** (mostly NO) | High temperatures; becomes NO₂, then acid rain and ground ozone |
+| **CO** | Incomplete combustion; usually easy to control. Most ambient CO is from vehicles |
+| **SO₂** | Sulfur in fuels such as heavy oil, essentially all converted; acid rain |
+| **Particulates** | Ash, char, carried-over solids; visibility and lung harm |
+| **Noise** | Flow, fans, combustion roar |
+| **CO₂** | Product of burning any carbon fuel; a greenhouse gas |
+
+:::warning
+The handbook calls CO₂'s role in global warming controversial among scientists. That is out of date: the evidence that rising CO₂ from fuel burning is warming the climate is overwhelming and is the settled scientific assessment (IPCC).
+:::
+
+Some applications add their own: **flares** bring smoke, radiation and noise; lead production and incineration may emit lead.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-7.png" alt="Photograph of an offshore platform with a large flame at the end of a boom" caption="Figure 53.7 — A flare" maxWidth={340} />
+
+## 53.3 System components
+
+Six parts: burner, load, combustor, heat recovery, pollution control and flow control.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-8.png" alt="Flow diagram of a fired system with a chamber, blower, fan and treatment unit" caption="Figure 53.8 — A combustion system" maxWidth={440} cloze={[[21.5,68.1,7.3,3.9],[42.9,16.2,16.0,3.9],[2.4,36.5,12.0,7.1],[88.2,18.3,8.6,7.1],[5.0,14.1,16.2,7.1]]} />
+
+### Burners
+
+| Mixing | Character |
+|---|---|
+| **Premixed** | Mixed before burning: short, intense flames |
+| **Diffusion** ("raw gas") | Mix at the burner: longer, more even flames; usual with oxygen, to avoid flashback and explosion |
+| **Partially premixed** | In between; anchors the flame |
+
+<LessonFigure src="/img/handbook/ch053/fig-53-9.png" alt="Two nozzle sketches, one joining the two streams before the exit and one keeping them apart" caption="Figure 53.9 — Premixed and diffusion burners" maxWidth={360} />
+
+**Staging** injects part of the fuel or oxidiser downstream, giving longer, cooler, more uniform flames and less NOx. Several long flames may interfere with each other.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-10.png" alt="Two burners with several parallel passages feeding one flame in different orders" caption="Figure 53.10 — Staged burners" maxWidth={360} />
+
+By **fuel**: gas (mostly natural gas, also refinery mixtures; easiest to control and stage), liquid (No. 2 and No. 6 oil; atomisation and SOx are issues) and solid (coal, coke, sludge; nitrogen and sulfur impurities). By **oxidiser**: air, pure oxygen (as in glass), or both.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-11.png" alt="Two burners through a brick wall with separate supply lines" caption="Figure 53.11 — Oxygen burners" maxWidth={340} />
+
+By **air supply**: **forced draft** (a fan) or **natural draft**, where furnace suction and the fuel jet pull the air in, so stack height and pressure drop matter.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-12.png" alt="A cutaway drawing of a burner set in a floor and a photograph of one installed" caption="Figure 53.12 — A natural-draft burner" maxWidth={520} cloze={[[39.0,2.4,6.8,8.9],[40.7,38.9,7.6,8.9],[22.4,89.6,8.8,4.9],[17.6,94.4,4.6,4.9]]} />
+
+Burner design used to mean mixing well and burning completely; now emissions must be met too, and the aims conflict: **CO and NOx often move in opposite directions**.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-13.png" alt="A chart with two curves, one peaking where the other is low, against mixture ratio" caption="Figure 53.13 — The trade-off between two emissions" maxWidth={340} />
+
+### Loads
+
+Tubes of process fluid, moving webs such as paper or fabric dried by infrared burners, granular solids and molten metal. **Opaque** loads heat at the surface and conduct inward; **transparent** ones such as glass let radiation penetrate.
+
+### Combustors
+
+- **Process heaters and boilers** below about 2000 °F (1100 °C): ovens, reactors, dryers.
+- **Furnaces** above it: kilns, incinerators, crackers.
+- **Batch** (charged at intervals, unsteady), **continuous** (nearly steady) or semi-continuous.
+- **Direct** firing, or **indirect**, with a muffle or tube wall keeping products off the load. Indirect gives more uniform flux and cleaner product, limited by the wall material.
+- Some rotate, to improve mixing and heat transfer.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-14.png" alt="Two furnaces, one with the flame open to the material and one with a shelf in between" caption="Figure 53.14 — Two firing arrangements" maxWidth={340} cloze={[[64.8,64.3,7.9,3.8]]} />
+
+### Heat recovery
+
+| Device | How |
+|---|---|
+| **Recuperator** | Continuous exchanger, often counterflow, preheating air; metal to about 700 °C, ceramic above |
+| **Regenerator** | Firebrick beds used in **pairs**: one stores exhaust heat while the other preheats air, swapping every 5–30 min; air above 1000 °C |
+
+**Flue gas recirculation** draws furnace gas back into the flame to cool it (less NOx) or to add momentum and convection.
+
+### Pollution control strategies
+
+1. **Pretreatment** of fuel, oxidiser or raw material (desulfurise, enrich).
+2. **Process modification:** change feed or fuel, even to electric heating.
+3. **Combustion modification:** staging, recirculation, water or steam injection, less air preheat, lean premix, pulsing. Usually cheaper than cleaning up, though water injection costs efficiency.
+4. **Post-treatment:** clean the exhaust, often with catalysts, which heat and dirt can damage.
+
+Also: **process control** (air leaks raise NOx, excess fuel raises CO) and **maintenance** (cracked burner tiles, coked or clogged nozzles, damaged refractory).
+
+## 53.4 Applications
+
+**Metals.** Hot, often batch, with heavy use of scrap of uncertain composition; transfer ladles are preheated against thermal shock. Remelting aluminium takes only a fraction of the energy of making it from ore.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-15.png" alt="A drawing and a photograph of a tilted vessel being heated by a flame at its mouth" caption="Figure 53.15 — Preheating a ladle" maxWidth={260} />
+
+**Minerals.** Glass, cement, brick, ceramics: high temperature, high energy per tonne. Cement kilns are long, inclined, rotating cylinders with the material moving against the gas.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-16.png" alt="A long sloping cylinder with a flame at the low end and material sliding down toward it" caption="Figure 53.16 — A rotary cement kiln" maxWidth={440} />
+
+**Chemicals.** Process heaters with tubes, firing variable by-product gases (hydrogen, methane, propane, inerts), often with natural draft, so sensitive to weather.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-17.png" alt="Cutaway of a tall fired box full of tubes with a chimney on top" caption="Figure 53.17 — A process heater" maxWidth={260} cloze={[[19.4,6.1,10.3,4.7],[9.5,15.9,13.8,4.7],[-1.7,42.2,19.0,8.5],[4.7,67.2,13.8,8.5],[15.1,94.3,12.1,4.7]]} />
+
+**Waste incineration.** The waste is part of the fuel but usually a poor one, and variable (wet after rain); supplemental fuel is needed. Plastics can form dioxins and furans.
+
+<LessonFigure src="/img/handbook/ch053/fig-53-18.png" alt="A cutaway and a photograph of a plant where refuse is tipped onto a sloping conveyor over an air supply" caption="Figure 53.18 — An incinerator" maxWidth={320} cloze={[[36.9,16.1,12.2,4.6],[87.1,25.7,11.9,4.3]]} />
+
+**Boilers and power.** From single-burner units in schools and hospitals to multi-burner utility boilers, with strict safety controls and emission limits.
+
+<MultipleChoice
+  id="hb053-combustion"
+  title="Combustion"
+  questions={[
+    {
+      prompt: 'An equivalence ratio of 0.9 means the mixture is:',
+      choices: ['Fuel-rich', 'Fuel-lean', 'Stoichiometric', 'Not flammable'],
+      answer: 1,
+      why: 'More oxidiser than needed.',
+      diagram: 'handbook/ch053/phi',
+    },
+    {
+      prompt: 'Far more excess air than needed mainly:',
+      choices: ['Raises flame temperature', 'Wastes fuel heating gas that goes up the stack', 'Raises CO₂ recovery', 'Lowers flow'],
+      answer: 1,
+      why: 'Extra mass leaves hot.',
+      diagram: 'handbook/ch053/stack',
+    },
+    {
+      prompt: 'Which store and release heat alternately, working in pairs?',
+      choices: ['Recuperators', 'Regenerators', 'Burners', 'Muffles'],
+      answer: 1,
+      why: 'Brick beds swap roles.',
+      diagram: 'handbook/ch053/regen',
+    },
+    {
+      prompt: 'Why do oxygen/fuel burners usually keep the streams apart until the exit?',
+      choices: ['To lower cost', 'To avoid flashback and explosion', 'To make shorter flames', 'To raise NOx'],
+      answer: 1,
+      why: 'A premixed oxygen mixture is dangerous.',
+      diagram: 'handbook/ch053/flashback',
+    },
+    {
+      prompt: 'Staged combustion is mainly used to:',
+      choices: ['Shorten the flame', 'Lower NOx by lowering peak temperature', 'Remove sulfur', 'Raise noise'],
+      answer: 1,
+      why: 'Fuel or oxidiser is added in steps.',
+      diagram: 'handbook/ch053/staging',
+    },
+    {
+      prompt: 'To raise available heat without changing fuel:',
+      choices: ['Raise exhaust temperature', 'Lower exhaust temperature', 'Add excess air', 'Open a sight port'],
+      answer: 1,
+      why: 'Less heat leaves the stack.',
+      diagram: 'handbook/ch053/avail',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch053/fig-53-1.png", "caption": "Two charts of gas composition against the oxygen content of the oxidiser."}, {"src": "/img/handbook/ch053/fig-53-2.png", "caption": "Two charts of gas composition against product temperature."}, {"src": "/img/handbook/ch053/fig-53-3.png", "caption": "Two charts of gas composition against mixture ratio."}, {"src": "/img/handbook/ch053/fig-53-4.png", "caption": "Curves of flame temperature against mixture ratio for three fuels, each with a peak."}, {"src": "/img/handbook/ch053/fig-53-5.png", "caption": "Nearly straight falling lines of heat left over against exhaust temperature for three fuels."}, {"src": "/img/handbook/ch053/fig-53-6.png", "caption": "Rising curves of heat left over against oxygen content at three exhaust temperatures."}, {"src": "/img/handbook/ch053/fig-53-7.png", "caption": "Photograph of an offshore platform with a large flame at the end of a boom."}, {"src": "/img/handbook/ch053/fig-53-8.png", "caption": "Flow diagram of a fired system with a chamber, blower, fan and treatment unit."}, {"src": "/img/handbook/ch053/fig-53-9.png", "caption": "Two nozzle sketches, one joining the two streams before the exit and one keeping them apart."}, {"src": "/img/handbook/ch053/fig-53-10.png", "caption": "Two burners with several parallel passages feeding one flame in different orders."}, {"src": "/img/handbook/ch053/fig-53-11.png", "caption": "Two burners through a brick wall with separate supply lines."}, {"src": "/img/handbook/ch053/fig-53-12.png", "caption": "A cutaway drawing of a burner set in a floor and a photograph of one installed."}, {"src": "/img/handbook/ch053/fig-53-13.png", "caption": "A chart with two curves, one peaking where the other is low, against mixture ratio."}, {"src": "/img/handbook/ch053/fig-53-14.png", "caption": "Two furnaces, one with the flame open to the material and one with a shelf in between."}, {"src": "/img/handbook/ch053/fig-53-15.png", "caption": "A drawing and a photograph of a tilted vessel being heated by a flame at its mouth."}, {"src": "/img/handbook/ch053/fig-53-16.png", "caption": "A long sloping cylinder with a flame at the low end and material sliding down toward it."}, {"src": "/img/handbook/ch053/fig-53-17.png", "caption": "Cutaway of a tall fired box full of tubes with a chimney on top."}, {"src": "/img/handbook/ch053/fig-53-18.png", "caption": "A cutaway and a photograph of a plant where refuse is tipped onto a sloping conveyor over an air supply."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **HHV / LHV** | Heating value with / without condensing the water |
+| **Equivalence ratio** | Stoichiometric over actual oxidiser to fuel |
+| **Available heat** | Heating value left after exhaust losses |
+| **Diffusion burner** | Fuel and oxidiser mix at the burner |
+| **Recuperator / regenerator** | Continuous / alternating heat recovery |
+| **Muffle** | Barrier for indirect heating |

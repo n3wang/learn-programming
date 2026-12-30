@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 
 /**
  * Party / quiz sound effects. Each file is loaded once per tab and replayed
@@ -20,7 +20,10 @@ const SRC = {
   pickup: '/audio/decks/JDSherbert - Tabletop Games SFX Pack - Dice Pickup - 1.mp3',
   flip: '/audio/decks/JDSherbert - Tabletop Games SFX Pack - Paper Flip - 1.mp3',
   move2: '/audio/decks/JDSherbert - Tabletop Games SFX Pack - Piece Move - 2.mp3',
+  pickup2: '/audio/decks/JDSherbert - Tabletop Games SFX Pack - Dice Pickup - 2.mp3',
   pop: '/audio/pops/bubble_pop_01.wav',
+  squish: '/audio/pops/jelly_squish_01.wav',
+  boing: '/audio/pops/boing_01.wav',
   invalid: '/audio/tiles/swap_invalid_01.wav',
   win: '/audio/game_flow/level_complete_01.wav',
   lose: '/audio/game_flow/level_fail_01.wav',
@@ -35,6 +38,8 @@ const ALIAS = {
   deal: ['deal', 'deal2'],
   shuffle: ['shuffle', 'shuffle2'],
   move: ['move', 'move2'],
+  // "Your move" call (math time…): a long rotation with no bell in it. Feedback sounds (build, coins, taps) stay fixed.
+  nudge: ['flip', 'boing', 'deal2', 'squish', 'pickup', 'shuffle2', 'pickup2', 'deal'],
 };
 
 /** url → HTMLAudioElement[] */
@@ -72,6 +77,70 @@ function acquire(url) {
   }
   if (!audio) audio = list[0];
   return audio;
+}
+
+// ------------------------------------------------------------------ a game's own clips
+//
+// Files given by path (`mod.sfxFiles`) are decoded into memory up front, so
+// they start at once: phones often ignore `preload` on <audio>.
+
+let audioCtx = null;
+/** path → AudioBuffer */
+const buffers = new Map();
+/** path → load in progress */
+const loading = new Map();
+
+function audioContext() {
+  if (audioCtx || typeof window === 'undefined') return audioCtx;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx) audioCtx = new Ctx();
+  return audioCtx;
+}
+
+/** Browsers keep audio off until a tap, and phones may suspend it again after a lock or a call. */
+function resumeAudio() {
+  const ac = audioContext();
+  if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+}
+
+/** Download and decode these files now. A failed one is retried the next time it is needed. */
+export function preloadFiles(paths) {
+  const ac = audioContext();
+  if (!ac) return;
+  for (const path of paths || []) {
+    if (buffers.has(path) || loading.has(path)) continue;
+    const job = fetch(href(path))
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.arrayBuffer();
+      })
+      // Callback form: older Safari has no promise here.
+      .then((data) => new Promise((ok, fail) => ac.decodeAudioData(data, ok, fail)))
+      .then((buffer) => buffers.set(path, buffer))
+      .catch(() => {})
+      .finally(() => loading.delete(path));
+    loading.set(path, job);
+  }
+}
+
+/** Play a decoded clip. False when it is not ready, so the caller can use a plain <audio>. */
+function playBuffer(path, volume) {
+  const ac = audioContext();
+  const buffer = buffers.get(path);
+  if (!ac || !buffer || ac.state !== 'running') {
+    if (ac) {
+      resumeAudio();
+      preloadFiles([path]);
+    }
+    return false;
+  }
+  const source = ac.createBufferSource();
+  const gain = ac.createGain();
+  gain.gain.value = volume;
+  source.buffer = buffer;
+  source.connect(gain).connect(ac.destination);
+  source.start();
+  return true;
 }
 
 /** Warm the catalog in the background. Safe to call more than once. */
@@ -150,13 +219,15 @@ export function playCueSfx(id) {
   } else playSfx(sound);
 }
 
-/** Play a named clip. Overlapping taps reuse a free node or restart the oldest. */
+/** Play a named clip, or a file by its path (`/audio/…`). Overlapping taps reuse a free node or restart the oldest. */
 export function playSfx(id, {volume = 0.85} = {}) {
   if (typeof window === 'undefined') return;
   const names = ALIAS[id] || [id];
   const n = (pick.get(id) || 0) % names.length;
   pick.set(id, n + 1);
-  const url = SRC[names[n]];
+  const file = String(names[n]).startsWith('/') ? names[n] : null;
+  if (file && playBuffer(file, volume)) return;
+  const url = SRC[names[n]] || file;
   if (!url) return;
   const audio = acquire(url);
   audio.volume = volume;
@@ -184,8 +255,56 @@ export function playUrl(url, {onError} = {}) {
   return go || Promise.resolve();
 }
 
-/** Preload the catalog and unlock on the first tap anywhere on this page. */
-export function usePartySfx() {
+const SFX_GAP_MS = 550;
+
+/** Play one clip, or a list of them one after another. */
+export function playSfxList(sounds) {
+  [].concat(sounds || []).forEach((sound, i) => {
+    if (i) window.setTimeout(() => playSfx(sound), i * SFX_GAP_MS);
+    else playSfx(sound);
+  });
+}
+
+/** After a reconnect or a locked screen, only this many of the missed cues are played. */
+const CATCH_UP = 2;
+
+/**
+ * Phone: play the cues the host put in this player's view (`[{seq, id, vars}]`), each once.
+ * `lastSeq` is the game's own cue count, since a view may leave cues out.
+ */
+export function usePhoneCues(cues, lastSeq, cueSfx) {
+  const playedRef = useRef(null);
+  useEffect(() => {
+    if (!cues || !cueSfx) return;
+    // The first view after joining or a reload: those cues are old news.
+    if (playedRef.current === null) {
+      playedRef.current = lastSeq;
+      return;
+    }
+    // A fresh game starts its count again.
+    if (lastSeq < playedRef.current) playedRef.current = 0;
+    const fresh = cues.filter((c) => c.seq > playedRef.current).slice(-CATCH_UP);
+    playedRef.current = lastSeq;
+    fresh.forEach((c) => playSfxList(cueSfx(c.id, c.vars || {})));
+  }, [Boolean(cues), lastSeq]);
+}
+
+/** Preload the catalog (and the game's own `files`) and unlock on the first tap anywhere on this page. */
+export function usePartySfx(files) {
+  useEffect(() => {
+    if (!files || !files.length) return undefined;
+    preloadFiles(files);
+    const events = ['pointerdown', 'pointerup', 'touchend', 'keydown'];
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') resumeAudio();
+    };
+    events.forEach((e) => window.addEventListener(e, resumeAudio, {capture: true, passive: true}));
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, resumeAudio, {capture: true}));
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [files]);
   useEffect(() => {
     preloadSfx();
     const unlock = () => unlockSfx();

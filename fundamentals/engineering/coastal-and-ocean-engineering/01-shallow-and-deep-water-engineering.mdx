@@ -1,0 +1,318 @@
+---
+sidebar_position: 1
+title: Shallow Water and Deep Water Engineering
+---
+
+> Study notes on Chapter 87 of *The Engineering Handbook* (second edition) — "Shallow Water and Deep Water Engineering". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+**Coastal** engineering works in shallow water (beaches, seawalls, breakwaters, channels, ports); **ocean** engineering works in deep water (platforms, pipelines, moorings). Waves drive the design of both. Irregular waves still under the wind are **seas**; once out of the generating area they are **swell**.
+
+## 87.1 Wave phenomena
+
+| Theory | Where it applies |
+|---|---|
+| **Airy** (linear) | Low amplitude waves, transitional and deep water |
+| **Stokes** (2nd to 4th order) | Steeper waves in transitional and deep water |
+| **Cnoidal** | Long waves in shallow water |
+| **Stream function** | Numerical, mainly shallow and transitional, close to breaking |
+
+Airy wavelength:
+
+$$
+L = \frac{gT^2}{2\pi}\tanh\frac{2\pi h}{L}
+$$
+
+with $T$ the period and $h$ the depth. It is implicit in $L$. It reduces to $L = T\sqrt{gh}$ in shallow water and $L_o = gT^2/2\pi$ in deep water (subscript $o$). Celerity is $C = L/T$.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-3.png" alt="Logarithmic chart with shaded regions showing where each wave theory applies, bounded by a breaking limit" caption="Figure 87.3 — Regions of validity of the wave theories" maxWidth={480} cloze={[[59.9,74.8,20.7,2.2],[27.9,52.1,9.4,6.5]]} />
+
+<FormulaExplorer preset="hb/ch087/wave" />
+
+<CodeExercise
+  lang="python"
+  title="Wavelength by iteration"
+  prompt={`Write wavelength(T, h) solving the Airy dispersion relation (g = 9.81 m/s2). Start from the deep water value and iterate until it settles. Averaging the old and new guesses keeps it from oscillating.`}
+  starter={`import math
+
+def wavelength(T, h):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = wavelength(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'deep water', stdin: '8 1000', equals: '99.9'},
+    {name: 'transitional', stdin: '10 10', equals: '92.4'},
+    {name: 'near shallow', stdin: '10 2', equals: '43.7'},
+  ]}
+  hint="new = L0 * tanh(2 pi h / L); L = (L + new) / 2."
+  solution={`import math
+
+def wavelength(T, h):
+    L0 = 9.81 * T * T / (2 * math.pi)
+    L = L0
+    for _ in range(100):
+        L = (L + L0 * math.tanh(2 * math.pi * h / L)) / 2
+    return L
+`}
+/>
+
+## 87.2 and 87.3 Sediment and beach profile
+
+Beaches are the first defence against the sea and never stand still. Sand moves **on and offshore** and **along the shore** (littoral drift). Behaviour is very site specific.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-4.png" alt="Cross section of a beach from the coast to the offshore zone with its parts named" caption="Figure 87.4 — Terms used for a typical beach profile" maxWidth={500} cloze={[[20.9,27.8,9.3,3.4],[57.3,39.8,9.2,3.4],[46.5,83.8,10.9,3.4]]} />
+
+Many profiles fit
+
+$$
+h(x) = A\,x^{2/3}
+$$
+
+($h$ depth at distance $x$ offshore). The scale $A$ grows with grain size, so **coarse sand makes a steeper beach**.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-5.png" alt="Logarithmic plot of a scale factor rising with sand grain size" caption="Figure 87.5 — Profile scale factor against sediment diameter" maxWidth={420} />
+
+Whether a bar forms depends on $H_b/wT$ (breaker height, sand fall velocity, period). Above 0.85 expect a **barred** profile, below it a smooth one; later large laboratory data put the dividing value at 2.3. High short waves on fine sand give milder slopes; low long waves on coarse sand give steeper ones.
+
+## 87.4 Longshore sediment transport
+
+Waves arriving at an angle $\alpha$ to the shore push sand along it, mostly in the surf zone. The longshore part of the wave energy flux is
+
+$$
+P_l = \frac{\rho g H^2}{8}C_g\cos\alpha\sin\alpha = \frac{\rho g}{16}H^2 C_g\sin 2\alpha
+$$
+
+($C_g$ group speed), and the volume rate is
+
+$$
+Q = \frac{K}{(\rho_s - \rho)\,g\,a}P_l, \qquad K = 0.39,\; a = 0.6
+$$
+
+with $a$ the solid fraction of the deposited sand. Transport goes as $H^2$ and, at a given $H$ and $C_g$, peaks at 45°.
+
+Sand starts to move when the Shields parameter passes a critical value that depends on a dimensionless grain size $D_*$:
+
+| $D_*$ | $\tau_{*c}$ |
+|---|---|
+| up to 1 | 0.20 |
+| 1 to 20 | $0.20\,D_*^{-2/3}$ |
+| 20 to 125 | $0.010\,D_*^{1/3}$ |
+| above 125 | 0.050 |
+
+<LessonFigure src="/img/handbook/ch087/fig-87-6.png" alt="Logarithmic plot of a critical stress parameter that falls, reaches a minimum and rises again, with measured points" caption="Figure 87.6 — Threshold of sand movement under waves" maxWidth={500} />
+
+<CodeExercise
+  lang="python"
+  title="Threshold of movement"
+  prompt={`Write critical(d) returning the critical Shields parameter from the table above.`}
+  starter={`def critical(d):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = critical(float(input()))
+print("none" if r is None else f"{r:.4f}")
+`}
+  tests={[
+    {name: 'very fine', stdin: '0.5', equals: '0.2000'},
+    {name: 'fine', stdin: '8', equals: '0.0500'},
+    {name: 'medium', stdin: '64', equals: '0.0400'},
+    {name: 'coarse', stdin: '500', equals: '0.0500'},
+  ]}
+  hint="Four ranges. The pieces join continuously, which is a good check."
+  solution={`def critical(d):
+    if d <= 1:
+        return 0.20
+    if d <= 20:
+        return 0.20 * d ** (-2 / 3)
+    if d <= 125:
+        return 0.010 * d ** (1 / 3)
+    return 0.050
+`}
+/>
+
+## 87.5 Coastal structures
+
+| Family | Examples |
+|---|---|
+| Walls | Seawalls, bulkheads, revetments, some breakwaters |
+| Pile supported | Piers, offshore platforms |
+| Rubble | Breakwaters, **groins**, revetments |
+
+Waves load them as non breaking, breaking or broken waves.
+
+**Non breaking** waves on a vertical wall form a standing wave (**clapotis**). The Miche–Rundgren pressure at the bottom is
+
+$$
+p_1 = \frac{1+\chi}{2}\,\frac{\gamma H_i}{\cosh(2\pi h/L)}
+$$
+
+with $\chi$ the reflection coefficient, $\gamma$ the unit weight of water, $H_i$ incident height.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-7.png" alt="Two walls, one at the high point and one at the low point of a standing wave, each with its pressure shape" caption="Figure 87.7 — Pressures from non breaking waves" maxWidth={500} />
+
+**Breaking** waves give short, high impact pressures. **Minikin**: a peak at still water level,
+
+$$
+\begin{aligned}
+p_m &= 101\,\gamma\,\frac{H_b}{L_D}\,\frac{d_s}{D}\,(D + d_s) \\
+R_m &= \frac{p_m H_b}{3}
+\end{aligned}
+$$
+
+($d_s$ depth at the toe, $D$ depth one wavelength out, $L_D$ wavelength there). The dynamic pressure falls parabolically to zero $H_b/2$ above and below.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-8.png" alt="Pressure diagram at a wall with a sharp peak near the water surface added to a triangular part" caption="Figure 87.8 — Minikin pressure for breaking waves" maxWidth={420} cloze={[[53.1,40.8,30.3,5.3],[46.8,47.3,33.8,5.3]]} />
+
+**Goda** instead uses one trapezoidal pressure for breaking and non breaking waves, reaching up to $\eta^* = 0.75(1+\cos\beta)H_{max}$ with $\beta$ the wave angle, plus an uplift under the structure.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-9.png" alt="Upright breakwater section on a mound with a trapezoidal front pressure and a triangular pressure underneath" caption="Figure 87.9 — Goda pressures on a vertical breakwater" maxWidth={420} />
+
+### Rubble mound breakwaters
+
+The oldest breakwaters: a rubble core protected by heavy **armor** units (rock or concrete shapes). Hudson's formula gives the weight of one armor unit:
+
+$$
+W = \frac{\gamma_r H^3}{K_D\,(S_r - 1)^3\cot\theta}
+$$
+
+$\gamma_r$ unit weight of the armor, $S_r$ its specific gravity relative to the water, $\theta$ slope angle, $K_D$ a stability coefficient for the unit's shape and interlocking. Weight goes with the **cube** of wave height. Underlayers are specified as fractions of $W$.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-10.png" alt="Layered cross section of a sloped mound with its layers labelled as fractions of one weight" caption="Figure 87.10 — A three layer rubble mound section" maxWidth={520} />
+
+<FormulaExplorer preset="hb/ch087/hudson" />
+
+Van der Meer's formulas add storm duration, permeability and accepted damage, separately for plunging and surging waves, using the surf similarity parameter $\xi_z = \tan\alpha/\sqrt{2\pi H_s/gT_z^2}$.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-11.png" alt="Curves of stable wave height against a similarity parameter, one for each slope" caption="Figure 87.11 — Effect of slope angle on stable wave height" maxWidth={420} />
+
+:::warning
+In the handbook's notation list the relative density is printed as $\Delta = \rho_a/(\rho - 1)$; it should be $\Delta = \rho_a/\rho - 1$. In the Van der Meer formulas the exponent 0.2 belongs to the whole of $S/\sqrt N$, not to $N$ alone, and the axis of Figure 87.11 should use $\tan\alpha$, not $\cot\alpha$, for the similarity parameter.
+:::
+
+## 87.6 Navigation channels
+
+Very large ships forced ports to re-examine channels. Behaviour depends on bottom and bank suction, passing ships, waves, wind and current. Preliminary **gross underkeel clearance** as a share of maximum draft: about 20 % in open sea with strong stern or quarter swell, 15 % in waiting areas and swell exposed channel sections.
+
+Channel width as a percentage of ship **beam** (very good / good / poor controllability):
+
+| Part | Width |
+|---|---|
+| Maneuvering lane, straight | 160 / 180 / 200 |
+| Bend of 26° | 325 / 370 / 415 |
+| Bend of 40° | 385 / 440 / 490 |
+| Clearance between ships | 80 |
+| Clearance to bank | 60 or more |
+
+## 87.7 Marine foundations
+
+Design needs marine geology, sediment properties, and storm waves, wind, current, tide and surge (and ice in the Arctic). Surveys use multibeam and side scan sonar and subbottom profilers. Sampling and in situ tests (vane shear, cone penetrometer, pressure meter) are run from drilling ships, self contained units or submersibles.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-12.png" alt="Three ways of putting a test tool on the seabed from the surface" caption="Figure 87.12 — Deployment systems for seabed sampling and testing" maxWidth={500} cloze={[[1.2,15.7,24.5,2.6],[39.2,59.3,15.8,2.7],[60.0,1.0,14.7,2.6]]} />
+
+## 87.8 Oil spills
+
+Prevention comes first. Spilled oil spreads in three regimes, with volume $V$, time $t$ and $\Delta$ the relative density difference between water and oil:
+
+| Regime | Radius |
+|---|---|
+| Gravity and inertia (first hour or so) | $R = 1.14\,(\Delta g V t^2)^{1/4}$ |
+| Gravity and viscosity | $R = 1.45\left(\dfrac{\Delta g V^2 t^{3/2}}{\nu^{1/2}}\right)^{1/6}$ |
+| Surface tension | $R = 2.30\left(\dfrac{\sigma^2 t^3}{\rho^2\nu}\right)^{1/4}$ |
+
+($\nu$ water viscosity, $\sigma$ net surface tension.) For a 10,000 ton spill the first two dominate for about a week. Most mechanical barriers fail in waves over 2 ft, wave steepness over 0.08 or currents across them over about 0.7 knot, and most skimmers only work in waves under 2 to 3 ft.
+
+## 87.9 Offshore structures
+
+The first steel platform stood in 18 ft of water in 1947. Fixed **template** (jacket) platforms are pinned to the seabed with piles.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-13.png" alt="Braced steel tower standing on several piles" caption="Figure 87.13 — A template type piled platform" maxWidth={340} cloze={[[82.4,60.8,12.2,3.1]]} />
+
+Deeper water needs structures that either stand by weight or are allowed to move.
+
+<LessonFigure src="/img/handbook/ch087/fig-87-14.png" alt="Five kinds of offshore platform drawn against a depth scale" caption="Figure 87.14 — Water depth ranges of deep water structures" maxWidth={500} cloze={[[16.5,0.3,10.3,7.0],[48.1,0.3,7.3,7.0],[64.7,0.3,13.0,7.0]]} />
+
+Wave force per unit length on a slender cylinder (the **Morison** equation, spelled Morrison in the handbook) adds inertia and drag:
+
+$$
+f = C_M\,\rho\,\frac{\pi}{4}D^2\,\dot u + \frac12 C_D\,\rho\,D\,|u|\,u
+$$
+
+$u$ is the horizontal water particle velocity at the cylinder, $D$ its diameter.
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch087/fig-87-3.png", "caption": "Logarithmic chart with shaded regions showing where each wave theory applies, bounded by a breaking limit."}, {"src": "/img/handbook/ch087/fig-87-4.png", "caption": "Cross section of a beach from the coast to the offshore zone with its parts named."}, {"src": "/img/handbook/ch087/fig-87-5.png", "caption": "Logarithmic plot of a scale factor rising with sand grain size."}, {"src": "/img/handbook/ch087/fig-87-6.png", "caption": "Logarithmic plot of a critical stress parameter that falls, reaches a minimum and rises again, with measured points."}, {"src": "/img/handbook/ch087/fig-87-7.png", "caption": "Two walls, one at the high point and one at the low point of a standing wave, each with its pressure shape."}, {"src": "/img/handbook/ch087/fig-87-8.png", "caption": "Pressure diagram at a wall with a sharp peak near the water surface added to a triangular part."}, {"src": "/img/handbook/ch087/fig-87-9.png", "caption": "Upright breakwater section on a mound with a trapezoidal front pressure and a triangular pressure underneath."}, {"src": "/img/handbook/ch087/fig-87-10.png", "caption": "Layered cross section of a sloped mound with its layers labelled as fractions of one weight."}, {"src": "/img/handbook/ch087/fig-87-11.png", "caption": "Curves of stable wave height against a similarity parameter, one for each slope."}, {"src": "/img/handbook/ch087/fig-87-12.png", "caption": "Three ways of putting a test tool on the seabed from the surface."}, {"src": "/img/handbook/ch087/fig-87-13.png", "caption": "Braced steel tower standing on several piles."}, {"src": "/img/handbook/ch087/fig-87-14.png", "caption": "Five kinds of offshore platform drawn against a depth scale."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Fetch** | Area over which wind generates waves |
+| **Significant wave** | Average of the highest third |
+| **Refraction / diffraction** | Bending toward depth contours / spreading into a sheltered area |
+| **Littoral drift** | Sand carried along the shore |
+| **Groin** | Structure across the beach that traps drift |
+| **Scour** | Removal of bed material at a structure's toe |
+| **Seiche** | Standing oscillation of an enclosed water body |
+| **Artificial nourishment** | Adding sand brought from elsewhere |
+| **Armor unit** | Large rock or concrete shape protecting a mound |
+
+<MultipleChoice
+  id="hb087-coastal-ocean"
+  title="Coastal and ocean engineering"
+  questions={[
+    {
+      prompt: 'In deep water, doubling the wave period makes the wavelength:',
+      choices: ['Double', 'Four times', 'Half', 'Unchanged'],
+      answer: 1,
+      why: 'L = gT²/2π.',
+      diagram: 'handbook/ch087/period',
+    },
+    {
+      prompt: 'Coarser beach sand usually means a profile that is:',
+      choices: ['Steeper', 'Flatter', 'Unaffected', 'Always barred'],
+      answer: 0,
+      why: 'The scale factor A grows with grain diameter.',
+      diagram: 'handbook/ch087/grain',
+    },
+    {
+      prompt: 'For a given height and group speed, longshore transport is greatest at a wave angle of:',
+      choices: ['0°', '15°', '45°', '90°'],
+      answer: 2,
+      why: 'It goes as sin 2α.',
+      diagram: 'handbook/ch087/angle',
+    },
+    {
+      prompt: 'If the design wave height doubles, Hudson armor weight grows:',
+      choices: ['2 times', '4 times', '8 times', '16 times'],
+      answer: 2,
+      why: 'W goes with H³.',
+      diagram: 'handbook/ch087/armor',
+    },
+    {
+      prompt: 'A structure built out from the beach to trap littoral drift is a:',
+      choices: ['Seawall', 'Groin', 'Bulkhead', 'Pier'],
+      answer: 1,
+      why: 'Sand builds up on its updrift side.',
+      diagram: 'handbook/ch087/groin',
+    },
+    {
+      prompt: 'Gross underkeel clearance in an open sea with strong swell is about:',
+      choices: ['2 % of draft', '20 % of draft', '50 % of draft', '20 % of beam'],
+      answer: 1,
+      why: 'Ships heave and pitch in swell.',
+      diagram: 'handbook/ch087/keel',
+    },
+    {
+      prompt: 'The two parts of the Morison force are:',
+      choices: ['Lift and weight', 'Inertia and drag', 'Buoyancy and tension', 'Friction and cohesion'],
+      answer: 1,
+      why: 'One follows acceleration, the other velocity squared.',
+      diagram: 'handbook/ch087/morison',
+    },
+  ]}
+/>

@@ -60,7 +60,7 @@ Use the global `<MultipleChoice>` component, following nearby MDX examples:
 - Feedback should explain units, assumptions, or the distinction being tested. This repository's quiz component supports optional `whyWrong` feedback.
 - For a procedure question, use `type: 'order'`. List `items` in the correct order, or provide an explicit `order` array of item indexes when it improves clarity. Add `why` and `whyWrong`.
 - Rank only steps with a defensible dependency order. If setup steps are independent, say so or provide their results in the prompt instead of arbitrarily requiring one order.
-- Optional `diagram: '<course>/<lesson>/<name>'` shows a before/after memory picture and is exported to Anki. See `src/data/quizDiagrams/README.md`.
+- Optional `diagram: '<course>/<lesson>/<name>'` shows a before/after memory picture and is exported to Anki. See `src/data/quizDiagrams/README.md`. For `type: 'order'`, give each step an icon: see `src/data/quizDiagrams/ICONS.md`.
 - Test core learning outcomes, not just vocabulary: include at least one application/calculation question when suitable.
 
 ## FormulaExplorer
@@ -74,6 +74,16 @@ Use FormulaExplorer when changing parameters can reveal a relationship, trade-of
 - Make plotted values and stats match the equation exactly; constrain sliders to valid domains.
 - In the existing `FormulaChart`, the `yLabel` prop labels the horizontal axis. Do not describe it as the vertical-axis label.
 - Say whether a chart is illustrative/theoretical and whether its bounds are operational guarantees.
+
+## Image cloze
+
+To practise the labels of a picture, add `cloze` to its `<LessonFigure>`: a list of `[x, y, width, height]` boxes in percent of the image. Readers click a box to reveal what is under it.
+
+```mdx
+<LessonFigure src="/img/applied-electronics/fig-1-3.png" alt="…" caption="…" maxWidth={480} cloze={[[13.6,25.7,16,6]]} />
+```
+
+To get the numbers, set `cloze="draw"`, open the page, drag a box over each label and paste the printed `cloze={…}` back. Hide terms worth memorising (materials, names, laws, abbreviations, formulas), not bare values such as `95 nH` or `5 mm`. A dense reference table can take many boxes; a simple drawing often needs one or two, and some need none. If a term appears twice, hide both. Keep hidden words out of `alt` and `caption`. A cloze figure has no zoom, so give it enough `maxWidth`.
 
 ## Python Practice
 

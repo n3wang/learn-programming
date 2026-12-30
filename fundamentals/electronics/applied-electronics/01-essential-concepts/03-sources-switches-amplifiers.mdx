@@ -1,0 +1,197 @@
+---
+sidebar_position: 3
+title: "1.3 Sources, Switches and Amplifiers"
+sidebar_label: "1.3 Sources, switches, amplifiers"
+---
+
+import {batterySag, noisyComparator, opAmpLimits} from '@site/src/data/circuits/appliedElectronics';
+
+## Voltage sources and batteries
+
+An ideal voltage source holds its voltage while delivering any current at all. Nothing does. A real one, whether a regulator or a battery, is better pictured as:
+
+- the ideal source, whose value **depends on the load current**,
+- a **source resistance** $R_{src}$ in series,
+- a **noise** voltage on top.
+
+<LessonFigure src="/img/applied-electronics/fig-1-16.png" alt="Ideal voltage source (left) and a more honest one (right)" caption="Figure 1.16: Ideal voltage source (left) and a more honest one (right)" maxWidth={420} cloze={[[62.0,1.6,13.6,10.7],[64.2,46.3,19.3,9.2]]} />
+
+Good design makes all three imperfections small. The series resistance alone gives
+
+$$
+V_{terminal}=V_{source}\cdot\frac{R_{load}}{R_{src}+R_{load}}
+$$
+
+<CircuitSim title="A battery sags under load" circuit={batterySag}>
+
+A 3.7 V cell with 0.5 Ω of internal resistance, and a 4 Ω load behind a switch.
+
+- Click the switch. The terminal voltage drops from 3.7 V to about **3.3 V**.
+- Lower **Load resistance** to 1 Ω: the cell is now badly loaded.
+- Raise **Internal resistance**, as an old or cold battery would.
+
+</CircuitSim>
+
+Batteries add their own problems: voltage falls as they discharge, charge and discharge currents are limited, and they age. Noise differs by source: batteries are very quiet (the charger may not be), carefully designed linear regulators are quiet, and switching regulators are efficient but leave switching noise behind. Digital logic tolerates that noise well; each other chip on the rail needs checking.
+
+## Current sources
+
+The ideal one forces its current into any voltage. A real one has a finite resistance, noise, an output that shifts with the output voltage, and only works inside a **limited voltage range** (its *compliance*). You will rarely build one from separate parts, but they are basic building blocks inside analog chips.
+
+<LessonFigure src="/img/applied-electronics/fig-1-17.png" alt="Ideal current source (left) and a more honest one (right)" caption="Figure 1.17: Ideal current source (left) and a more honest one (right)" maxWidth={420} cloze={[[31.8,51.9,10.3,11.6],[70.4,52.0,8.5,14.2]]} />
+
+<MultipleChoice
+  id="ae1-sources"
+  title="Sources"
+  questions={[
+    {
+      prompt: 'A radio works from fresh batteries but cuts out when it transmits once the batteries are old. An old battery still reads nearly full voltage with nothing connected. Why?',
+      choices: [
+        'Its internal resistance has grown, so the voltage collapses only under load',
+        'Its ideal voltage rises as it ages',
+        'A meter cannot measure batteries',
+        'Transmitting reverses the battery',
+      ],
+      answer: 0,
+      why: 'With no load there is no current, so no drop across the internal resistance. Under transmit current the drop is large.',
+    },
+    {
+      prompt: 'A 10 mA current source needs at least 1 V across itself and runs from 5 V. What is the largest load resistor it can still drive with 10 mA?',
+      choices: ['100 Ω', '400 Ω', '500 Ω', 'Any value'],
+      answer: 1,
+      why: 'The load may use at most 5 V − 1 V = 4 V. 4 V / 10 mA = 400 Ω.',
+      whyWrong: '500 Ω would need the full 5 V across the load, leaving nothing for the source itself.',
+    },
+  ]}
+/>
+
+## Switches and relays
+
+A mechanical contact does not close once. It **bounces**, opening and closing several times before settling. A logic input is fast enough to see every one of those as a separate press.
+
+A closed switch also has some series inductance and a contact resistance that varies from one operation to the next and worsens with dirt and wear. An open switch still has a little capacitance across it that lets high frequencies through.
+
+<LessonFigure src="/img/applied-electronics/fig-1-18.png" alt="A real contact, and the bursts it produces on closing and opening" caption="Figure 1.18: A real contact, and the bursts it produces on closing and opening" maxWidth={420} cloze={[[0,50.5,24.8,9.7],[74.0,5.1,15.7,9.5],[56.4,41.8,15.7,10.7]]} />
+
+The usual cure is in software: **sample the input repeatedly and accept a new state only after it has stayed the same for a while**. The book suggests 50–100 ms of stability.
+
+<CodeExercise
+  lang="python"
+  title="Debounce a switch in software"
+  prompt={`samples is a string of '0' and '1' readings taken at regular intervals. Return a string of the same length holding the debounced state: it starts as the first sample, and changes only after n consecutive samples disagree with it (on the n-th of them).`}
+  starter={`def debounce(samples, n):\n    state = samples[0]\n    pass\n`}
+  wrapSuffix={`\nimport sys\ns, n = sys.stdin.read().split()\nprint(debounce(s, int(n)))\n`}
+  tests={[
+    {name: 'bounce then settle', stdin: '0001011111 3', equals: '0000000111'},
+    {name: 'pure noise is ignored', stdin: '0101010101 2', equals: '0000000000'},
+    {name: 'release with a glitch after', stdin: '1111000100000 3', equals: '1111110000000'},
+    {name: 'n = 1 follows the input', stdin: '0011 1', equals: '0011'},
+  ]}
+  hint="Keep a count of consecutive samples that differ from state. Reset it whenever a sample agrees."
+  solution={`def debounce(samples, n):\n    state = samples[0]\n    run = 0\n    out = []\n    for s in samples:\n        if s == state:\n            run = 0\n        else:\n            run += 1\n            if run >= n:\n                state = s\n                run = 0\n        out.append(state)\n    return "".join(out)\n`}
+/>
+
+## Operational amplifiers
+
+The textbook op-amp has infinite gain, bandwidth and output current, no offset, no noise, draws no input current, and needs no power supply. The real one:
+
+| Limitation | What it means |
+| --- | --- |
+| needs supply rails | the output cannot go beyond them, and rail noise can leak through |
+| finite open-loop gain | often around 80 dB (10,000×) or more, not infinite |
+| output resistance | the output droops under load |
+| limited bandwidth and phase lag | closed-loop bandwidth is roughly GBW ÷ gain |
+| slew rate | the output can only change so fast |
+| input offset voltage | typically millivolts, amplified along with the signal |
+| input bias current, capacitance, noise | errors with high resistances, high frequencies, tiny signals |
+
+Op-amps are compensated internally to stay stable with feedback, which also makes many of them poor choices at very high frequency.
+
+<LessonFigure src="/img/applied-electronics/fig-1-19.png" alt="The textbook op-amp beside the list of things a real one adds" caption="Figure 1.19: The textbook op-amp beside the list of things a real one adds" maxWidth={520} cloze={[[58.2,1.2,12.2,5.6],[11.2,44.5,8.1,5.6],[10.9,78.2,8.1,6.5],[24.5,44.1,8.1,6.5],[24.2,78.2,8.1,6.5],[39.3,60.9,10.6,7.0],[76.7,54.7,9.7,6.1],[69.0,39.8,6.2,6.7],[67.2,80.3,6.3,6.3],[47.1,36.9,8.6,6.3],[37.5,83.7,8.8,6.5]]} />
+
+<CircuitSim title="Supply rails and input offset" circuit={opAmpLimits}>
+
+A non-inverting amplifier with gain $1+R_f/1\,\text{k}\Omega$, powered from ±5 V, fed by a 0.2 V, 100 Hz sine.
+
+- As loaded the gain is 11 and the output peaks at 2.2 V.
+- Raise **Feedback resistance** to 100 kΩ (gain 101). The output would need 20 V, so it **clips at the rails**.
+- Set the **input signal** to nearly zero, the feedback to 1 MΩ, and the **input offset** to 10 mV. The output sits stuck at a rail: 10 mV × 1001 is 10 V.
+
+</CircuitSim>
+
+With large signals at modest gain and speed, most of this is invisible. High gain, high bandwidth and sub-millivolt signals expose it.
+
+## Voltage comparators
+
+A comparator looks like an op-amp but is built to be used **without** negative feedback: higher gain (about 100 dB), no frequency compensation, and a digital output. It shares the op-amp's offset, noise, input capacitance and sensitivity to supply noise. Its response time also depends on the signal: a small overdrive past the threshold switches **slower** than a large one.
+
+<LessonFigure src="/img/applied-electronics/fig-1-20.png" alt="Comparator model: op-amp-like inputs and a response delay" caption="Figure 1.20: Comparator model: op-amp-like inputs and a response delay" maxWidth={480} cloze={[[10.3,29.1,8.5,7.4],[33.8,45.0,12.7,9.4],[61.6,19.4,6.9,7.4],[82.5,40.8,17.5,9.1],[23.8,28.9,7.9,7.1],[37.5,20.4,8.9,7.6],[60.8,71.7,6.0,7.9]]} />
+
+Because it has so much gain, a slow noisy input crossing the threshold makes the output chatter. **Hysteresis**, a little positive feedback, gives two thresholds and stops it:
+
+$$
+V_{hysteresis}\approx V_{out\ swing}\cdot\frac{R_1}{R_f}
+$$
+
+<CircuitSim title="Noise makes a comparator chatter" circuit={noisyComparator}>
+
+A slow ramp with 0.15 V of noise is compared with 2.5 V. $R_1$ is 10 kΩ.
+
+- With the feedback resistor at 10 MΩ there is almost no hysteresis, and the output switches **many times** at every crossing.
+- Drag **Feedback resistance** down to 100 kΩ (0.5 V of hysteresis). Now it switches **once** per crossing.
+- Raise the **noise amplitude** until it chatters again. Hysteresis must be larger than the noise from peak to peak.
+
+</CircuitSim>
+
+<MultipleChoice
+  id="ae1-amplifiers"
+  title="Switches, op-amps and comparators"
+  questions={[
+    {
+      prompt: 'An op-amp with a gain-bandwidth product of 1 MHz is wired for a gain of 100. About what bandwidth do you get?',
+      choices: ['100 MHz', '1 MHz', '10 kHz', '100 Hz'],
+      answer: 2,
+      why: 'Closed-loop bandwidth ≈ GBW / gain = 1 MHz / 100.',
+    },
+    {
+      prompt: 'A sensor amplifier with gain 1000 shows 3 V at the output when the sensor gives 0 V. Which non-ideality is the likeliest cause?',
+      choices: ['Slew rate', 'Input offset voltage', 'Output resistance', 'Limited bandwidth'],
+      answer: 1,
+      why: 'A 3 mV offset times 1000 is 3 V. Offset appears even with no signal and no time variation.',
+      whyWrong: 'Slew rate, bandwidth and output resistance only matter when something is changing or loading the output.',
+    },
+    {
+      prompt: 'Which sentence about comparators and op-amps is true?',
+      choices: [
+        'A comparator is designed to run inside an analog feedback loop and an op-amp is not',
+        'An op-amp has internal compensation for stability in feedback; a comparator leaves it out and gives a digital output',
+        'They are the same part with different package markings',
+        'A comparator has no input offset',
+      ],
+      answer: 1,
+      why: 'Compensation slows an op-amp down on purpose. A comparator has no feedback loop to keep stable, so it omits it.',
+    },
+    {
+      prompt: 'A button wired to an interrupt pin increments a counter by 4 to 7 on each press. What is happening?',
+      choices: [
+        'Contact bounce is producing several edges per press',
+        'The pin has an input offset',
+        'The counter has a slow clock',
+        'The switch inductance is storing presses',
+      ],
+      answer: 0,
+      why: 'Each bounce is a real edge to a fast logic input. Debounce in software or with a filter.',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-sources-switches" />
+
+## Takeaways
+
+- Real sources sag with load, make noise and have limits; batteries also run down.
+- Mechanical contacts bounce. Wait for the reading to settle.
+- Op-amps are bounded by rails, offset, bandwidth, slew rate and drive strength.
+- Comparators need hysteresis when the input is slow or noisy.
+
+**Next:** [1.4 Digital signals and signal integrity](./04-digital-and-signal-integrity.mdx)

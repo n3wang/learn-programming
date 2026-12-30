@@ -1,0 +1,563 @@
+---
+sidebar_position: 12
+title: "12. Smart Pointers: unique_ptr, shared_ptr & weak_ptr"
+---
+
+# 12. Smart Pointers: unique_ptr, shared_ptr & weak_ptr
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapter 4, Items 18–22). The explanations, examples and exercises are our own. All code compiles as C++14.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Raw pointers leave four questions open: does the pointer own the object? Is it one object or an array? Who destroys it, and how? Did someone already destroy it? Smart pointers answer the first three in the **type** and the fourth by construction. (`auto_ptr` is gone: it "copied" by stealing, which is why `unique_ptr` exists.)
+
+---
+
+## Item 18 — `unique_ptr` for exclusive ownership
+
+- <Hl c="green">Same size and speed as a raw pointer</Hl> by default.
+- **Move-only.** `auto b = a;` is an error; `auto b = std::move(a);` transfers ownership and leaves `a` null.
+- A **custom deleter is part of the type**: `unique_ptr<T, D>`. A stateless lambda deleter adds *no* size; a function pointer or a capturing lambda adds one or more words.
+- It is the natural **factory return type**. Callers who want sharing can convert it: a `unique_ptr` converts to a `shared_ptr` implicitly, the reverse never.
+- `unique_ptr<T[]>` exists for arrays, but `std::vector` / `std::array` are almost always better.
+
+---
+
+## Item 19 — `shared_ptr` for shared ownership
+
+Every `shared_ptr` points to the object **and** to a **control block** holding the strong count, the weak count and the deleter:
+
+<LessonFigure src="/img/cpp-intermediate/control-block.svg" alt="Two shared_ptr and one weak_ptr pointing at a control block, which points at the object" caption="Copying a shared_ptr copies two pointers and bumps a count atomically" maxWidth={720} />
+
+<PracticeTable>
+
+| Fact | Consequence |
+| --- | --- |
+| twice the size of a raw pointer | object pointer + control block pointer |
+| counts are updated **atomically** | copying is slower than copying a raw pointer |
+| the deleter is **not** part of the type | `shared_ptr<T>` with different deleters can live in one container |
+| <Hl c="red">one control block per *first* `shared_ptr` made from a raw pointer</Hl> | a second `shared_ptr` from the same raw pointer makes a **second** control block: double delete |
+
+</PracticeTable>
+
+Rules that avoid the double-control-block bug: build with `make_shared` (so there is no raw pointer to reuse), or pass `new` straight into the constructor. If an object needs a `shared_ptr` to *itself*, derive from `std::enable_shared_from_this<T>` and call `shared_from_this()` instead of writing `shared_ptr<T>(this)`.
+
+---
+
+## Item 20 — `weak_ptr` for pointers that may dangle
+
+A `weak_ptr` watches a `shared_ptr`-managed object **without keeping it alive**. You can't dereference it. You ask for a temporary strong pointer:
+
+```cpp
+if (auto sp = weak.lock()) { sp->use(); }    // atomically: alive? then give me a shared_ptr
+```
+
+Use it for:
+
+- **caches** (keep the object if someone uses it, forget it otherwise);
+- **observer** lists (the subject must not keep observers alive);
+- **back-pointers** that would create a cycle: if `A` owns `B` with a `shared_ptr` and `B` points back with a `shared_ptr`, neither count ever reaches zero. Make the back-pointer a `weak_ptr`.
+
+`expired()` followed by `lock()` is a race in threaded code. Call `lock()` once and test the result.
+
+---
+
+## Item 21 — Prefer `make_unique` / `make_shared` to `new`
+
+| | `std::make_shared<W>(args)` | `std::shared_ptr<W>(new W(args))` |
+| --- | --- | --- |
+| allocations | <Hl c="green">1</Hl> (control block + object together) | <Hl c="red">2</Hl> |
+| you type `W` | once | twice |
+| exception safety | <Hl c="green">safe</Hl> | in `f(shared_ptr<W>(new W), compute())` an exception from `compute()` may leak the `W` before C++17 |
+
+<Hl c="orange">When not to use them:</Hl>
+
+- you need a **custom deleter** (the `make_` functions don't accept one);
+- you need to pass a **braced initializer** to the constructor (`make_*` forwards with parentheses);
+- a class has its own `operator new` / `operator delete`;
+- for `make_shared`: very **large** objects with **long-lived `weak_ptr`s**. The single block can't be freed until the last `weak_ptr` is gone.
+
+`make_unique` arrived in C++14. In C++11 write the three-line version yourself.
+
+---
+
+## Item 22 — Pimpl: define the special members in the source file
+
+The *pointer to implementation* idiom hides a class's data in a forward-declared `struct Impl`. With `unique_ptr<Impl>`, the deleter must see the **complete** type at the place where the destructor (and moves) are **defined**. So:
+
+1. **Declare** `~Widget();` in the header.
+2. **Define** it in the `.cpp`, after `Impl` is complete: `Widget::~Widget() = default;`
+3. Do the same for the **move** operations. (Declaring the destructor turned the generated ones off, see Item 17.)
+4. A `unique_ptr<Impl>` is not copyable, so write a **deep copy** yourself if you want one.
+
+With `shared_ptr<Impl>` none of this is needed (the deleter is not in the type), but then copies of `Widget` **share** one `Impl`, which is rarely what you want.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="A factory and an ownership sink"
+  heading="Exercise: A factory and an ownership sink"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`1. makeInvestment(kind) returns std::unique_ptr<Investment>: a Stock when kind is "Stock", otherwise a Bond. Use std::make_unique.
+2. takeOwnership(p) takes the unique_ptr BY VALUE, prints "owning <label>" and then lets it die at the end of the function.
+
+main moves its pointer into takeOwnership and checks that the original is now empty.`}
+  sampleLog={`made Stock
+owning Stock
+~Stock
+a empty: 1`}
+  starter={`std::unique_ptr<Investment> makeInvestment(const string& kind) {
+    return nullptr;                        // TODO
+}
+
+void takeOwnership(/* TODO: unique_ptr by value */) {
+    // TODO: print "owning " + label
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+using namespace std;
+
+struct Investment {
+    string label;
+    explicit Investment(string l) : label(std::move(l)) {}
+    virtual ~Investment() { cout << "~" << label << endl; }
+};
+struct Stock : Investment { Stock() : Investment("Stock") {} };
+struct Bond : Investment { Bond() : Investment("Bond") {} };
+
+`}
+  wrapSuffix={`
+int main() {
+    auto a = makeInvestment("Stock");
+    cout << "made " << a->label << endl;
+    takeOwnership(std::move(a));
+    cout << "a empty: " << (a == nullptr) << endl;
+    return 0;
+}
+`}
+  hint={`if (kind == "Stock") return std::make_unique<Stock>(); return std::make_unique<Bond>();   void takeOwnership(std::unique_ptr<Investment> p) { cout << "owning " << p->label << endl; }`}
+  solution={`std::unique_ptr<Investment> makeInvestment(const string& kind) {
+    if (kind == "Stock") {
+        return std::make_unique<Stock>();
+    }
+    return std::make_unique<Bond>();
+}
+
+void takeOwnership(std::unique_ptr<Investment> p) {
+    cout << "owning " << p->label << endl;
+}
+`}
+  sourceChecks={[{name: 'make_unique', pattern: 'make_unique', must: true, hint: 'std::make_unique<Stock>()'}, {name: 'unique_ptr by value', pattern: 'takeOwnership\\s*\\(\\s*(std::)?unique_ptr\\s*<\\s*Investment\\s*>\\s+\\w+\\s*\\)', must: true, hint: 'void takeOwnership(std::unique_ptr<Investment> p)'}]}
+  tests={[{"name": "ownership moves", "equals": "made Stock\nowning Stock\n~Stock\na empty: 1"}]}
+/>
+
+<CodeExercise
+  title="A stateless deleter costs nothing"
+  heading="Exercise: A stateless deleter costs nothing"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`logDelete is a lambda with no captures. Because a deleter is part of unique_ptr's TYPE, you must name that type with decltype.
+
+1. using LoggedPtr = std::unique_ptr<Investment, decltype(logDelete)>;
+2. makeLogged(label) returns a LoggedPtr owning a new Investment(label) and the logDelete deleter.
+
+main proves that the stateless deleter adds no size to the pointer.`}
+  sampleLog={`logging then deleting Bond
+~Bond
+same size as raw pointer: 1`}
+  starter={`auto logDelete = [](Investment* p) {
+    cout << "logging then deleting " << p->label << endl;
+    delete p;
+};
+
+// TODO: using LoggedPtr = ...;
+
+// TODO: LoggedPtr makeLogged(const string& label) { ... }
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+using namespace std;
+
+struct Investment {
+    string label;
+    explicit Investment(string l) : label(std::move(l)) {}
+    virtual ~Investment() { cout << "~" << label << endl; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    {
+        auto p = makeLogged("Bond");
+    }
+    cout << "same size as raw pointer: " << (sizeof(LoggedPtr) == sizeof(void*)) << endl;
+    return 0;
+}
+`}
+  hint="return LoggedPtr(new Investment(label), logDelete);"
+  solution={`auto logDelete = [](Investment* p) {
+    cout << "logging then deleting " << p->label << endl;
+    delete p;
+};
+
+using LoggedPtr = std::unique_ptr<Investment, decltype(logDelete)>;
+
+LoggedPtr makeLogged(const string& label) {
+    return LoggedPtr(new Investment(label), logDelete);
+}
+`}
+  sourceChecks={[{name: 'decltype deleter', pattern: 'unique_ptr\\s*<\\s*Investment\\s*,\\s*decltype\\s*\\(\\s*logDelete\\s*\\)\\s*>', must: true, hint: 'std::unique_ptr<Investment, decltype(logDelete)>'}]}
+  tests={[{"name": "deleter runs", "equals": "logging then deleting Bond\n~Bond\nsame size as raw pointer: 1"}]}
+/>
+
+<CodeExercise
+  title="A cache that doesn't keep objects alive"
+  heading="Exercise: A cache that doesn't keep objects alive"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`getWidget(id) must return the same Widget to every caller who asks while someone still holds it, but must not keep widgets alive by itself.
+
+Keep a static map from id to std::weak_ptr<Widget>. Look the id up, call lock(); if you get a live object return it, otherwise make_shared a new Widget, store it in the map (as a weak_ptr) and return it.`}
+  sampleLog={`same 1 loads 1
+loads 2 count 1`}
+  starter={`std::shared_ptr<Widget> getWidget(int id) {
+    static std::unordered_map<int, std::weak_ptr<Widget>> cache;
+    // TODO
+    return nullptr;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <unordered_map>
+using namespace std;
+
+struct Widget {
+    int id;
+    static int loads;
+    explicit Widget(int i) : id(i) { ++loads; }
+};
+int Widget::loads = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    auto a = getWidget(1);
+    auto b = getWidget(1);
+    cout << "same " << (a == b) << " loads " << Widget::loads << endl;
+    a.reset();
+    b.reset();
+    auto c = getWidget(1);
+    cout << "loads " << Widget::loads << " count " << c.use_count() << endl;
+    return 0;
+}
+`}
+  hint="auto& slot = cache[id]; auto sp = slot.lock(); if (!sp) { sp = std::make_shared<Widget>(id); slot = sp; } return sp;"
+  solution={`std::shared_ptr<Widget> getWidget(int id) {
+    static std::unordered_map<int, std::weak_ptr<Widget>> cache;
+    auto& slot = cache[id];
+    auto sp = slot.lock();
+    if (!sp) {
+        sp = std::make_shared<Widget>(id);
+        slot = sp;
+    }
+    return sp;
+}
+`}
+  sourceChecks={[{name: 'lock()', pattern: '\\.lock\\s*\\(\\s*\\)', must: true, hint: 'slot.lock() returns a shared_ptr (empty if expired)'}, {name: 'make_shared', pattern: 'make_shared', must: true, hint: 'std::make_shared<Widget>(id)'}]}
+  tests={[{"name": "reuse while alive, reload after", "equals": "same 1 loads 1\nloads 2 count 1"}]}
+/>
+
+<CodeExercise
+  title="Break the shared_ptr cycle"
+  heading="Exercise: Break the shared_ptr cycle"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Parent owns Child with a shared_ptr, and Child points back at Parent with a shared_ptr too. When scope() ends neither count reaches zero: no destructor runs (a leak), and the parent's count is 2.
+
+Make the back-pointer a std::weak_ptr<Parent>. Then the parent's count stays 1 and both destructors run when the scope ends: Parent first, then the Child it owned.`}
+  sampleLog={`linked, parent count 1
+~Parent
+~Child
+after scope`}
+  starter={`struct Parent;
+
+struct Child {
+    std::shared_ptr<Parent> parent;      // TODO: this one makes the cycle
+    ~Child() { cout << "~Child" << endl; }
+};
+
+struct Parent {
+    std::shared_ptr<Child> child;
+    ~Parent() { cout << "~Parent" << endl; }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+using namespace std;
+
+`}
+  wrapSuffix={`
+void scope() {
+    auto p = std::make_shared<Parent>();
+    p->child = std::make_shared<Child>();
+    p->child->parent = p;
+    cout << "linked, parent count " << p.use_count() << endl;
+}
+
+int main() {
+    scope();
+    cout << "after scope" << endl;
+    return 0;
+}
+`}
+  hint="std::weak_ptr<Parent> parent;"
+  solution={`struct Parent;
+
+struct Child {
+    std::weak_ptr<Parent> parent;
+    ~Child() { cout << "~Child" << endl; }
+};
+
+struct Parent {
+    std::shared_ptr<Child> child;
+    ~Parent() { cout << "~Parent" << endl; }
+};
+`}
+  sourceChecks={[{name: 'weak back-pointer', pattern: 'weak_ptr\\s*<\\s*Parent\\s*>', must: true, hint: 'std::weak_ptr<Parent> parent;'}]}
+  tests={[{"name": "no leak", "equals": "linked, parent count 1\n~Parent\n~Child\nafter scope"}]}
+/>
+
+<CodeExercise
+  title="Count the allocations"
+  heading="Exercise: Count the allocations"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`The program replaces global operator new so it can count allocations.
+
+viaNew() builds a Widget with shared_ptr<Widget>(new Widget): the Widget is one allocation and the control block is a second. Rewrite viaMakeShared() with std::make_shared, which allocates both in ONE block.`}
+  sampleLog={`new 2 make_shared 1`}
+  starter={`std::shared_ptr<Widget> viaNew() {
+    return std::shared_ptr<Widget>(new Widget);
+}
+
+std::shared_ptr<Widget> viaMakeShared() {
+    return std::shared_ptr<Widget>(new Widget);       // TODO
+}
+`}
+  wrapPrefix={`#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <new>
+using namespace std;
+
+static int g_allocs = 0;
+void* operator new(std::size_t n) {
+    ++g_allocs;
+    void* p = std::malloc(n);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+
+struct Widget { int data[4] = {1, 2, 3, 4}; };
+
+`}
+  wrapSuffix={`
+int main() {
+    g_allocs = 0;
+    auto a = viaNew();
+    int n1 = g_allocs;
+    g_allocs = 0;
+    auto b = viaMakeShared();
+    int n2 = g_allocs;
+    cout << "new " << n1 << " make_shared " << n2 << endl;
+    return a->data[0] + b->data[0] > 0 ? 0 : 1;
+}
+`}
+  hint="return std::make_shared<Widget>();"
+  solution={`std::shared_ptr<Widget> viaNew() {
+    return std::shared_ptr<Widget>(new Widget);
+}
+
+std::shared_ptr<Widget> viaMakeShared() {
+    return std::make_shared<Widget>();
+}
+`}
+  sourceChecks={[{name: 'make_shared', pattern: 'make_shared\\s*<\\s*Widget\\s*>', must: true, hint: 'std::make_shared<Widget>()'}]}
+  tests={[{"name": "one allocation instead of two", "equals": "new 2 make_shared 1"}]}
+/>
+
+<CodeExercise
+  title="A Pimpl with the special members in the right place"
+  heading="Exercise: A Pimpl with the special members in the right place"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`The class declaration plays the header, the lines after the marker play the .cpp file, where Impl is complete.
+
+Define the five missing members AFTER Impl:
+• the destructor and the move constructor / move assignment as = default
+• the copy constructor and copy assignment as a DEEP copy: make a new Impl from *other.impl (a unique_ptr can't be copied)
+
+main checks that copies are independent and that a move transfers the value.`}
+  sampleLog={`1 2 1`}
+  starter={`// ---- "widget.h" ----
+class Widget {
+public:
+    Widget();
+    ~Widget();
+    Widget(Widget&&);
+    Widget& operator=(Widget&&);
+    Widget(const Widget&);
+    Widget& operator=(const Widget&);
+    void set(int v);
+    int get() const;
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+};
+
+// ---- "widget.cpp": Impl is complete from here on ----
+struct Widget::Impl { int value = 0; };
+
+Widget::Widget() : impl(std::make_unique<Impl>()) {}
+void Widget::set(int v) { impl->value = v; }
+int Widget::get() const { return impl->value; }
+
+// TODO: define ~Widget, the two moves (= default) and the two deep copies
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Widget a;
+    a.set(1);
+    Widget b(a);
+    b.set(2);
+    Widget c(std::move(b));
+    Widget d;
+    d = a;
+    cout << a.get() << " " << c.get() << " " << d.get() << endl;
+    return 0;
+}
+`}
+  hint="Widget::~Widget() = default; Widget::Widget(Widget&&) = default; Widget::Widget(const Widget& o) : impl(std::make_unique<Impl>(*o.impl)) {}"
+  solution={`class Widget {
+public:
+    Widget();
+    ~Widget();
+    Widget(Widget&&);
+    Widget& operator=(Widget&&);
+    Widget(const Widget&);
+    Widget& operator=(const Widget&);
+    void set(int v);
+    int get() const;
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+};
+
+struct Widget::Impl { int value = 0; };
+
+Widget::Widget() : impl(std::make_unique<Impl>()) {}
+void Widget::set(int v) { impl->value = v; }
+int Widget::get() const { return impl->value; }
+
+Widget::~Widget() = default;
+Widget::Widget(Widget&&) = default;
+Widget& Widget::operator=(Widget&&) = default;
+Widget::Widget(const Widget& other) : impl(std::make_unique<Impl>(*other.impl)) {}
+Widget& Widget::operator=(const Widget& other) {
+    *impl = *other.impl;
+    return *this;
+}
+`}
+  sourceChecks={[{name: 'destructor defined', pattern: 'Widget::~Widget\\s*\\(\\s*\\)\\s*(=\\s*default|\\{)', must: true, hint: 'Widget::~Widget() = default;'}, {name: 'defaulted move', pattern: 'Widget::Widget\\s*\\(\\s*Widget\\s*&&\\s*\\)\\s*=\\s*default', must: true, hint: 'Widget::Widget(Widget&&) = default;'}, {name: 'deep copy', pattern: '\\*\\s*(other|o|rhs|src)\\s*\\.\\s*impl', must: true, hint: 'copy *other.impl, not the pointer'}]}
+  tests={[{"name": "independent copies", "equals": "1 2 1"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-12-smart"
+  title="Smart pointer check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-12-smart-pointers/move-only',
+      prompt: 'std::unique_ptr<Widget> a = std::make_unique<Widget>();   auto b = a;   What happens?',
+      choices: ['b shares ownership with a', 'Compile error: unique_ptr is move-only', 'b is a deep copy', 'a becomes null silently'],
+      answer: 1,
+      why: 'Exclusive ownership cannot be copied. Write auto b = std::move(a); to transfer it explicitly.',
+    },
+    {
+      diagram: 'cpp/lesson-12-smart-pointers/deleter-size',
+      prompt: 'Which unique_ptr is bigger than a raw pointer?',
+      choices: ['unique_ptr<T> with the default deleter', 'unique_ptr<T, D> where D is a captureless lambda', 'unique_ptr<T, void(*)(T*)> with a function-pointer deleter', 'None: they are all the same size'],
+      answer: 2,
+      why: 'The deleter is stored inside the unique_ptr. An empty type costs nothing, but a function pointer is a real word of storage.',
+    },
+    {
+      diagram: 'cpp/lesson-12-smart-pointers/two-blocks',
+      prompt: 'Widget* raw = new Widget;   shared_ptr<Widget> p1(raw);   shared_ptr<Widget> p2(raw);   What goes wrong?',
+      choices: ['Nothing', 'Two control blocks each think they own it: the Widget is deleted twice', 'The Widget leaks', 'p2 is empty'],
+      answer: 1,
+      why: 'Each shared_ptr built from a raw pointer starts a new count at 1. Copy the first shared_ptr, or use make_shared.',
+    },
+    {
+      diagram: 'cpp/lesson-12-smart-pointers/weak-lock',
+      prompt: 'What does weak.lock() return after the last shared_ptr to the object is gone?',
+      choices: ['A dangling shared_ptr', 'An empty (null) shared_ptr', 'It throws bad_weak_ptr', 'Undefined behavior'],
+      answer: 1,
+      why: 'lock() is the safe way to ask "is it still alive?" and take a temporary share if so. (Constructing a shared_ptr from an expired weak_ptr is what throws.)',
+    },
+    {
+      diagram: 'cpp/lesson-12-smart-pointers/cycle',
+      prompt: 'Two objects hold a shared_ptr to each other. Nothing else references them. What happens?',
+      choices: ['Both are destroyed', 'Neither is destroyed: each keeps the other count above zero', 'A compile error', 'Only the first one leaks'],
+      answer: 1,
+      why: 'Reference counting cannot break cycles. Make the non-owning direction a weak_ptr.',
+    },
+    {
+      diagram: 'cpp/lesson-12-smart-pointers/alloc-count',
+      prompt: 'Why is std::make_shared<W>() usually cheaper than std::shared_ptr<W>(new W)?',
+      choices: ['It skips the reference count', 'It allocates the object and the control block together in one allocation', 'It makes the object smaller', 'It uses a unique_ptr internally'],
+      answer: 1,
+      why: 'One allocation is faster and more cache-friendly, and it is exception-safe (no raw pointer sitting unowned).',
+    },
+    {
+      diagram: 'cpp/lesson-12-smart-pointers/make-limits',
+      prompt: 'Which case is a reason NOT to use make_shared?',
+      choices: ['The object has a constructor', 'You need a custom deleter', 'The object is on the heap', 'You use C++14'],
+      answer: 1,
+      why: 'make_shared takes no deleter. Use shared_ptr<T>(new T, deleter) (or a unique_ptr with a deleter). Braced-init arguments and class-specific operator new are the other typical reasons.',
+    },
+    {
+      diagram: 'cpp/lesson-12-smart-pointers/pimpl-dtor',
+      prompt: 'Why does a class with a unique_ptr<Impl> member need ~Widget() defined in the source file, after Impl?',
+      choices: ['Destructors must be in .cpp files', 'unique_ptr\'s deleter needs the complete Impl type where the destructor is instantiated', 'It avoids a memory leak', 'It makes Widget copyable'],
+      answer: 1,
+      why: 'With only a forward declaration visible, the generated destructor would call delete on an incomplete type, which is an error.',
+    },
+  ]}
+/>
+
+## Summary
+
+- <Hl c="purple">`unique_ptr`</Hl>: default choice for ownership. Move-only, raw-pointer cost, deleter in the type.
+- <Hl c="purple">`shared_ptr`</Hl>: control block, atomic counts. Never make two from one raw pointer.
+- <Hl c="purple">`weak_ptr`</Hl> for caches, observers and back-pointers; call `lock()` once and test it.
+- Prefer <Hl c="purple">`make_unique` / `make_shared`</Hl> unless you need a custom deleter, braced init or custom `operator new`.
+- <Hl c="purple">Pimpl</Hl>: declare the destructor and moves in the header, define them where `Impl` is complete.
+
+Next: [13. Rvalue References: move, forward & Universal References](./lesson-13-move-forward).

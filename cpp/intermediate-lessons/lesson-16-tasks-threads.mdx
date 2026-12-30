@@ -1,0 +1,432 @@
+---
+sidebar_position: 16
+title: "16. Concurrency I: Tasks, Futures & Threads"
+---
+
+# 16. Concurrency I: Tasks, Futures & Threads
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapter 7, Items 35–38). The explanations, examples and exercises are our own. All code compiles as C++14 and links with the thread library.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+C++11 made threads part of the language, with two layers: low-level **`std::thread`** (you own the thread) and high-level **`std::async` + `std::future`** (you describe a *task* and get its result later). This lesson is about choosing between them and about the few rules that, if forgotten, make a program call `std::terminate`.
+
+> In the exercises we always `join()` or `get()` before printing, so every program has the same output every time.
+
+---
+
+## Item 35 — Prefer task-based programming to thread-based
+
+```cpp
+std::thread t(compute);                       // thread-based: you manage the thread
+auto fut = std::async(compute);               // task-based: the library manages it
+int answer = fut.get();                       // waits, then returns the result (or rethrows)
+```
+
+<PracticeTable>
+
+| | `std::thread` | `std::async` |
+| --- | --- | --- |
+| **return value** | none (you must build your own channel) | <Hl c="green">`future.get()`</Hl> |
+| **exception in the task** | <Hl c="red">`std::terminate`</Hl> | <Hl c="green">stored, rethrown by `get()`</Hl> |
+| **more tasks than hardware threads** | creating a thread may throw `std::system_error`; oversubscription | the scheduler decides |
+| **who tunes priority / affinity** | you, through `native_handle()` | the implementation |
+
+</PracticeTable>
+
+Use raw `std::thread` when you need `native_handle()` (priority, affinity), you are building your own thread pool, or the standard facilities can't express what you need.
+
+---
+
+## Item 36 — Specify `std::launch::async` if asynchronicity is essential
+
+`std::async(f)` uses the default policy **`launch::async | launch::deferred`**, which means "the implementation may choose". If it picks **deferred**, `f` runs **later, on the thread that calls `get()` or `wait()`**: possibly never concurrently, and possibly never at all if nobody asks.
+
+<LessonFigure src="/img/cpp-intermediate/future-shared-state.svg" alt="A task writes to a shared state that the future reads; the future of an async task blocks in its destructor" caption="The result travels through a shared state between the task and its future" maxWidth={720} />
+
+Consequences of the default:
+
+- you can't know whether the task runs concurrently with you;
+- you can't know whether `thread_local` variables belong to your thread or a new one;
+- <Hl c="red">a `while (fut.wait_for(100ms) != std::future_status::ready)` loop can **never end**</Hl>: for a deferred task `wait_for` always returns `future_status::deferred`.
+
+Two fixes: ask for the policy you need (`std::launch::async`), or check `wait_for(0s) == future_status::deferred` first. A tiny wrapper makes the first one a habit:
+
+```cpp
+template <typename F, typename... Ts>
+auto reallyAsync(F&& f, Ts&&... ps) {
+    return std::async(std::launch::async, std::forward<F>(f), std::forward<Ts>(ps)...);
+}
+```
+
+---
+
+## Item 37 — Make `std::thread`s unjoinable on all paths
+
+A `std::thread` is **joinable** while it represents a running (or finished but unjoined) thread. It is **unjoinable** if it was default-constructed, moved-from, already joined or detached.
+
+<Hl c="red">Destroying a joinable thread calls `std::terminate`.</Hl> The standard could have chosen "join" or "detach" for you. Both are dangerous (an invisible wait, or a thread that keeps using locals that have gone), so it chose a loud failure.
+
+The danger is an **early exit** between starting the thread and joining it: a `return`, a `throw`, a failed check. The cure is the standard C++ answer, **RAII**: wrap the thread in a small class whose destructor joins:
+
+```cpp
+class ThreadGuard {
+    std::thread t_;
+public:
+    explicit ThreadGuard(std::thread&& t) : t_(std::move(t)) {}
+    ~ThreadGuard() { if (t_.joinable()) t_.join(); }       // always unjoinable afterwards
+    ThreadGuard(const ThreadGuard&) = delete;
+    ThreadGuard& operator=(const ThreadGuard&) = delete;
+};
+```
+
+Check `joinable()` before joining: joining an unjoinable thread is an error. Joining from the destructor can **block** (if the thread is long-running) and detaching can leave it using destroyed objects, so choose per case.
+
+---
+
+## Item 38 — Know the destructors of thread handles
+
+A future is a handle to a **shared state** (it lives on the heap, outside both the task and the future). What its destructor does depends on where that state came from:
+
+<PracticeTable>
+
+| Future comes from | Destructor |
+| --- | --- |
+| <Hl c="red">`std::async` with `launch::async`, and it is the **last** future for that state</Hl> | <Hl c="red">**blocks** until the task finishes</Hl> (like an implicit `join`) |
+| `std::async` with `launch::deferred` | just releases the state (the task never started) |
+| `std::promise`, `std::packaged_task`, or a copy of a `shared_future` that isn't the last | just releases its reference to the state |
+
+</PracticeTable>
+
+So `std::async(std::launch::async, task);` as a statement that ignores the returned future is **synchronous**: the temporary future is destroyed at the end of the statement and waits for the task. Keep the future if you want the work to overlap.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Two tasks, one sum"
+  heading="Exercise: Two tasks, one sum"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`parallelSum(v) must add up the vector using TWO tasks:
+
+• one std::async(std::launch::async, ...) summing the first half,
+• one summing the second half,
+• return left.get() + right.get().
+
+Use std::accumulate with the start value 0LL so the sum is long long. Create BOTH futures before calling get() on either, so the halves really overlap.`}
+  sampleLog={`sum 5050`}
+  starter={`long long parallelSum(const std::vector<int>& v) {
+    // TODO
+    return 0;
+}
+`}
+  wrapPrefix={`#include <future>
+#include <iostream>
+#include <numeric>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    std::vector<int> v(100);
+    std::iota(v.begin(), v.end(), 1);
+    cout << "sum " << parallelSum(v) << endl;
+    return 0;
+}
+`}
+  hint="auto mid = v.begin() + v.size() / 2; auto left = std::async(std::launch::async, [&v, mid] { return std::accumulate(v.begin(), mid, 0LL); }); ..."
+  solution={`long long parallelSum(const std::vector<int>& v) {
+    auto mid = v.begin() + v.size() / 2;
+    auto left = std::async(std::launch::async, [&v, mid] {
+        return std::accumulate(v.begin(), mid, 0LL);
+    });
+    auto right = std::async(std::launch::async, [&v, mid] {
+        return std::accumulate(mid, v.end(), 0LL);
+    });
+    return left.get() + right.get();
+}
+`}
+  sourceChecks={[{name: 'async with policy', pattern: 'std::async\\s*\\(\\s*std::launch::async', must: true, hint: 'std::async(std::launch::async, ...)'}, {name: 'get', pattern: '\\.get\\s*\\(\\s*\\)', must: true, hint: 'left.get() + right.get()'}]}
+  tests={[{"name": "sum of 1..100", "equals": "sum 5050"}]}
+/>
+
+<CodeExercise
+  title="Exceptions travel through the future"
+  heading="Exercise: Exceptions travel through the future"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A task that throws doesn't kill the program (as it would with std::thread). The exception is stored in the shared state, and get() rethrows it in the caller.
+
+Write tryGet(f): return "value N" (N = f.get()) or, if get() throws a std::exception, "error " followed by its what().`}
+  sampleLog={`value 7
+error boom`}
+  starter={`std::string tryGet(std::future<int>& f) {
+    return "?";                               // TODO
+}
+`}
+  wrapPrefix={`#include <future>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    auto ok = std::async(std::launch::async, [] { return 7; });
+    auto bad = std::async(std::launch::async, []() -> int { throw std::runtime_error("boom"); });
+    cout << tryGet(ok) << endl;
+    cout << tryGet(bad) << endl;
+    return 0;
+}
+`}
+  hint={`try { return "value " + std::to_string(f.get()); } catch (const std::exception& e) { return std::string("error ") + e.what(); }`}
+  solution={`std::string tryGet(std::future<int>& f) {
+    try {
+        return "value " + std::to_string(f.get());
+    } catch (const std::exception& e) {
+        return std::string("error ") + e.what();
+    }
+}
+`}
+  sourceChecks={[{name: 'catch', pattern: 'catch\\s*\\(', must: true, hint: 'catch (const std::exception& e)'}, {name: 'get', pattern: 'f\\.get\\s*\\(\\s*\\)', must: true, hint: 'f.get() rethrows'}]}
+  tests={[{"name": "value then error", "equals": "value 7\nerror boom"}]}
+/>
+
+<CodeExercise
+  title="Deferred runs on the caller's thread"
+  heading="Exercise: Deferred runs on the caller's thread"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Two small helpers:
+
+1. ranOnCallerThread(policy): start std::async(policy, ...) with a task that returns std::this_thread::get_id(), get() it, and say whether it equals the id of the thread that called ranOnCallerThread.
+2. isDeferred(f): true if f.wait_for(std::chrono::seconds(0)) == std::future_status::deferred.
+
+A deferred task runs inside get() on the calling thread. An async task gets its own thread.`}
+  sampleLog={`deferred: caller 1
+async: caller 0
+wait_for says deferred: 1`}
+  starter={`bool ranOnCallerThread(std::launch policy) {
+    return false;                      // TODO
+}
+
+bool isDeferred(std::future<int>& f) {
+    return false;                      // TODO
+}
+`}
+  wrapPrefix={`#include <chrono>
+#include <future>
+#include <iostream>
+#include <thread>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << "deferred: caller " << ranOnCallerThread(std::launch::deferred) << endl;
+    cout << "async: caller " << ranOnCallerThread(std::launch::async) << endl;
+    auto d = std::async(std::launch::deferred, [] { return 1; });
+    cout << "wait_for says deferred: " << isDeferred(d) << endl;
+    return 0;
+}
+`}
+  hint="auto me = std::this_thread::get_id(); auto f = std::async(policy, [] { return std::this_thread::get_id(); }); return f.get() == me;"
+  solution={`bool ranOnCallerThread(std::launch policy) {
+    auto me = std::this_thread::get_id();
+    auto f = std::async(policy, [] { return std::this_thread::get_id(); });
+    return f.get() == me;
+}
+
+bool isDeferred(std::future<int>& f) {
+    return f.wait_for(std::chrono::seconds(0)) == std::future_status::deferred;
+}
+`}
+  sourceChecks={[{name: 'thread ids', pattern: 'this_thread::get_id', must: true, hint: 'std::this_thread::get_id()'}, {name: 'future_status::deferred', pattern: 'future_status::deferred', must: true, hint: 'compare wait_for(...) with std::future_status::deferred'}]}
+  tests={[{"name": "policy decides the thread", "equals": "deferred: caller 1\nasync: caller 0\nwait_for says deferred: 1"}]}
+/>
+
+<CodeExercise
+  title="A join-on-destroy thread guard"
+  heading="Exercise: A join-on-destroy thread guard"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`main starts a thread inside a try block and then throws. Without a join, the joinable std::thread is destroyed during stack unwinding and the program calls std::terminate.
+
+Finish ThreadGuard's destructor: if the thread is joinable(), join() it. After the exception is caught the worker has finished and result is 42.`}
+  sampleLog={`caught early exit
+result 42`}
+  starter={`class ThreadGuard {
+    std::thread t_;
+public:
+    explicit ThreadGuard(std::thread&& t) : t_(std::move(t)) {}
+    ~ThreadGuard() {
+        // TODO
+    }
+    ThreadGuard(const ThreadGuard&) = delete;
+    ThreadGuard& operator=(const ThreadGuard&) = delete;
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <stdexcept>
+#include <thread>
+#include <utility>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    int result = 0;
+    try {
+        ThreadGuard g(std::thread([&result] { result = 42; }));
+        throw std::runtime_error("early exit");
+    } catch (const std::exception& e) {
+        cout << "caught " << e.what() << endl;
+    }
+    cout << "result " << result << endl;
+    return 0;
+}
+`}
+  hint="if (t_.joinable()) { t_.join(); }"
+  solution={`class ThreadGuard {
+    std::thread t_;
+public:
+    explicit ThreadGuard(std::thread&& t) : t_(std::move(t)) {}
+    ~ThreadGuard() {
+        if (t_.joinable()) {
+            t_.join();
+        }
+    }
+    ThreadGuard(const ThreadGuard&) = delete;
+    ThreadGuard& operator=(const ThreadGuard&) = delete;
+};
+`}
+  sourceChecks={[{name: 'checks joinable', pattern: 'joinable\\s*\\(\\s*\\)', must: true, hint: 'if (t_.joinable())'}, {name: 'joins', pattern: '\\.join\\s*\\(\\s*\\)', must: true, hint: 't_.join()'}]}
+  tests={[{"name": "joined during unwinding", "equals": "caught early exit\nresult 42"}]}
+/>
+
+<CodeExercise
+  title="Prove the future's destructor blocks"
+  heading="Exercise: Prove the future's destructor blocks"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`In futureDtorWaits(), start a std::launch::async task INSIDE the inner braces that sleeps 50 ms and then sets done = true. Keep the returned future in a local variable. When the braces end, the future's destructor must wait for the task, so done is already true on the line after.
+
+(If the destructor did not block, the function would return false.)`}
+  sampleLog={`future destructor waited: 1`}
+  starter={`bool futureDtorWaits() {
+    std::atomic<bool> done(false);
+    {
+        // TODO: start the sleeping task here and keep its future in a local variable
+    }
+    return done.load();
+}
+`}
+  wrapPrefix={`#include <atomic>
+#include <chrono>
+#include <future>
+#include <iostream>
+#include <thread>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << "future destructor waited: " << futureDtorWaits() << endl;
+    return 0;
+}
+`}
+  hint="auto f = std::async(std::launch::async, [&done] { std::this_thread::sleep_for(std::chrono::milliseconds(50)); done = true; });"
+  solution={`bool futureDtorWaits() {
+    std::atomic<bool> done(false);
+    {
+        auto f = std::async(std::launch::async, [&done] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            done = true;
+        });
+    }
+    return done.load();
+}
+`}
+  sourceChecks={[{name: 'async policy', pattern: 'std::launch::async', must: true, hint: 'the blocking destructor applies to launch::async'}, {name: 'sleeps', pattern: 'sleep_for', must: true, hint: 'sleep_for(50ms) so the task is still running at the end of the braces'}]}
+  tests={[{"name": "destructor waited", "equals": "future destructor waited: 1"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-16-tasks"
+  title="Tasks, futures and threads check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-16-tasks-threads/thread-throws',
+      prompt: 'A function run by std::thread throws an exception that it does not catch. What happens?',
+      choices: ['The exception reaches the thread that created it', 'std::terminate is called', 'The thread silently stops', 'It is stored and rethrown by join()'],
+      answer: 1,
+      why: 'Exceptions can\'t cross thread boundaries on their own. With std::async the exception is stored in the shared state and rethrown by get().',
+    },
+    {
+      diagram: 'cpp/lesson-16-tasks-threads/default-policy',
+      prompt: 'std::async(f) with no policy is called. What may the implementation do?',
+      choices: ['Always run f on a new thread', 'Run f on a new thread, or defer it and run it on the thread that calls get() / wait()', 'Run f on a thread pool of one', 'Never run f'],
+      answer: 1,
+      why: 'The default is launch::async | launch::deferred: the implementation chooses. Ask for launch::async if you need concurrency.',
+    },
+    {
+      diagram: 'cpp/lesson-16-tasks-threads/wait-for-loop',
+      prompt: 'while (f.wait_for(100ms) != std::future_status::ready) { /* spin */ }   What can go wrong with a default-policy future?',
+      choices: ['Nothing', 'If the task was deferred, wait_for always returns deferred and the loop never ends', 'The loop runs once', 'It throws'],
+      answer: 1,
+      why: 'A deferred task only starts when get() or wait() is called, so it never becomes ready by itself.',
+    },
+    {
+      diagram: 'cpp/lesson-16-tasks-threads/joinable-dtor',
+      prompt: 'A std::thread object that is still joinable is destroyed. What happens?',
+      choices: ['It joins automatically', 'It detaches automatically', 'std::terminate is called', 'Nothing: it is cleaned up'],
+      answer: 2,
+      why: 'Implicit join (surprising waits) and implicit detach (dangling references) were both rejected. The standard chose a loud failure.',
+    },
+    {
+      diagram: 'cpp/lesson-16-tasks-threads/unjoinable',
+      prompt: 'Which std::thread is NOT joinable?',
+      choices: ['One that has been started and not joined', 'A default-constructed thread', 'One that finished running but was never joined', 'One returned by a function and not yet joined'],
+      answer: 1,
+      why: 'A default-constructed (or moved-from, joined, detached) thread represents no thread of execution.',
+    },
+    {
+      diagram: 'cpp/lesson-16-tasks-threads/raii-guard',
+      prompt: 'Why wrap a std::thread in a class whose destructor joins?',
+      choices: ['To make it faster', 'So every exit path (return, exception) leaves the thread unjoinable', 'To avoid using join', 'To allow copying'],
+      answer: 1,
+      why: 'RAII ties the join to scope exit, which runs on normal return and during exception unwinding.',
+    },
+    {
+      diagram: 'cpp/lesson-16-tasks-threads/future-dtor-blocks',
+      prompt: 'std::async(std::launch::async, task);   (the returned future is ignored). What does this statement do?',
+      choices: ['Starts the task in the background and returns immediately', 'Blocks until the task is done, because the temporary future\'s destructor waits', 'Does not run the task', 'Detaches the thread'],
+      answer: 1,
+      why: 'The last future of a launch::async shared state blocks in its destructor. Keep the future in a variable if you want overlap.',
+    },
+    {
+      diagram: 'cpp/lesson-16-tasks-threads/which-dtor-blocks',
+      prompt: 'Which future\'s destructor does NOT block?',
+      choices: ['The last future from std::async(launch::async, ...)', 'A future from std::promise::get_future()', 'Both block', 'Neither blocks'],
+      answer: 1,
+      why: 'Only the shared state created by std::async with launch::async has this "implicit join" behavior.',
+    },
+  ]}
+/>
+
+## Summary
+
+- <Hl c="purple">Tasks over threads</Hl>: `std::async` + `future` give you the return value, rethrown exceptions and a scheduler.
+- The default launch policy may <Hl c="red">defer</Hl>. Say `std::launch::async` when you need concurrency. Never loop on `wait_for` of a possibly deferred future.
+- A <Hl c="red">joinable `std::thread` that is destroyed terminates the program</Hl>. Guard it with RAII.
+- The future of a `launch::async` task <Hl c="red">blocks in its destructor</Hl>. Others don't.
+
+Next: [17. Concurrency II: Events, Atomics & Modern Tweaks](./lesson-17-events-atomics-tweaks).

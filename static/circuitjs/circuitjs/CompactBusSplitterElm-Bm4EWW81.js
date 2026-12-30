@@ -1,0 +1,1 @@
+import{t as e}from"./BusSplitterElm-CDjlFYCC.js";var CompactBusSplitterElm=class extends e{constructor(t,n){super(t,n),this.flags|=e.FLAG_COMPACT,this.setupPins()}getDumpClass(){return e}};export{CompactBusSplitterElm};

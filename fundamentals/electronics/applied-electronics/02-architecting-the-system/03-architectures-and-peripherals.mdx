@@ -1,0 +1,152 @@
+---
+sidebar_position: 3
+title: "2.3 System Architectures and Peripherals"
+sidebar_label: "2.3 Architectures and peripherals"
+---
+
+How many controllers does the product need, and what hangs off each? Looking at common layouts answers most of it.
+
+## One chip is the product
+
+A television remote is keys, a battery, an infrared LED and one MCU with a little special hardware. A wireless key fob is the same idea with a radio transmitter and antenna.
+
+<LessonFigure src="/img/applied-electronics/fig-2-18.png" alt="A whole product in one chip: a remote control" caption="Figure 2.18: A whole product in one chip: a remote control" maxWidth={520} cloze={[[84.4,39.6,14.9,20.3]]} />
+
+## One controller, generic MCU
+
+A thermostat reads five switches and a temperature sensor on a serial port, drives relays for heat, cool and fan, lights LEDs and writes to a display on another serial port.
+
+<LessonFigure src="/img/applied-electronics/fig-2-19.png" alt="One controller, several simple peripherals: a thermostat" caption="Figure 2.19: One controller, several simple peripherals: a thermostat" maxWidth={620} />
+
+## Several controllers, nobody in charge
+
+A conveyor has one controller per belt section. Each detects packages on its own belt, sets its speed, stops when empty and holds a package if the next section is not ready. The sections never talk electronically: **the package itself is the message**, so setup is trivial.
+
+<LessonFigure src="/img/applied-electronics/fig-2-20.png" alt="Controllers that coordinate only through the packages" caption="Figure 2.20: Controllers that coordinate only through the packages" maxWidth={620} />
+
+## Several controllers with a manager
+
+Multi-axis machines and robots usually have a **manager** that runs the whole sequence, and local controllers that do the detailed driving and sensing. If a local controller loses the manager, it can **shut down safely** on its own. The manager can also push new code to the others, so the whole system is updated in one place.
+
+<LessonFigure src="/img/applied-electronics/fig-2-21.png" alt="Several controllers coordinated by one" caption="Figure 2.21: Several controllers coordinated by one" maxWidth={620} cloze={[[7.7,12.3,12.9,6.3]]} />
+
+## Where does a data stream go?
+
+If the data rate is modest, the MCU can sit **in line** and process it in software. Whether that works depends on the sample rate, the complexity of the processing and the clock.
+
+<LessonFigure src="/img/applied-electronics/fig-2-22.png" alt="Data passing through the controller itself" caption="Figure 2.22: Data passing through the controller itself" maxWidth={620} cloze={[[49.3,31.0,31.2,45.0]]} />
+
+Otherwise the stream runs through **dedicated DSP hardware** and the MCU stays **out of the data path**: it reads samples, trims the input gain to keep the ADC well used, and tunes the DSP. A disk read channel works like this.
+
+<LessonFigure src="/img/applied-electronics/fig-2-23.png" alt="Data on its own path, with the controller supervising" caption="Figure 2.23: Data on its own path, with the controller supervising" maxWidth={620} cloze={[[65.1,15.5,16.1,14.5],[50.9,76.7,9.6,14.1]]} />
+
+## Controllers you do not see
+
+A wireless microphone hides several. The transmitter is one system-on-chip with a controller running the Bluetooth protocol. The receiver has four: one for the radio, one for the equalizer, one turning audio data into the amplifier's switching patterns (these three may be simple state machines) and an MCU that directs them all.
+
+<LessonFigure src="/img/applied-electronics/fig-2-24.png" alt="A wireless microphone and its receiver" caption="Figure 2.24: A wireless microphone and its receiver" maxWidth={620} cloze={[[20.8,57.6,5.7,7.2],[61.8,24.5,5.7,7.5],[33.7,57.0,16.6,8.3],[55.7,57.5,14.8,7.0],[71.9,53.0,17.0,16.4]]} />
+
+<MultipleChoice
+  id="ae2-architectures"
+  title="Choosing an architecture"
+  questions={[
+    {
+      prompt: 'Conveyor sections must cope with packages, but wiring and configuration must be minimal. Which layout fits?',
+      choices: [
+        'One controller wired to every motor and sensor in the hall',
+        'Independent controllers per section that coordinate only through the handoff of packages',
+        'A manager that commands every section over a network',
+        'No controllers, only relays',
+      ],
+      answer: 1,
+      why: 'Each section is self-sufficient, so adding one needs no configuration elsewhere.',
+      diagram: 'applied-electronics/architecture/conveyor',
+    },
+    {
+      prompt: 'A three-axis machine loses the cable to its manager controller while moving. What should a local controller do?',
+      choices: ['Keep moving at full speed', 'Start a safety shutdown', 'Become the manager at once', 'Erase its firmware'],
+      answer: 1,
+      why: 'Local controllers can detect the lost link and bring their own axis to a safe state.',
+      diagram: 'applied-electronics/architecture/manager-lost',
+    },
+    {
+      prompt: 'A 500 MS/s data stream is far too fast for the MCU. What is the usual arrangement?',
+      choices: [
+        'Feed it through the MCU anyway and drop samples',
+        'Send it through hardware DSP and let the MCU control it from outside the data path',
+        'Slow the signal down',
+        'Use two MCUs in series',
+      ],
+      answer: 1,
+      why: 'The MCU still configures and monitors, at a pace it can manage.',
+      diagram: 'applied-electronics/architecture/side-path',
+    },
+  ]}
+/>
+
+## Listing the peripherals
+
+Before choosing a controller, write down **everything it must drive or sense**. Addressable serial buses let many peripherals share a few wires, and anything you drive often needs watching too: a motor gets a driver **and** a speed sensor.
+
+<LessonFigure src="/img/applied-electronics/fig-2-25.png" alt="A controller and how its peripherals connect" caption="Figure 2.25: A controller and how its peripherals connect" maxWidth={600} cloze={[[81.2,36.0,14.6,6.2],[83.8,51.8,10.1,6.3]]} />
+
+<LessonFigure src="/img/applied-electronics/fig-2-26.png" alt="Everything a control unit may have to drive or sense" caption="Figure 2.26: Everything a control unit may have to drive or sense" maxWidth={680} cloze={[[0.8,0.7,19.5,4.0],[0.8,28.7,19.3,4.5],[0.8,42.5,19.8,4.2],[34.8,1.1,22.6,4.4],[37.8,70.9,22.3,7.3],[76.6,1.6,16.5,9.7],[76.1,35.1,15.0,4.1],[76.1,53.7,22.7,7.0]]} />
+
+- **Human inputs.** Mostly push buttons. A keypad is wired as a matrix, so 4 × 5 keys take 9 pins, not 20. A knob or slider can be an encoder or switch (digital) or a potentiometer (needs an ADC).
+- **Switch inputs.** Safety **interlocks** stop a machine when a cover is opened, and regulations often require them. Setting switches have largely been replaced by values in flash memory.
+- **Sensor inputs**, by how they report: **threshold** (changes state at a limit, such as low tyre pressure), **analog** (a voltage that needs an ADC, such as a thermocouple), **pulsed** (a pulse per step of motion, giving position and speed) and **data** (digital values over a serial port).
+- **On-board links.** I²C, SPI and UART at low speed; PCIe and SerDes when fast.
+- **Off-board links.** CAN or RS-485 between controllers, Ethernet between computers, or wireless.
+- **Indicators.** Panel lights, buzzers and displays, plus board LEDs for debugging, such as a blinking "heartbeat".
+- **Electromechanical outputs.** Fans, motors, solenoids and servos need driver circuits. On/off suits valves and relays; **PWM** suits fans and motors. Stepper motors need step, direction and a **home** sensor.
+- **System support.** Battery charge, power sequencing (the controller stays powered and switches the motor supply), supply monitoring, extra memory, and a **32.768 kHz** crystal for timekeeping.
+
+Most of these lines also need software filtering, a driver or receiver, **ESD** protection or **EMI** limiting. Later chapters cover each.
+
+<CodeExercise
+  lang="python"
+  title="Pins for a keypad matrix"
+  prompt={`A matrix of r rows and c columns reads r*c keys with r + c pins. Return the fewest pins that can read at least the given number of keys.`}
+  starter={`def keypad_pins(keys):\n    pass\n`}
+  wrapSuffix={`\nimport sys\nprint(keypad_pins(int(sys.stdin.read())))\n`}
+  tests={[
+    {name: '4 by 5 keypad', stdin: '20', equals: '9'},
+    {name: 'phone keypad', stdin: '12', equals: '7'},
+    {name: 'full keyboard', stdin: '101', equals: '21'},
+    {name: 'single key', stdin: '1', equals: '2'},
+  ]}
+  hint="Try every number of rows r from 1 to keys, with columns equal to keys divided by r rounded up, and keep the smallest sum."
+  solution={`def keypad_pins(keys):\n    return min(r + -(-keys // r) for r in range(1, keys + 1))\n`}
+/>
+
+<MultipleChoice
+  id="ae2-peripherals"
+  title="Peripherals"
+  questions={[
+    {
+      prompt: 'A sensor outputs a voltage proportional to temperature. What does the MCU need to use it?',
+      choices: ['An ADC', 'A DAC', 'A matrix scan', 'Nothing, any GPIO pin will do'],
+      answer: 0,
+      why: 'An analog output has to be quantised. A table or formula then turns voltage into temperature.',
+      diagram: 'applied-electronics/architecture/sensor-types',
+    },
+    {
+      prompt: 'How many pins does a 4 × 5 keypad matrix use?',
+      choices: ['20', '9', '5', '40'],
+      answer: 1,
+      why: 'One per row plus one per column: 4 + 5.',
+      diagram: 'applied-electronics/architecture/keypad',
+    },
+    {
+      prompt: 'A real-time clock divides a 32.768 kHz crystal to get one tick per second. By how much?',
+      choices: ['2 to the 10th', '2 to the 15th', '1000', '32'],
+      answer: 1,
+      why: '32768 = 2¹⁵, so fifteen divide-by-two stages give exactly 1 Hz.',
+      diagram: 'applied-electronics/architecture/rtc',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-architectures" />
+
+**Next:** [2.4 Data streams and DSP](./04-data-streams-and-dsp.mdx)

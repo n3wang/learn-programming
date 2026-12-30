@@ -3,7 +3,12 @@ import {t, box, line, arrow, curve, cross, tick, dot, person, lock, key, disk, f
 export default {
   'setup-order': {
     hook: 'Image, install, snapshot, clone: save the clean state before copying it.',
-    draw: (p) => p.steps(['Download\nthe DVD ISO', 'Create a VM and install\nstudent = administrator', 'Snapshot\nthe clean system', 'Clone it\nand rename to serverb']),
+    draw: (p) => p.steps([
+      ['Download\nthe DVD ISO', 'download'],
+      ['Create a VM and install\nstudent = administrator', 'computer'],
+      ['Snapshot\nthe clean system', 'camera'],
+      ['Clone it\nand rename to serverb', 'copy'],
+    ]),
   },
   'wheel-group': {
     hook: 'wheel = the big wheels: they may steer as root with sudo.',

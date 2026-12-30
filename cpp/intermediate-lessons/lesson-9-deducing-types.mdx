@@ -1,0 +1,500 @@
+---
+sidebar_position: 9
+title: "9. Modern C++ I: Deducing Types & auto"
+---
+
+# 9. Modern C++ I: Deducing Types & auto
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapters 1–2, Items 1–6). The explanations, examples and exercises are our own. All code in this part of the track compiles as C++14.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+The first eight lessons of this track followed *More Effective C++* (1996). The next nine follow its successor, which is about **C++11 and C++14**, the standards that changed how the language is written. It has eight chapters, and we keep its order: types and `auto`, modern syntax, smart pointers, move semantics, lambdas, concurrency and a few tweaks.
+
+Everything starts with **types**. Modern C++ lets the compiler write them for you (`auto`, `decltype`, templates), which is only safe once you know exactly what it will pick. This lesson covers the six items about deduction.
+
+---
+
+## Item 1 — Template type deduction
+
+For `template<typename T> void f(ParamType p);` the compiler looks at the call `f(expr)` and works out **two** types: `T` and `ParamType`. They are not always the same, and `T` also depends on the *form* of `ParamType`:
+
+<LessonFigure src="/img/cpp-intermediate/template-deduction.svg" alt="Table showing T for f(x), f(cx) and f(rx) under T&, const T& and T by value" caption="What T becomes for three kinds of parameter and three kinds of argument" maxWidth={720} />
+
+<PracticeTable>
+
+| ParamType looks like | What the compiler does with the argument |
+| --- | --- |
+| <Hl c="orange">`T&`</Hl> or `T*` | ignores the argument's reference-ness, **keeps `const`** (so `T` can be `const int`) |
+| <Hl c="purple">`T&&`</Hl> (a *universal* reference) | an **lvalue** gives `T = X&`, an **rvalue** gives `T = X` |
+| <Hl c="green">`T`</Hl> (by value) | a fresh copy: drops the reference **and** top-level `const` / `volatile` |
+
+</PracticeTable>
+
+Arrays and functions **decay** to pointers when passed by value, but a **reference** parameter keeps the whole array type, **including its size**. That is how `arraySize` below gets `N` for free.
+
+---
+
+## Item 2 — `auto` is template deduction, with one twist
+
+`auto x = expr;` follows the same three cases, with `auto` playing the role of `T`. The twist: a **braced initializer** deduces `std::initializer_list`. A template parameter cannot do that:
+
+```cpp
+auto a = 27;            // int
+auto b = {27};          // std::initializer_list<int>
+// template<typename T> void f(T p);   f({1, 2});     // error: T cannot be deduced
+// template<typename T> void g(std::initializer_list<T> p);   g({1, 2});   // OK, T = int
+```
+
+<Hl c="red">Careful:</Hl> `auto` as a **return type** or in a **lambda parameter** uses the template rules, so `auto f() { return {1, 2}; }` does not compile.
+
+---
+
+## Item 3 — `decltype`
+
+`decltype` reports the **exact declared type** of a name or expression, references and `const` included. C++14 adds `decltype(auto)`: "deduce it like `auto`, but keep it exact". That is what you want when a function should hand back **whatever its inner call returns**, even a reference.
+
+```cpp
+template <typename C, typename I>
+decltype(auto) authAndAccess(C&& c, I i) { return std::forward<C>(c)[i]; }
+```
+
+<Hl c="red">The parentheses trap:</Hl> `decltype(x)` is `int`, but `decltype((x))` is `int&`. A function ending in `return (x);` with a `decltype(auto)` return type returns a reference to a local, which is undefined behavior.
+
+---
+
+## Item 4 — Seeing the deduced type
+
+| Tool | When it tells the truth |
+| --- | --- |
+| **IDE hover** | usually, but may be simplified |
+| **Compile error** | reliable: declare `template<typename T> struct TD;`, write `TD<decltype(x)> t;`, read the error |
+| <Hl c="red">`typeid(x).name()`</Hl> | **not reliable**: it reports the type as if passed *by value* (reference and `const` are lost), and compilers may mangle the name |
+| Boost.TypeIndex | reliable at run time |
+
+A mistake worth remembering: `typeid` is **specified** to ignore references and top-level `const`, so its output is wrong for exactly the cases you wanted to check.
+
+---
+
+## Item 5 — Prefer `auto` to explicit types
+
+`auto` removes whole classes of bugs, not only typing:
+
+- an `auto` variable **must be initialized**, so there is no uninitialized local;
+- it never picks a **slightly wrong type** (`unsigned` instead of `vector<int>::size_type`);
+- it is the only way to name a **closure** without paying for `std::function`;
+- it avoids **hidden copies**: elements of `map<K, V>` are `pair<const K, V>`, so writing `pair<K, V>` makes a temporary copy of every element.
+
+<Hl c="orange">Trade-off:</Hl> if `auto` hides *meaning*, pick a good variable name or add a comment. Don't use it when the type is the documentation.
+
+---
+
+## Item 6 — When `auto` guesses wrong, state the type
+
+Some expressions return a **proxy** that pretends to be a value. The classic one is `vector<bool>::operator[]`: it returns a small object that points into packed bits. `auto flag = bits[3];` copies the **proxy**, not the bool. If the container changes or dies, the proxy follows it.
+
+The fix is the *explicitly typed initializer idiom*: keep `auto`, and say the type on the right: `auto flag = static_cast<bool>(bits[3]);`. It tells readers (and the compiler) that the conversion is deliberate.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Array size from a reference parameter"
+  heading="Exercise: Array size from a reference parameter"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Write arraySize so it returns the number of elements of ANY built-in array, at compile time.
+
+Take the array by REFERENCE: T (&)[N]. Then the compiler deduces both the element type T and the length N from the argument, and N can be returned. Mark it constexpr and noexcept.
+
+(A by-value parameter would decay to a pointer and the size would be lost.)`}
+  sampleLog={`5 3 5`}
+  starter={`template <typename T>
+std::size_t arraySize(T array) {      // TODO: reference-to-array parameter, return N
+    return 0;
+}
+`}
+  wrapPrefix={`#include <cstddef>
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    int keys[] = {1, 3, 5, 7, 9};
+    const char* names[] = {"a", "b", "c"};
+    int mapped[arraySize(keys)];
+    cout << arraySize(keys) << " " << arraySize(names) << " " << (sizeof(mapped) / sizeof(int)) << endl;
+    return 0;
+}
+`}
+  hint="template <typename T, std::size_t N> constexpr std::size_t arraySize(T (&)[N]) noexcept { return N; }"
+  solution={`template <typename T, std::size_t N>
+constexpr std::size_t arraySize(T (&)[N]) noexcept {
+    return N;
+}
+`}
+  sourceChecks={[{name: 'reference to array', pattern: '\\(\\s*&\\s*\\w*\\s*\\)\\s*\\[\\s*N\\s*\\]', must: true, hint: 'T (&)[N]'}, {name: 'constexpr', pattern: 'constexpr', must: true, hint: 'constexpr lets the size be used as an array bound'}]}
+  tests={[{"name": "three arrays", "equals": "5 3 5"}]}
+/>
+
+<CodeExercise
+  title="Lvalue or rvalue? Ask T"
+  heading="Exercise: Lvalue or rvalue? Ask T"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`With a T&& parameter, T itself records what kind of argument arrived: an lvalue makes T an lvalue reference (int&), an rvalue makes T a plain type (int).
+
+Write category(value) so it returns "lvalue" when T is an lvalue reference and "rvalue" otherwise. Use std::is_lvalue_reference<T>::value.
+
+Note that const int c is still an lvalue.`}
+  sampleLog={`lvalue lvalue rvalue rvalue`}
+  starter={`template <typename T>
+const char* category(T&& value) {
+    return "?";                         // TODO
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <type_traits>
+#include <utility>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    int a = 1;
+    const int c = 2;
+    cout << category(a) << " " << category(c) << " " << category(3) << " " << category(std::move(a)) << endl;
+    return 0;
+}
+`}
+  hint={`return std::is_lvalue_reference<T>::value ? "lvalue" : "rvalue";`}
+  solution={`template <typename T>
+const char* category(T&& value) {
+    return std::is_lvalue_reference<T>::value ? "lvalue" : "rvalue";
+}
+`}
+  sourceChecks={[{name: 'is_lvalue_reference', pattern: 'is_lvalue_reference\\s*<\\s*T\\s*>', must: true, hint: 'std::is_lvalue_reference<T>::value'}]}
+  tests={[{"name": "four arguments", "equals": "lvalue lvalue rvalue rvalue"}]}
+/>
+
+<CodeExercise
+  title="Deducing from braces"
+  heading="Exercise: Deducing from braces"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A parameter of plain type T can't be deduced from {1, 2, 3}, but std::initializer_list<T> can.
+
+Finish sum(std::initializer_list<T> xs): add up the elements and return the total, in the element type. main also shows that auto x = {1.5, 2.5, 3.0} is an initializer_list<double>, so sum(x) works.`}
+  sampleLog={`6
+7`}
+  starter={`template <typename T>
+T sum(std::initializer_list<T> xs) {
+    T total{};
+    // TODO
+    return total;
+}
+`}
+  wrapPrefix={`#include <initializer_list>
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << sum({1, 2, 3}) << endl;
+    auto data = {1.5, 2.5, 3.0};
+    cout << sum(data) << endl;
+    return 0;
+}
+`}
+  hint="for (const T& x : xs) total += x;"
+  solution={`template <typename T>
+T sum(std::initializer_list<T> xs) {
+    T total{};
+    for (const T& x : xs) total += x;
+    return total;
+}
+`}
+  sourceChecks={[{name: 'adds elements', pattern: 'total\\s*\\+=', must: true, hint: 'total += x'}]}
+  tests={[{"name": "ints then doubles", "equals": "6\n7"}]}
+/>
+
+<CodeExercise
+  title="decltype(auto) keeps the reference"
+  heading="Exercise: decltype(auto) keeps the reference"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`authAndAccess(c, i) returns c[i]. For a vector, operator[] returns an int&, so callers should be able to WRITE through the result.
+
+With a plain auto return type the reference is dropped and the caller gets a copy (so the vector stays unchanged). Change the return type to decltype(auto) so the exact type, reference included, is kept.`}
+  sampleLog={`1 20 3`}
+  starter={`template <typename Container, typename Index>
+auto authAndAccess(Container&& c, Index i) {       // TODO: keep the reference
+    return std::forward<Container>(c)[i];
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+template <typename R>
+void assignTo(R&& target, int value) {
+    target = value;
+}
+
+int main() {
+    vector<int> v = {1, 2, 3};
+    assignTo(authAndAccess(v, 1), 20);
+    cout << v[0] << " " << v[1] << " " << v[2] << endl;
+    return 0;
+}
+`}
+  hint="Replace auto with decltype(auto). The returned expression is a call, so decltype reports int&."
+  solution={`template <typename Container, typename Index>
+decltype(auto) authAndAccess(Container&& c, Index i) {
+    return std::forward<Container>(c)[i];
+}
+`}
+  sourceChecks={[{name: 'decltype(auto)', pattern: 'decltype\\s*\\(\\s*auto\\s*\\)', must: true, hint: 'decltype(auto) authAndAccess(...)'}]}
+  tests={[{"name": "write through the result", "equals": "1 20 3"}]}
+/>
+
+<CodeExercise
+  title="What typeid forgets"
+  heading="Exercise: What typeid forgets"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`typeid() is specified to ignore references and top-level const, so it can't tell const int& from int. std::is_same can.
+
+Write two templates that compare types A and B:
+• sameByTypeid<A, B>() uses typeid(A) == typeid(B)
+• sameByTraits<A, B>() uses std::is_same<A, B>::value
+
+main compares const int& with int. See the two answers disagree.`}
+  sampleLog={`typeid says same: 1
+is_same says same: 0`}
+  starter={`template <typename A, typename B>
+bool sameByTypeid() {
+    return false;                       // TODO
+}
+
+template <typename A, typename B>
+bool sameByTraits() {
+    return false;                       // TODO
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <type_traits>
+#include <typeinfo>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << "typeid says same: " << sameByTypeid<const int&, int>() << endl;
+    cout << "is_same says same: " << sameByTraits<const int&, int>() << endl;
+    return 0;
+}
+`}
+  hint="return typeid(A) == typeid(B);   and   return std::is_same<A, B>::value;"
+  solution={`template <typename A, typename B>
+bool sameByTypeid() {
+    return typeid(A) == typeid(B);
+}
+
+template <typename A, typename B>
+bool sameByTraits() {
+    return std::is_same<A, B>::value;
+}
+`}
+  sourceChecks={[{name: 'typeid', pattern: 'typeid\\s*\\(\\s*A\\s*\\)', must: true, hint: 'typeid(A) == typeid(B)'}, {name: 'is_same', pattern: 'is_same\\s*<\\s*A\\s*,\\s*B\\s*>', must: true, hint: 'std::is_same<A, B>::value'}]}
+  tests={[{"name": "they disagree", "equals": "typeid says same: 1\nis_same says same: 0"}]}
+/>
+
+<CodeExercise
+  title="auto avoids hidden copies"
+  heading="Exercise: auto avoids hidden copies"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Elements of a std::map<Key, int> are std::pair<const Key, int>. The loop below names them std::pair<Key, int>, which is a DIFFERENT type, so each iteration builds a temporary pair and copies the Key.
+
+Fix the loop with const auto& so nothing is copied. main resets the Key copy counter before the call and prints it afterwards.`}
+  sampleLog={`total 60 copies 0`}
+  starter={`int sumValues(const std::map<Key, int>& m) {
+    int total = 0;
+    for (const std::pair<Key, int>& p : m) {       // TODO
+        total += p.second;
+    }
+    return total;
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <map>
+#include <string>
+#include <utility>
+using namespace std;
+
+struct Key {
+    int id;
+    static int copies;
+    explicit Key(int i) : id(i) {}
+    Key(const Key& other) : id(other.id) { ++copies; }
+    bool operator<(const Key& other) const { return id < other.id; }
+};
+int Key::copies = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    std::map<Key, int> m;
+    m[Key(1)] = 10;
+    m[Key(2)] = 20;
+    m[Key(3)] = 30;
+    Key::copies = 0;
+    int total = sumValues(m);
+    cout << "total " << total << " copies " << Key::copies << endl;
+    return 0;
+}
+`}
+  hint="for (const auto& p : m) { total += p.second; }"
+  solution={`int sumValues(const std::map<Key, int>& m) {
+    int total = 0;
+    for (const auto& p : m) {
+        total += p.second;
+    }
+    return total;
+}
+`}
+  sourceChecks={[{name: 'const auto&', pattern: 'const\\s+auto\\s*&', must: true, hint: 'for (const auto& p : m)'}, {name: 'no pair<Key,int>', pattern: 'pair\\s*<\\s*Key', must: false, hint: 'the element type is pair<const Key, int>, let auto find it'}]}
+  tests={[{"name": "no copies", "equals": "total 60 copies 0"}]}
+/>
+
+<CodeExercise
+  title="The vector<bool> proxy"
+  heading="Exercise: The vector<bool> proxy"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`demo() wants a SNAPSHOT of flags[0], then clears flags[0], then reports snapshot and current value as two digits.
+
+But auto snapshot = flags[0]; copies the vector<bool> proxy, which still points at the live bit, so the "snapshot" changes too (the answer is 00 instead of 10).
+
+Use the explicitly typed initializer idiom: auto snapshot = static_cast<bool>(flags[0]);`}
+  sampleLog={`10`}
+  starter={`string demo(vector<bool>& flags) {
+    auto snapshot = flags[0];          // TODO: a real bool, not the proxy
+    flags[0] = false;
+    return string(snapshot ? "1" : "0") + (flags[0] ? "1" : "0");
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    vector<bool> flags = {true, false};
+    cout << demo(flags) << endl;
+    return 0;
+}
+`}
+  hint="auto snapshot = static_cast<bool>(flags[0]);"
+  solution={`string demo(vector<bool>& flags) {
+    auto snapshot = static_cast<bool>(flags[0]);
+    flags[0] = false;
+    return string(snapshot ? "1" : "0") + (flags[0] ? "1" : "0");
+}
+`}
+  sourceChecks={[{name: 'explicit conversion', pattern: 'static_cast\\s*<\\s*bool\\s*>|bool\\s+snapshot', must: true, hint: 'static_cast<bool>(flags[0])'}]}
+  tests={[{"name": "snapshot stays true", "equals": "10"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-9-deduction"
+  title="Deduction and auto check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-9-deducing-types/deduce-const-ref',
+      prompt: 'template<typename T> void f(T& p);   const int cx = 5;   f(cx);   What is T?',
+      choices: ['int', 'const int', 'const int&', 'int&'],
+      answer: 1,
+      why: 'With a reference parameter, the argument keeps its const. The parameter type then becomes const int&.',
+    },
+    {
+      diagram: 'cpp/lesson-9-deducing-types/deduce-universal',
+      prompt: 'template<typename T> void f(T&& p);   int x = 0;   f(x);   What is T?',
+      choices: ['int', 'int&&', 'int&', 'const int'],
+      answer: 2,
+      why: 'An lvalue makes T an lvalue reference. T&& then collapses to int&, which is why f(x) binds an lvalue at all.',
+    },
+    {
+      diagram: 'cpp/lesson-9-deducing-types/deduce-by-value',
+      prompt: 'template<typename T> void f(T p);   const int& rx = x;   f(rx);   What is T?',
+      choices: ['const int&', 'const int', 'int&', 'int'],
+      answer: 3,
+      why: 'By value means a new copy, so the reference and the top-level const of the argument are ignored.',
+    },
+    {
+      diagram: 'cpp/lesson-9-deducing-types/auto-braces',
+      prompt: 'auto x = {1, 2, 3};   What is the type of x?',
+      choices: ['int[3]', 'std::vector<int>', 'std::initializer_list<int>', 'It does not compile'],
+      answer: 2,
+      why: 'Braces are the one place where auto and template deduction differ: auto picks initializer_list, a plain template parameter fails.',
+    },
+    {
+      diagram: 'cpp/lesson-9-deducing-types/decltype-parens',
+      prompt: 'int x = 0;   What are decltype(x) and decltype((x))?',
+      choices: ['int and int', 'int and int&', 'int& and int', 'int and int&&'],
+      answer: 1,
+      why: 'A bare name gives its declared type. An lvalue expression that is not just a name, such as (x), gives a reference.',
+    },
+    {
+      diagram: 'cpp/lesson-9-deducing-types/typeid-lies',
+      prompt: 'Why is typeid(x).name() a poor way to check a deduced type?',
+      choices: ['It is slow', 'It reports the type as if passed by value, so reference and const disappear', 'It works only for classes', 'It needs a virtual function'],
+      answer: 1,
+      why: 'The standard requires typeid to drop references and top-level const. Use a compile error, your IDE, or a library such as Boost.TypeIndex.',
+    },
+    {
+      diagram: 'cpp/lesson-9-deducing-types/pair-copy',
+      prompt: 'for (const std::pair<std::string, int>& p : m)   where m is std::map<std::string, int>. What is wrong?',
+      choices: ['Nothing', 'The element type is pair<const string, int>, so every iteration creates a temporary copy', 'It does not compile', 'The loop runs in reverse'],
+      answer: 1,
+      why: 'The const in the key is part of the type. Writing const auto& p avoids the mismatch and the copies.',
+    },
+    {
+      diagram: 'cpp/lesson-9-deducing-types/bool-proxy',
+      prompt: 'std::vector<bool> bits;   auto b = bits[0];   What is the type of b?',
+      choices: ['bool', 'std::vector<bool>::reference, a proxy into the bit storage', 'bool&', 'int'],
+      answer: 1,
+      why: 'vector<bool> packs bits, so operator[] returns a proxy. Write auto b = static_cast<bool>(bits[0]); to get a real bool.',
+    },
+  ]}
+/>
+
+## Summary
+
+- <Hl c="purple">`T&`</Hl> keeps `const`, <Hl c="purple">`T&&`</Hl> remembers lvalue vs rvalue, <Hl c="purple">`T`</Hl> by value forgets reference and `const`.
+- `auto` follows the same rules, except that a braced list becomes `std::initializer_list`.
+- `decltype(auto)` keeps the exact type; `decltype((x))` is a reference.
+- Don't trust `typeid(x).name()`: make the compiler print the type in an error instead.
+- Prefer `auto`, but spell the type with `static_cast` when the right-hand side is a proxy.
+
+Next: [10. Modern C++ II: Initialization, nullptr, enums & override](./lesson-10-modern-syntax).

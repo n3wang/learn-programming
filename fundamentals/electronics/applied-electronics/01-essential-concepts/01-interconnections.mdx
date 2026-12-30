@@ -1,0 +1,217 @@
+---
+sidebar_position: 1
+title: "1.1 Nothing Is Ideal: Interconnections"
+sidebar_label: "1.1 Interconnections"
+---
+
+import {traceRinging, transmissionLine, groundBounce} from '@site/src/data/circuits/appliedElectronics';
+
+> **Follows the topics of Chapter 1, "Essential Concepts", of Jerry Twomey, _Applied Embedded Electronics: Design Essentials for Robust Systems_ (O'Reilly).** The text, circuits and questions here are written for this course; the numbered figures are from the book.
+
+Textbook circuits use ideal parts joined by ideal wires. Real boards fail in the gap between that picture and the hardware. Most products are digital, yet most of their faults are **analog**: noise, weak power, distorted edges, interference. This chapter is about knowing where those faults come from, so you can recognise them before the board is made.
+
+You should already be comfortable with Ohm's law, Kirchhoff's current and voltage laws, and what resistors, capacitors and inductors do.
+
+<LessonFigure src="/img/applied-electronics/fig-1-1.png" alt="Refresher: the basic units, laws and circuit cases" caption="Figure 1.1: Refresher: the basic units, laws and circuit cases" maxWidth={560} cloze={[[5.1,3.6,16.5,2.4],[31.8,3.6,10.5,2.4],[52.8,3.6,18.8,2.4],[81.9,3.6,12.1,2.4],[42.5,8.1,3.9,2.3],[82.4,8.1,3.4,2.3],[47.4,12.5,3.7,2.4],[54.1,11.8,6.5,3.1],[63.3,11.8,8.7,3.1],[27.3,17.1,12.4,2.4],[53.6,17.1,5.2,2.4],[75.7,17.1,17.5,2.4],[30.5,21.7,9.5,2.4],[65.2,21.7,10.5,2.4],[11.9,34.0,11.6,2.2],[11.9,49.3,11.3,2.1],[15.1,66.2,5.9,2.2],[15.1,78.6,5.9,2.3],[13.4,89.8,14.7,2.2]]} />
+
+<LessonFigure src="/img/applied-electronics/fig-1-2.png" alt="Refresher: signals and filters at a glance" caption="Figure 1.2: Refresher: signals and filters at a glance" maxWidth={560} cloze={[[5.2,1.2,12.2,2.4],[36.1,1.2,24.5,2.6],[65.4,1.2,24.8,2.6],[2.3,7.1,17.3,2.3],[3.8,9.5,16.5,4.5],[2.3,21.4,21.7,2.2],[1.1,23.7,28.2,2.2],[1.5,26.1,12.5,2.1],[5.6,35.8,17.3,2.3],[1.5,38.3,28.3,2.3],[4.3,50.0,15.7,2.3],[3.6,63.4,17.2,2.3],[3.3,76.9,17.5,2.3],[1.7,89.8,16.0,4.7],[66.3,94.0,20.3,3.1]]} />
+
+**How to use the simulators.** Press **Start simulation**. Moving dots show current and colour shows voltage; the traces at the bottom are an oscilloscope. Drag the sliders in the side panel (open it with the handle on the right edge if it is hidden), double-click any part to change its value, and press **Reset** to get the original circuit back.
+
+## A wire is a component
+
+A 10 cm piece of 24 AWG wire has about **10 mΩ** of resistance, about **100 nH** of inductance, and some capacitance to whatever is near it. A 10 cm trace on a printed circuit board has similar inductance and more capacitance, because it sits close over a ground plane. The trace has one advantage: its surroundings are fixed, so its behaviour does not change when someone moves it.
+
+<LessonFigure src="/img/applied-electronics/fig-1-3.png" alt="A round wire and its equivalent circuit" caption="Figure 1.3: A round wire and its equivalent circuit" maxWidth={480} cloze={[[23.3,19.1,14.5,7.6],[18.7,25.0,11.2,7.8],[49.6,31.1,26.6,7.6]]} />
+
+<LessonFigure src="/img/applied-electronics/fig-1-4.png" alt="The same length on a circuit board, and its equivalent circuit" caption="Figure 1.4: The same length on a circuit board, and its equivalent circuit" maxWidth={480} cloze={[[11.2,21.7,10.2,6.1],[24.5,27.0,14.8,7.6],[32.6,33.0,12.4,6.9],[52.0,38.6,26.9,6.5]]} />
+
+At DC none of this matters. At high frequency it forms a **low-pass filter**: series inductance, then capacitance to ground. Add the output resistance of the chip that drives it and you have a resonant circuit that rings on every edge.
+
+<CircuitSim title="A 10 cm trace rings on every edge" circuit={traceRinging}>
+
+The driver outputs a clean 3.3 V square wave (red). The receiver sees the green trace.
+
+- With the values as loaded, the receiver **overshoots to about 5.5 V** and **undershoots to about −2.2 V**.
+- Drag **Driver resistance** up toward 200 Ω. The ringing dies, but the edge gets slower.
+- Drag **Trace inductance** down (a shorter trace). The ringing gets faster and smaller.
+
+</CircuitSim>
+
+The ringing frequency comes from the inductance and capacitance:
+
+$$
+f_0=\frac{1}{2\pi\sqrt{LC}}=\frac{1}{2\pi\sqrt{100\,\text{nH}\times10\,\text{pF}}}\approx159\,\text{MHz}
+$$
+
+<MultipleChoice
+  id="ae1-wire"
+  title="Wires and traces"
+  questions={[
+    {
+      prompt: 'A signal crosses the same 10 cm distance on a loose wire and on a PCB trace over a ground plane. What is the main difference?',
+      choices: [
+        'The trace has no inductance, because copper on a board is flat',
+        'The trace has more capacitance to ground, and its behaviour does not change when the assembly is handled',
+        'The wire has no capacitance, because it is surrounded by air',
+        'There is no difference at any frequency',
+      ],
+      answer: 1,
+      why: 'The inductance is similar. The trace is tightly spaced over ground, which raises capacitance, and its geometry is fixed.',
+      whyWrong: 'Every connection has inductance and some coupling to its surroundings. Geometry changes how much.',
+    },
+    {
+      prompt: 'A trace with 100 nH and 10 pF rings at about 159 MHz. You cut the trace to half its length, roughly halving both L and C. What happens to the ringing frequency?',
+      choices: ['It halves', 'It stays the same', 'It doubles', 'The ringing disappears completely'],
+      answer: 2,
+      why: 'f = 1 / (2π√(LC)). Halving both L and C halves the square root, so the frequency doubles. Shorter is better, but not ideal.',
+    },
+  ]}
+/>
+
+## Loading and loss
+
+Every connection has three impedances in play: the **source** that drives it, the **connection** itself, and the **load** at the far end. They form a divider, so the load never receives quite what the source produces:
+
+$$
+V_{load}=V_{source}\cdot\frac{Z_{load}}{Z_{source}+Z_{wire}+Z_{load}}
+$$
+
+<LessonFigure src="/img/applied-electronics/fig-1-5.png" alt="The impedances one signal passes through" caption="Figure 1.5: The impedances one signal passes through" maxWidth={420} cloze={[[18.2,14.9,24.8,15.5],[62.1,15.8,8.8,13.7],[81.6,39.1,16.1,16.3]]} />
+
+The loss grows with longer connections and higher frequencies. As a working rule, a small board (about 10 cm × 10 cm) running under 50 MHz can usually ignore much of this. High speed, long runs, and anything that leaves the board cannot.
+
+## When a wire becomes a transmission line
+
+A signal needs time to travel: about **0.7 ns for 10 cm** of PCB. While that is tiny compared with the signal's period, both ends of the wire are effectively at the same voltage. When it is not, the wire behaves as a **transmission line**: the edge travels down it, and part of it **reflects** from the far end.
+
+A common rule of thumb: start worrying when the travel time exceeds **one tenth of the period**. For 0.7 ns that is a period of 7 ns, or about **140 MHz** for a sine wave. A square wave contains much higher harmonics, so trouble starts at a lower clock rate than that.
+
+<LessonFigure src="/img/applied-electronics/fig-1-6.png" alt="A transmission line and what sits at each end" caption="Figure 1.6: A transmission line and what sits at each end" maxWidth={480} cloze={[[6.3,6.0,9.4,10.3],[36.9,1.1,6.9,13.6],[89.0,24.2,11.0,11.1]]} />
+
+A line has a **characteristic impedance** $Z_0$, often 50 Ω. The fraction of a wave reflected by an end with impedance $Z$ is
+
+$$
+\Gamma=\frac{Z-Z_0}{Z+Z_0}
+$$
+
+A matched end ($Z=Z_0$) reflects nothing. A CMOS input is nearly open ($Z$ large, $\Gamma\approx+1$), so the wave bounces straight back.
+
+<CircuitSim title="Reflections on a 50 Ω line" circuit={transmissionLine}>
+
+The load starts at 1 kΩ (nearly unterminated) and the source resistance at 20 Ω.
+
+- As loaded, the far end **overshoots to about 4.5 V** from a 3.3 V driver, then settles in steps.
+- Set **Load termination** to 50 Ω. The steps vanish (the level drops to about 2.4 V, because the source resistance and the termination now divide the voltage).
+- Put the load back to 1 kΩ and set **Source resistance** to 50 Ω. This is *source termination*: one reflection returns and is absorbed, and the far end reaches its level cleanly.
+
+</CircuitSim>
+
+High-speed designs often terminate **both** ends: the far end to stop the first reflection, the source end to absorb whatever comes back.
+
+<CodeExercise
+  lang="python"
+  title="Does this trace need to be treated as a transmission line?"
+  prompt={`A PCB signal takes about 0.07 ns to travel each centimetre. Return "yes" when the travel time is more than one tenth of the signal period, otherwise "no". length_cm is in centimetres and freq_mhz in MHz.`}
+  starter={`def needs_line_care(length_cm, freq_mhz):\n    # travel time in ns, period in ns\n    pass\n`}
+  wrapSuffix={`\nimport sys\nfor line in sys.stdin.read().split(';'):\n    a, b = line.split()\n    print(needs_line_care(float(a), float(b)))\n`}
+  tests={[
+    {name: '10 cm at 50 MHz', stdin: '10 50', equals: 'no'},
+    {name: '10 cm at 280 MHz', stdin: '10 280', equals: 'yes'},
+    {name: 'a metre at 10 MHz', stdin: '100 10', equals: 'no'},
+    {name: '2 cm at 1 GHz', stdin: '2 1000', equals: 'yes'},
+  ]}
+  hint="A frequency of 1 MHz has a period of 1000 ns."
+  solution={`def needs_line_care(length_cm, freq_mhz):\n    travel = 0.07 * length_cm\n    period = 1000 / freq_mhz\n    return "yes" if travel > period / 10 else "no"\n`}
+/>
+
+## There is no single ground
+
+A solid copper ground plane still has resistance and inductance between any two points. When a surge of current is pushed into one spot, the voltage there jumps relative to other spots. This is **ground bounce**, like a person landing on a trampoline: the surface dips where they land, not everywhere equally. The power connection does the same in the other direction.
+
+<LessonFigure src="/img/applied-electronics/fig-1-7.png" alt="A solid sheet of metal is really a mesh of small inductances and resistances" caption="Figure 1.7: A solid sheet of metal is really a mesh of small inductances and resistances" maxWidth={560} cloze={[[8.9,89.6,12.2,10.3],[20.3,89.6,21.7,10.3]]} />
+
+The size of the jump is set mostly by inductance and by how fast the current changes:
+
+$$
+V=L\,\frac{di}{dt}
+$$
+
+Only 10 nH with a 100 mA change in 1 ns gives **1 V**.
+
+<LessonFigure src="/img/applied-electronics/fig-1-8.png" alt="Switching a load: inductance makes dips in the supply and bumps in ground" caption="Figure 1.8: Switching a load: inductance makes dips in the supply and bumps in ground" maxWidth={420} cloze={[[23.9,0,12.7,7.6],[24.2,33.1,12.4,7.6]]} />
+
+<CircuitSim title="Power and ground bounce under a switched load" circuit={groundBounce}>
+
+A 5 V supply reaches the chip through 10 nH on the power path and 10 nH on the ground path. A switch connects a 50 Ω load at 10 MHz. The traces show the chip's **local supply** and the voltage across the **ground path**.
+
+- With a 100 pF bypass capacitor, the local supply swings from about **3.8 V to 6.3 V** and ground moves by about **±0.6 V**.
+- Raise **Bypass capacitance** to 5 nF. The supply now stays within about 4.8–5.2 V and ground within ±0.1 V.
+- Lower the capacitance again and reduce **Ground path inductance**. Short, wide ground connections matter.
+
+</CircuitSim>
+
+The three tools are: **lower the impedance** of power and ground, **slow the current changes** where you can, and put **capacitance** next to the load so it does not have to draw the surge through the whole path.
+
+## Between boards, and to many receivers
+
+**Two boards** joined by a cable have it worse. Current surges on the power and ground wires make the two grounds move relative to each other, so any signal measured "against ground" picks up that difference. Interference and electrostatic discharge add more. Each board should clean up its own incoming power, and signals between boards should not depend on the two grounds agreeing.
+
+<LessonFigure src="/img/applied-electronics/fig-1-9.png" alt="What runs between two boards, through real impedances" caption="Figure 1.9: What runs between two boards, through real impedances" maxWidth={480} cloze={[[30.5,8.9,36.4,14.1],[38.2,39.6,16.8,11.0],[38.1,69.5,19.4,12.6]]} />
+
+**One source driving many receivers** (a clock, typically) arrives at each at a slightly different time, because path length, wiring impedance and receiver capacitance differ. The copies are no longer in phase.
+
+<LessonFigure src="/img/applied-electronics/fig-1-10.png" alt="One clock feeding several inputs through different impedances" caption="Figure 1.10: One clock feeding several inputs through different impedances" maxWidth={560} />
+
+<MultipleChoice
+  id="ae1-connections"
+  title="Grounds, lines and clocks"
+  questions={[
+    {
+      prompt: 'A 50 Ω line ends in a CMOS input that looks almost like an open circuit. What happens to an arriving edge?',
+      choices: [
+        'It is absorbed, because no current can flow into the input',
+        'It reflects with nearly the same polarity, so the voltage at the input can overshoot',
+        'It reflects inverted, pulling the input to ground',
+        'It speeds up, because there is no load',
+      ],
+      answer: 1,
+      why: 'Γ = (Z − Z0)/(Z + Z0) is close to +1 for a large Z. Incident and reflected waves add at the input.',
+      whyWrong: 'An inverted reflection happens at a short circuit, where Γ is −1.',
+    },
+    {
+      prompt: 'A microcontroller resets whenever it switches on a group of LEDs, although the supply reads a steady 3.3 V on a multimeter. What is the most likely cause?',
+      choices: [
+        'The multimeter is broken',
+        'The LEDs draw too little current',
+        'A brief power and ground bounce at the chip, too fast for the multimeter to show',
+        'The clock frequency is too low',
+      ],
+      answer: 2,
+      why: 'A fast current step across path inductance makes a short dip and bounce. A multimeter averages it away; an oscilloscope at the chip pins would show it.',
+    },
+    {
+      type: 'order',
+      prompt: 'You add a bypass capacitor to cure supply bounce. Order what happens when the load switches on.',
+      items: [
+        'The load suddenly asks for more current',
+        'The nearby capacitor supplies the first surge',
+        'The longer supply path ramps its current up more gently',
+        'The supply recharges the capacitor for the next event',
+      ],
+      why: 'The capacitor is a local reservoir. It covers the fast part so the inductive path only has to deliver the slow part.',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-interconnections" />
+
+## Takeaways
+
+- Every connection has resistance, inductance and capacitance, and couples to its surroundings.
+- Source, wire and load impedances together decide what arrives.
+- When the travel time is a noticeable fraction of the period, treat the wire as a transmission line and terminate it.
+- Ground is not one voltage. Keep its impedance low and put capacitance close to the load.
+- Connections between boards must not rely on the two grounds being equal.
+
+**Next:** [1.2 Real capacitors, resistors and inductors](./02-passive-components.mdx)

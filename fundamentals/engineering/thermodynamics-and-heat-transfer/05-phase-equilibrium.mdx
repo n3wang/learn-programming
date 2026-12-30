@@ -1,0 +1,238 @@
+---
+sidebar_position: 5
+title: Phase Equilibrium
+---
+
+> Study notes on Chapter 49 of *The Engineering Handbook* (second edition) — "Phase Equilibrium". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Think of thermodynamics as a **framework for processing experimental information**: from the properties you have measured, its network of relations gives the ones you have not, and lets you interpolate and extrapolate. Quantities such as fugacity and activity coefficient have no value of their own; they are useful computing devices. The foundation is that **each component has the same fugacity in every phase**.
+
+## 49.1 Pure-component equilibrium
+
+On a pressure–temperature diagram, areas are single phases (two variables free), lines are two phases (one free), and where three lines meet is the **triple point** (none free).
+
+<LessonFigure src="/img/handbook/ch049/fig-49-1.png" alt="Pressure against temperature with three regions separated by lines that meet at a point" caption="Figure 49.1 — Pure-component phase diagram" maxWidth={300} />
+
+### Clapeyron and Clausius–Clapeyron
+
+The slope of any coexistence line is
+
+$$
+\frac{dP}{dT} = \frac{h^\alpha - h^\beta}{(v^\alpha - v^\beta)\,T}
+$$
+
+If one phase is a vapour this simplifies to
+
+$$
+\frac{d\ln P^0}{d(1/T)} = -\frac{\Delta h}{R}, \qquad \ln P^0 = c - \frac{\Delta h}{RT}
+$$
+
+so $\ln P^0$ against $1/T$ is a straight line of slope $-\Delta h/R$, good over a surprisingly wide range despite rough assumptions. The **Antoine equation** is its empirical refinement:
+
+$$
+\log P^0 = A - \frac{B}{C+t}
+$$
+
+<CodeExercise
+  lang="python"
+  title="Vapour pressure from one point"
+  prompt={`Write vapour(P1, T1, T2, dh): vapour pressure at T2 given P1 at T1 (kelvin) and the heat of vaporisation in kJ/mol (R = 8.314).`}
+  starter={`import math
+
+def vapour(P1, T1, T2, dh):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = vapour(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'water at 80 °C', stdin: '101.325 373.15 353.15 40.7', equals: '48.2'},
+    {name: 'water at 120 °C', stdin: '101.325 373.15 393.15 40.7', equals: '197.5'},
+  ]}
+  hint="P1 × exp(−dh/R × (1/T2 − 1/T1))."
+  solution={`import math
+
+def vapour(P1, T1, T2, dh):
+    return P1 * math.exp(-dh * 1000 / 8.314 * (1 / T2 - 1 / T1))
+`}
+/>
+
+## 49.2 Equilibrium in mixtures
+
+Either use an equation of state for both phases (see Thermodynamics of Solutions) or, as here, **activity coefficients**, mainly at low to moderate pressure.
+
+### Vapour–liquid
+
+Treat the vapour as an ideal solution and correct the liquid with $\gamma_i$:
+
+$$
+P\,y_i = P_i^0\,x_i\,\gamma_i
+$$
+
+Pressure barely affects $\gamma$; temperature and composition do. Ideal liquids ($\gamma = 1$) are rare: members of one chemical family, such as paraffins. Otherwise get $\gamma$ from **measurements** (one data point gives both coefficients of a binary) and fit a model. The **Wilson equation** is outstanding:
+
+$$
+\ln\gamma_1 = -\ln(x_1 + x_2G_{12}) + x_2\left(\frac{G_{12}}{x_1+x_2G_{12}} - \frac{G_{21}}{x_2+x_1G_{21}}\right)
+$$
+
+$$
+\ln\gamma_2 = -\ln(x_2 + x_1G_{21}) - x_1\left(\frac{G_{12}}{x_1+x_2G_{12}} - \frac{G_{21}}{x_2+x_1G_{21}}\right)
+$$
+
+with $G_{12} = (v_2/v_1)\,e^{-a_{12}/RT}$ and $G_{21} = (v_1/v_2)\,e^{-a_{21}/RT}$. Fit the two parameters by least squares on $Q = x_1\ln\gamma_1 + x_2\ln\gamma_2$. It seems circular, but parameters found at **one** condition predict others. With no data at all, **UNIFAC** estimates from molecular groups.
+
+:::warning
+The handbook prints the first fraction in the $\ln\gamma_2$ equation with $G_{21}$ in its denominator; it must be the same fraction as in $\ln\gamma_1$.
+:::
+
+<CodeExercise
+  lang="python"
+  title="Wilson equation"
+  prompt={`Write wilson(x1, G12, G21): return (gamma1, gamma2).`}
+  starter={`import math
+
+def wilson(x1, G12, G21):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = wilson(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.3f} {r[1]:.3f}")
+`}
+  tests={[
+    {name: 'ideal', stdin: '0.5 1 1', equals: '1.000 1.000'},
+    {name: 'symmetric', stdin: '0.5 0.5 0.5', equals: '1.333 1.333'},
+    {name: 'unsymmetric', stdin: '0.2 0.4 0.8', equals: '1.827 1.055'},
+  ]}
+  hint="Compute the bracket once; add x2 times it for component 1, subtract x1 times it for component 2."
+  solution={`import math
+
+def wilson(x1, G12, G21):
+    x2 = 1 - x1
+    a = x1 + x2 * G12
+    b = x2 + x1 * G21
+    br = G12 / a - G21 / b
+    return math.exp(-math.log(a) + x2 * br), math.exp(-math.log(b) - x1 * br)
+`}
+/>
+
+### Azeotropes
+
+Vapour and liquid have the **same composition**, a limit every distillation designer must know about. Then
+
+$$
+\frac{P_1^0}{P_2^0} = \frac{\gamma_2}{\gamma_1}
+$$
+
+Published azeotrope tables are a source of data for fitting $\gamma$, and this relation predicts how the azeotrope moves with temperature or pressure.
+
+### Calculating
+
+The quantities depend on the answer, so iterate. For given $T$ and $x_i$: **guess $P$**, compute every $y_i$, and adjust until $\sum y_i = 1$. Wilson extends to many components needing only the two parameters of each **binary pair**.
+
+### Liquid–liquid
+
+$$
+\gamma_i' x_i' = \gamma_i'' x_i''
+$$
+
+Activity coefficients are needed in both phases; the data can also be run backwards to find them.
+
+### Solid–liquid
+
+For a pure solid $i$ in equilibrium with a solution:
+
+$$
+RT\ln x_i\gamma_i = \frac{L_{mi}(T - T_{mi})}{T_{mi}} + \Delta c_{Pi}(T_{mi}-T) + T\,\Delta c_{Pi}\ln\frac{T}{T_{mi}}
+$$
+
+with melting point $T_{mi}$ and heat of fusion $L_{mi}$; the heat-capacity terms are usually dropped. Drawing it for both components gives two falling curves that meet at the **eutectic point**, where two solids and one liquid coexist below both melting points. Solid solutions are even further from ideal than liquid ones.
+
+<LessonFigure src="/img/handbook/ch049/fig-49-2.png" alt="Two curves falling from the melting points of two pure substances to meet at a lowest point, with a horizontal line through it" caption="Figure 49.2 — A simple binary eutectic" maxWidth={340} />
+
+<FormulaExplorer preset="hb/ch049/eutectic" />
+
+<CodeExercise
+  lang="python"
+  title="Freezing-point curve"
+  prompt={`Write freeze(Tm, L, x): temperature in kelvin at which a solid (melting point Tm, heat of fusion L in J/mol) is in equilibrium with an ideal solution of mole fraction x (R = 8.314).`}
+  starter={`import math
+
+def freeze(Tm, L, x):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = freeze(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'ice in a 90 % solution', stdin: '273.15 6010 0.9', equals: '262.7'},
+    {name: 'naphthalene, half and half', stdin: '353.4 19100 0.5', equals: '319.3'},
+  ]}
+  hint="1/T = 1/Tm − R ln x / L."
+  solution={`import math
+
+def freeze(Tm, L, x):
+    return 1 / (1 / Tm - 8.314 * math.log(x) / L)
+`}
+/>
+
+## 49.3 Perspective
+
+Apart from pure components, few problems are routine. Each is defined by the system, what you want and what you know; the activity coefficient is the means of carrying measured information from one condition to another. Data sources include the Dortmund Data Bank.
+
+<MultipleChoice
+  id="hb049-equilibrium"
+  title="Phase equilibrium"
+  questions={[
+    {
+      prompt: 'Plotting ln of vapour pressure against 1/T gives a straight line of slope:',
+      choices: ['Δh/R', '−Δh/R', '−R/Δh', 'Δv/T'],
+      answer: 1,
+      why: 'Clausius–Clapeyron.',
+      diagram: 'handbook/ch049/line',
+    },
+    {
+      prompt: 'At the triple point of a pure substance, how many intensive variables can you choose?',
+      choices: ['Two', 'One', 'None', 'Three'],
+      answer: 2,
+      why: 'Three phases fix both T and P.',
+      diagram: 'handbook/ch049/triple',
+    },
+    {
+      prompt: 'Distilling a mixture at its azeotropic composition:',
+      choices: ['Separates it completely', 'Gives vapour of the same composition', 'Boils only one component', 'Freezes it'],
+      answer: 1,
+      why: 'x equals y.',
+      diagram: 'handbook/ch049/azeotrope',
+    },
+    {
+      prompt: 'Given T and the liquid composition, you solve for P by adjusting it until:',
+      choices: ['The x values sum to 1', 'The y values sum to 1', 'All γ equal 1', 'y equals x'],
+      answer: 1,
+      why: 'Mole fractions of the vapour must add up.',
+      diagram: 'handbook/ch049/iterate',
+    },
+    {
+      prompt: 'The eutectic point is:',
+      choices: ['The highest melting temperature', 'The lowest temperature at which liquid can exist in the system', 'Where the two solids have equal mass', 'The triple point of one component'],
+      answer: 1,
+      why: 'Both freezing curves have fallen as far as they can.',
+      diagram: 'handbook/ch049/eutectic',
+    },
+  ]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Triple point** | Three phases together |
+| **Clapeyron equation** | Slope of a coexistence line |
+| **Wilson equation** | Two-parameter activity model |
+| **Azeotrope** | Equal vapour and liquid compositions |
+| **UNIFAC** | Group-contribution estimate of $\gamma$ |
+| **Eutectic** | Lowest-melting composition |

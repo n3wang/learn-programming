@@ -1,0 +1,229 @@
+---
+sidebar_position: 9
+title: Fluid Mixing
+---
+
+> Study notes on Chapter 43 of *The Engineering Handbook* (second edition) — "Fluid Mixing". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+A mixer's impeller does two jobs: it **pumps** fluid round the tank, and it creates **velocity fluctuations and shear**. Which one matters depends on the process, and that decides the impeller, the tank geometry, the speed and the power.
+
+## Two scales
+
+Measure the discharge velocity of an impeller with a fast probe and it splits into a mean $\bar v$ and a fluctuation $v'$.
+
+| | Macro-scale | Micro-scale |
+|---|---|---|
+| Acts on things of size | about **1000 µm** and above | **100 µm** and below |
+| Driven by | gradients of the **mean** velocity, blade passing baffles | the **fluctuating** velocity |
+| Depends on | impeller diameter, shape, speed, baffles: everything geometric | mostly **power per volume** and viscosity |
+
+Every watt the mixer delivers ends as **heat** (about 2545 Btu/h per horsepower), through viscous shear at the micro-scale. So at around 1 µm it no longer matters which impeller put the power in.
+
+The impeller zone, about **5 %** of the volume, sees about **100 times** the power per volume of the rest, with fluctuations 5 to 10 times larger. Fluctuation over mean velocity is about **50 %** near the impeller and only **5 to 10 %** elsewhere, as in a pipe. A stirred tank can therefore do things a pipeline reactor cannot.
+
+### The smallest eddies
+
+Kolmogorov's isotropic-turbulence argument gives the size at which power is finally dissipated, from kinematic viscosity $\nu$ and dissipation per unit mass $\varepsilon$:
+
+$$
+L = \left(\frac{\nu^3}{\varepsilon}\right)^{1/4}
+$$
+
+<FormulaExplorer preset="hb/ch043/eddy" />
+
+<CodeExercise
+  lang="python"
+  title="Eddy size"
+  prompt={`Write eddy(pv, mu, rho): smallest eddy size in micrometres from power per volume (kW/m³), viscosity (mPa·s) and density (kg/m³).`}
+  starter={`def eddy(pv, mu, rho):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = eddy(*map(float, input().split()))
+print("none" if r is None else f"{r:.0f}")
+`}
+  tests={[
+    {name: 'water, gentle', stdin: '1 1 1000', equals: '32'},
+    {name: 'water, hard', stdin: '5 1 1000', equals: '21'},
+    {name: 'viscous broth', stdin: '1 100 1000', equals: '1000'},
+  ]}
+  hint="nu = mu/1000/rho; eps = pv*1000/rho; convert metres to micrometres."
+  solution={`def eddy(pv, mu, rho):
+    nu = mu / 1000 / rho
+    eps = pv * 1000 / rho
+    return (nu ** 3 / eps) ** 0.25 * 1e6
+`}
+/>
+
+### Impellers at equal pumping
+
+Same flow, same diameter, very different turbulence:
+
+<LessonFigure src="/img/handbook/ch043/fig-43-1.png" alt="Three velocity traces against time, increasingly jagged from left to right" caption="Figure 43.1 — Velocity fluctuations of three impellers (LIGHTNIN)" maxWidth={420} />
+
+<LessonFigure src="/img/handbook/ch043/fig-43-2.png" alt="Three broad tilted blades on a hub" caption="Figure 43.2 — Fluidfoil impeller A310: least power, least shear" maxWidth={420} />
+
+<LessonFigure src="/img/handbook/ch043/fig-43-3.png" alt="Flat blades pitched at an angle on a hub" caption="Figure 43.3 — Pitched-blade axial-flow turbine A200: intermediate" maxWidth={280} />
+
+<LessonFigure src="/img/handbook/ch043/fig-43-4.png" alt="A flat disc carrying vertical blades around its rim" caption="Figure 43.4 — Radial-flow Rushton turbine R100: most power, most shear" maxWidth={280} />
+
+<LessonFigure src="/img/handbook/ch043/fig-43-5.png" alt="Two noisy spectra of velocity in decibels against frequency, each with a sharp peak" caption="Figure 43.5 — Axial and radial velocity spectra of the pitched-blade turbine" maxWidth={340} />
+
+The sharp peaks come from blades passing. Spectra, power spectra and Reynolds stresses describe the flow well, but processes are too complex to be specified that way. What the measurements do allow is a pilot plant designed to find out **which variables the process is sensitive to**.
+
+## 43.1 Scaleup and scaledown
+
+Pilot work either models an existing plant or develops a new one. No rulebook exists, but:
+
+1. Ask whether **shear stress** affects the result at all. If not (blending miscible liquids, suspending solids), design on uniformity, circulation or blend time, or velocity.
+2. If it does, ask **at what size**: 1000 µm or more means macro-scale (mean velocity); 100 µm or less means micro-scale (power per volume, fluctuations, eddy size, viscosity).
+3. **Never neglect circulation.** A mixer that cannot turn the whole tank over is unsuitable, whatever else it does.
+
+On scaleup the **Reynolds number rises**, so the big tank behaves as if the liquid were much less viscous. A pilot in the transition regime may become a turbulent plant, and the best baffles or impeller position may differ.
+
+### Rules of thumb for geometric scaleup
+
+*This short section is standard mixing practice added for practice; the chapter does not give it.* In turbulent flow $P = N_p\,\rho N^3 D^5$, with **power number** $N_p$. Keeping geometry similar and $P/V$ constant means $N_2 = N_1 (D_1/D_2)^{2/3}$. You cannot keep power per volume, tip speed and blend time all constant at once.
+
+<FormulaExplorer preset="hb/ch043/scale" />
+
+<CodeExercise
+  lang="python"
+  title="Speed at constant power per volume"
+  prompt={`Write speed(N1, ratio): plant impeller speed (rpm) from pilot speed and the diameter ratio D2/D1, keeping P/V constant.`}
+  starter={`def speed(N1, ratio):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = speed(*map(float, input().split()))
+print("none" if r is None else f"{r:.0f}")
+`}
+  tests={[
+    {name: 'ten times bigger', stdin: '300 10', equals: '65'},
+    {name: 'twice bigger', stdin: '300 2', equals: '189'},
+  ]}
+  hint="N1 × ratio^(−2/3)."
+  solution={`def speed(N1, ratio):
+    return N1 * ratio ** (-2 / 3)
+`}
+/>
+
+## 43.2 Ten mixing duties
+
+| Duty | What governs scaleup |
+|---|---|
+| **Gas–liquid dispersion** | superficial gas velocity rises with size, so bubble sizes spread more; surface tension and viscosity matter |
+| **Gas–liquid mass transfer** | total rate $K_Ga$ can be matched between sizes; blend time is secondary |
+| **Solids suspension** | settling velocity and upward flow up to about 40 % solids; above that, slurry viscosity |
+| **Solids dispersion** | enough **shear stress** to break agglomerates |
+| **Solid–liquid mass transfer** | getting particles off the bottom matters most |
+| **Emulsions** | nearly every shear parameter; blend time sets how long to reach final drop size |
+| **Extraction** | drop size (and so settling) matters more than total transfer rate |
+| **Blending** | circulation and blend time; a minimum shear if fluids differ greatly |
+| **Chemical reactions** | blend time, micro-scale, and **where the feed goes in**: selectivity can change |
+| **Fluid motion / heat transfer** | pumping capacity; flow across the heat-transfer surface |
+
+<LessonFigure src="/img/handbook/ch043/fig-43-6.png" alt="Power rising with solids concentration, with a hump before the final climb" caption="Figure 43.6 — Power needed against weight percent solids" maxWidth={260} />
+
+To break a particle the machine must supply
+
+$$
+\text{shear stress} = \text{viscosity} \times \text{shear rate}
+$$
+
+In thick slurries particles slip past one another and only part of it gets through, as little as **30 %**.
+
+<CodeExercise
+  lang="python"
+  title="Shear rate needed"
+  prompt={`Write rate(tau, mu, eff): shear rate (1/s) needed for stress tau (Pa) in a liquid of viscosity mu (mPa·s) when only the fraction eff is transmitted.`}
+  starter={`def rate(tau, mu, eff):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = rate(*map(float, input().split()))
+print("none" if r is None else f"{r:.0f}")
+`}
+  tests={[
+    {name: 'full transmission', stdin: '50 10 1', equals: '5000'},
+    {name: 'thick slurry', stdin: '50 10 0.3', equals: '16667'},
+  ]}
+  hint="tau / (mu in Pa·s × eff)."
+  solution={`def rate(tau, mu, eff):
+    return tau / (mu / 1000 * eff)
+`}
+/>
+
+Cells are a special case. Animal cells lack the tough wall of fungi and are shear sensitive (encapsulation or gradual conditioning helps). In tall fermenters (height to diameter 2:1 to 4:1) some organisms die if they spend too long in oxygen-poor regions, so top-to-bottom blending is vital.
+
+A sheared drop stretches into a **dumbbell**; the neck shattering leaves debris much finer than the two main drops.
+
+## 43.3 Computational fluid dynamics
+
+CFD gives velocities, streamlines, shear rates and turbulent energy, and shows the effect of changing a design. It works best with measured impeller data. It does **not** capture reaction chemistry or mass-transfer kinetics; a transparent model tank with tracer is a cheap check.
+
+<LessonFigure src="/img/handbook/ch043/fig-43-7.png" alt="Arrows in a baffled tank showing a strong central downward jet returning up the walls" caption="Figure 43.7 — Velocity vectors for an axial-flow impeller" maxWidth={300} />
+
+<LessonFigure src="/img/handbook/ch043/fig-43-8.png" alt="Contour lines in a tank, closely packed around the impeller" caption="Figure 43.8 — Contours of turbulent kinetic energy" maxWidth={260} />
+
+<LessonFigure src="/img/handbook/ch043/fig-43-9.png" alt="A long tangled path wandering through a baffled tank" caption="Figure 43.9 — Path of a 100 µm neutrally buoyant particle" maxWidth={260} />
+
+<MultipleChoice
+  id="hb043-mixing"
+  title="Fluid mixing"
+  questions={[
+    {
+      prompt: 'At the same pumping capacity and diameter, which impeller gives the most micro-scale shear?',
+      choices: ['Fluidfoil', 'Pitched-blade turbine', 'Radial disc turbine', 'All equal'],
+      answer: 2,
+      why: 'The Rushton turbine draws the most power and fluctuates most.',
+      diagram: 'handbook/ch043/shear',
+    },
+    {
+      prompt: 'Droplets of 20 µm mostly feel:',
+      choices: ['Mean velocity gradients', 'The velocity fluctuations', 'Gravity only', 'Tank height'],
+      answer: 1,
+      why: 'Below about 100 µm is micro-scale.',
+      diagram: 'handbook/ch043/scales',
+    },
+    {
+      prompt: 'Power per volume near the impeller, compared with the rest of the tank, is about:',
+      choices: ['The same', '2 times', '10 times', '100 times'],
+      answer: 3,
+      why: 'About 5 % of the volume takes a very unequal share.',
+      diagram: 'handbook/ch043/zone',
+    },
+    {
+      prompt: 'Scaling a stirred tank up, the flow tends to behave as if the liquid were:',
+      choices: ['More viscous', 'Less viscous', 'Unchanged', 'Compressible'],
+      answer: 1,
+      why: 'Reynolds number rises with size.',
+      diagram: 'handbook/ch043/reynolds',
+    },
+    {
+      prompt: 'For dissolving solids, extra power pays off most while it is:',
+      choices: ['Lifting solids off the bottom', 'Going from suspended to perfectly uniform', 'Above uniformity', 'Never'],
+      answer: 0,
+      why: 'Each particle lifted brings new surface into contact with the liquid.',
+      diagram: 'handbook/ch043/suspend',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch043/fig-43-1.png", "caption": "Three velocity traces against time, increasingly jagged from left to right."}, {"src": "/img/handbook/ch043/fig-43-2.png", "caption": "Three broad tilted blades on a hub."}, {"src": "/img/handbook/ch043/fig-43-3.png", "caption": "Flat blades pitched at an angle on a hub."}, {"src": "/img/handbook/ch043/fig-43-4.png", "caption": "A flat disc carrying vertical blades around its rim."}, {"src": "/img/handbook/ch043/fig-43-5.png", "caption": "Two noisy spectra of velocity in decibels against frequency, each with a sharp peak."}, {"src": "/img/handbook/ch043/fig-43-6.png", "caption": "Power rising with solids concentration, with a hump before the final climb."}, {"src": "/img/handbook/ch043/fig-43-7.png", "caption": "Arrows in a baffled tank showing a strong central downward jet returning up the walls."}, {"src": "/img/handbook/ch043/fig-43-8.png", "caption": "Contour lines in a tank, closely packed around the impeller."}, {"src": "/img/handbook/ch043/fig-43-9.png", "caption": "A long tangled path wandering through a baffled tank."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Macro / micro scale** | Effects on things above about 1000 µm / below about 100 µm |
+| **Axial / radial flow** | Discharge along / away from the shaft |
+| **Baffle** | Wall strip that stops the liquid swirling as a body |
+| **Power number** | Dimensionless impeller power |
+| **Scaleup** | Predicting plant behaviour from a pilot unit |
+| **Draft tube** | Inner cylinder that guides circulation |

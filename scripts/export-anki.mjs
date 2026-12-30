@@ -175,11 +175,15 @@ for (const file of lessonFiles(folder)) {
       }
       let diagram = null;
       if (q.diagram) {
-        diagram = await loadDiagram(q.diagram).catch(() => null);
+        let problem = 'does not exist';
+        diagram = await loadDiagram(q.diagram).catch((err) => {
+          problem = `failed to draw: ${err.message.split('\n')[0]}`;
+          return null;
+        });
         if (diagram) {
           withDiagram += 1;
         } else {
-          errors.push(`${where}: diagram "${q.diagram}" does not exist`);
+          errors.push(`${where}: diagram "${q.diagram}" ${problem}`);
         }
       }
       const card = toCard(quiz, step, heading, diagram);

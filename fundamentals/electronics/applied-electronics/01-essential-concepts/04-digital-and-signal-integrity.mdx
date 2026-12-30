@@ -1,0 +1,207 @@
+---
+sidebar_position: 4
+title: "1.4 Digital Signals and Signal Integrity"
+sidebar_label: "1.4 Digital and signal integrity"
+---
+
+import {inverterGlitch, rcLoading, crosstalk} from '@site/src/data/circuits/appliedElectronics';
+
+Digital circuits forgive noise that would ruin an analog one, because any voltage in the right range counts as the same value. The forgiveness has limits. Every "1" and "0" is still an analog voltage on an analog wire.
+
+## Power and ground decide what a 1 is
+
+Two chips that talk share power and ground, but not perfectly: the path between them has inductance, so each sees a supply and a ground that move on their own. A driver measures its output against **its** ground; the receiver judges it against **another**. A clean signal can leave one chip and arrive unrecognisable.
+
+<LessonFigure src="/img/applied-electronics/fig-1-21.png" alt="Two inverters whose supply and ground reach them through inductance" caption="Figure 1.21: Two inverters whose supply and ground reach them through inductance" maxWidth={480} />
+
+CMOS switching thresholds sit around one third of the supply from each rail, and roughly **20% of the supply** in power and ground disturbance is where false values start to appear. The datasheet gives the exact guarantee as input and output voltage levels. The spare room between them is the **noise margin**:
+
+$$
+NM_{high}=V_{OH,min}-V_{IH,min}\qquad NM_{low}=V_{IL,max}-V_{OL,max}
+$$
+
+<LessonFigure src="/img/applied-electronics/fig-1-22.png" alt="Supply and ground spikes turn into false pulses further down the chain" caption="Figure 1.22: Supply and ground spikes turn into false pulses further down the chain" maxWidth={480} />
+
+## Timing: clocks and glitches
+
+**Two devices with their own clocks** may run at the same nominal frequency, yet have no fixed phase between them. As the phase drifts, the data sometimes changes exactly when the receiver samples it, breaking the flip-flop's **setup and hold** times, and the data is corrupted now and then. Reliable transfer needs a method for this.
+
+<LessonFigure src="/img/applied-electronics/fig-1-23.png" alt="Two clocks of nearly equal frequency drift in phase" caption="Figure 1.23: Two clocks of nearly equal frequency drift in phase" maxWidth={560} />
+
+**Asynchronous logic** has a second trap. On paper, $A\cdot\overline{A}$ is always 0. In silicon the inverter takes time, so just after $A$ rises, both inputs of the AND gate are briefly 1.
+
+<LessonFigure src="/img/applied-electronics/fig-1-24.png" alt="The inverter’s delay lets a narrow pulse out of the AND gate" caption="Figure 1.24: The inverter’s delay lets a narrow pulse out of the AND gate" maxWidth={480} />
+
+<CircuitSim title="An output that should never be true" circuit={inverterGlitch}>
+
+Three traces: $A$, NOT $A$, and $A$ AND NOT $A$.
+
+- Every rising edge of $A$ produces a short pulse of about **5 ns** at the output.
+- Make the inverter faster with the **slew rate** slider: the glitch narrows. Slow it down: the glitch widens.
+- It never reaches zero width.
+
+</CircuitSim>
+
+This is why designs are **synchronous**: flip-flops take the result on a clock edge, after the glitches have died.
+
+<MultipleChoice
+  id="ae1-timing"
+  title="Noise margins and timing"
+  questions={[
+    {
+      prompt: 'A driver guarantees at least 2.4 V for a high, and the receiver needs at least 2.0 V. The receiver ground bounces 0.6 V above the driver ground. Is a high still safe?',
+      choices: [
+        'Yes, the signal is well above 2.0 V',
+        'No: as seen by the receiver it can be 1.8 V, below its 2.0 V requirement',
+        'Yes, ground bounce affects only low levels',
+        'No, because bounce doubles the voltage',
+      ],
+      answer: 1,
+      why: 'The noise margin is 0.4 V. A 0.6 V ground shift uses more than all of it: 2.4 − 0.6 = 1.8 V.',
+    },
+    {
+      prompt: 'Two boards each have a 100 MHz crystal. Data sent from one to the other is wrong a few times an hour. What is the best explanation?',
+      choices: [
+        'The crystals are too accurate',
+        'The clocks have no fixed phase relationship, so the data sometimes changes inside the receiver setup and hold window',
+        'Digital signals cannot cross between boards',
+        'The AND gates on the receiver are broken',
+      ],
+      answer: 1,
+      why: 'Nominally equal is not synchronised. Slow drift periodically lines the data change up with the sampling edge.',
+    },
+    {
+      prompt: 'Why does sampling a combinational result with a clocked flip-flop hide glitches?',
+      choices: [
+        'The flip-flop speeds up the gates',
+        'It looks at the value only at the clock edge, chosen to come after the logic has settled',
+        'It removes the propagation delay',
+        'It filters high frequencies with a capacitor',
+      ],
+      answer: 1,
+      why: 'The glitch still happens; nothing is listening when it does.',
+    },
+  ]}
+/>
+
+## Every wire into a gate is an RC filter
+
+A CMOS output behaves like a switch with **10 Ω to 80 Ω** of resistance. A CMOS input looks like a capacitance, typically **2 pF to 10 pF**, much of it from its protection circuits. Join them and, even ignoring inductance, you have built a low-pass filter.
+
+<LessonFigure src="/img/applied-electronics/fig-1-25.png" alt="From an ideal connection to the resistance, inductance and capacitance behind it" caption="Figure 1.25: From an ideal connection to the resistance, inductance and capacitance behind it" maxWidth={480} cloze={[[22.2,77.5,10.2,6.7],[78.2,59.9,10.8,6.7],[89.9,88.2,10.1,6.4]]} />
+
+The 10%-to-90% rise time of an RC circuit is
+
+$$
+t_r\approx2.2\,RC
+$$
+
+If the signal changes again before it has finished rising, it never reaches a valid level.
+
+<LessonFigure src="/img/applied-electronics/fig-1-26.png" alt="As the data rate rises, the received signal stops reaching full level" caption="Figure 1.26: As the data rate rises, the received signal stops reaching full level" maxWidth={560} />
+
+<CircuitSim title="Edges that no longer arrive" circuit={rcLoading}>
+
+50 Ω into 20 pF at 100 MHz: $RC=1$ ns, so the edges are rounded but still reach full level.
+
+- Raise **Clock frequency** toward 500 MHz. The receiver stops reaching either rail.
+- Go back to 100 MHz and raise **Load capacitance** to 100 pF, as if many inputs were connected. Same failure, same cause.
+
+</CircuitSim>
+
+At high data rates this is one reason ground-referenced signalling gives way to **differential** pairs.
+
+<CodeExercise
+  lang="python"
+  title="How fast can this net be clocked?"
+  prompt={`An output of r_ohm drives n inputs of c_pf picofarads each. Compute the rise time t = 2.2 R C. Require the rise time to fit inside half a clock period. Print the rise time in ns with two decimals and the highest clock in MHz with one decimal, formatted as "5.50 ns, 90.9 MHz".`}
+  starter={`def net_limit(r_ohm, n, c_pf):\n    # ohm x pF = picoseconds\n    pass\n`}
+  wrapSuffix={`\nimport sys\nr, n, c = sys.stdin.read().split()\nprint(net_limit(float(r), int(n), float(c)))\n`}
+  tests={[
+    {name: 'five inputs', stdin: '50 5 10', equals: '5.50 ns, 90.9 MHz'},
+    {name: 'one input', stdin: '25 1 5', equals: '0.28 ns, 1818.2 MHz'},
+    {name: 'weak driver', stdin: '80 4 10', equals: '7.04 ns, 71.0 MHz'},
+  ]}
+  hint="Convert picoseconds to ns by dividing by 1000. Half a period equal to t_r means f = 1 / (2 t_r); with t_r in ns, MHz is 1000 / (2 t_r)."
+  solution={`def net_limit(r_ohm, n, c_pf):\n    t = 2.2 * r_ohm * n * c_pf / 1000\n    f = 1000 / (2 * t)\n    return f"{t:.2f} ns, {f:.1f} MHz"\n`}
+/>
+
+## Signal integrity and interference
+
+A circuit does more than its job: it also **emits**, and it **listens**. The related terms you will meet are signal integrity, electromagnetic interference (EMI), radio-frequency interference, electromagnetic compatibility (EMC) and crosstalk.
+
+### Radiating
+
+A conductor a **quarter wavelength** long is an efficient antenna. For 10 cm that is around 700 MHz. A 100 MHz clock is a square wave with harmonics, and its **7th harmonic** lands right there, so the trace becomes a transmitter. Other harmonics radiate too, less efficiently. Regulators such as the US FCC limit how much any product may emit.
+
+<LessonFigure src="/img/applied-electronics/fig-1-27.png" alt="A clock line can radiate" caption="Figure 1.27: A clock line can radiate" maxWidth={480} cloze={[[58.9,66.5,17.8,16.1],[76.1,66.5,15.1,16.1]]} />
+
+### Crosstalk
+
+Two nearby traces are coupled by capacitance and by shared magnetic field, with no wire between them. The capacitive part injects current $i=C\,\dfrac{dv}{dt}$: the faster the edge, the bigger the kick.
+
+<LessonFigure src="/img/applied-electronics/fig-1-28.png" alt="A fast digital line coupling into a sensitive analog one, two ways" caption="Figure 1.28: A fast digital line coupling into a sensitive analog one, two ways" maxWidth={480} cloze={[[24.2,33.7,17.3,9.1],[49.5,30.9,19.7,9.3],[23.9,41.4,17.5,9.1],[50.7,38.8,17.6,9.4],[56.5,12.5,10.0,16.5]]} />
+
+<CircuitSim title="A quiet line next to a busy one" circuit={crosstalk}>
+
+2 pF couples a switching **aggressor** into a **victim** that should stay at 0 V.
+
+- The victim shows a spike of about **±3 V** on every edge. The source here switches instantly, which is the worst case.
+- Lower **Victim impedance** to 50 Ω: the spikes get shorter and about half as tall. High-impedance nodes are the sensitive ones.
+- Lower **Coupling capacitance**, which on a board means more spacing or less parallel run.
+
+</CircuitSim>
+
+<MultipleChoice
+  id="ae1-integrity"
+  title="Loading, emissions and crosstalk"
+  questions={[
+    {
+      prompt: 'A net works at 20 MHz and fails at 100 MHz, with the receiver seeing a small rounded wave around mid-supply. What is the cause?',
+      choices: [
+        'Contact bounce',
+        'The RC time constant of driver resistance and load capacitance is too long for the faster clock',
+        'Thermal noise in the driver',
+        'The receiver input has too little capacitance',
+      ],
+      answer: 1,
+      why: 'R and C are unchanged, but there is now five times less time to charge and discharge.',
+    },
+    {
+      prompt: 'Which change reduces capacitive crosstalk onto a sensitive trace? Choose the best one.',
+      choices: [
+        'Run it closely alongside the clock for the whole length',
+        'Give the victim a very high impedance to ground',
+        'Space it further from the clock and use no faster edges than needed',
+        'Raise the clock voltage',
+      ],
+      answer: 2,
+      why: 'Spacing cuts C, and slower edges cut dv/dt. The injected current is their product.',
+    },
+    {
+      prompt: 'Why can a 100 MHz clock cause an emissions failure at 700 MHz?',
+      choices: [
+        'The oscillator secretly runs at 700 MHz',
+        'A square wave contains harmonics, and a 10 cm conductor radiates well near that frequency',
+        'Regulators only test at 700 MHz',
+        'Crosstalk multiplies frequencies',
+      ],
+      answer: 1,
+      why: 'The 7th harmonic of a 100 MHz square wave is at 700 MHz, near the quarter-wave length of 10 cm.',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-digital-integrity" />
+
+## Chapter summary
+
+- Ideal models hide the effects that break real designs.
+- Connections have impedance: they ring, reflect, bounce the ground and skew clocks.
+- Passive parts carry parasitics and stop behaving as labelled at high frequency.
+- Sources sag, switches bounce, amplifiers and comparators have offsets and limits.
+- Logic depends on stable power, respects timing windows, and is slowed by RC loading.
+- Digital circuits radiate, and couple into their neighbours.
+- **Nothing is ideal.** The aim is to notice the problem before it is soldered.
+
+**Back to:** [1.1 Interconnections](./01-interconnections.mdx)

@@ -1,0 +1,151 @@
+---
+sidebar_position: 14.5
+title: "Check 5 — Smart Pointers & Forwarding"
+sidebar_label: "Check 5 — Smart Pointers & Forwarding"
+---
+
+# Check 5 — Smart Pointers & Forwarding
+
+**Covers:** [12. Smart Pointers](./lesson-12-smart-pointers) · [13. Rvalue References: move, forward & Universal References](./lesson-13-move-forward) · [14. Forwarding in Practice](./lesson-14-forwarding-practice)
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Read the two figures first, then the questions, then the coding streak. This check covers ownership (`unique_ptr`, `shared_ptr`, `weak_ptr`), `std::move` / `std::forward`, and the rules of perfect forwarding.
+
+## Part A — Read the diagram
+
+<LessonFigure src="/img/cpp-intermediate/control-block.svg" alt="Two shared_ptr and one weak_ptr pointing at a control block, which points at the object" caption="Figure A — the control block" maxWidth={720} />
+
+<LessonFigure src="/img/cpp-intermediate/reference-collapsing.svg" alt="The four reference collapsing rules" caption="Figure B — reference collapsing" maxWidth={720} />
+
+<MultipleChoice
+  id="cpp-int-check-5-diagrams"
+  title="Diagram questions"
+  questions={[
+    {
+      diagram: 'cpp/check-5/weak-keeps-block',
+      prompt: 'Figure A: both shared_ptrs are destroyed, but weak_ptr w still exists. What happens?',
+      choices: ['Nothing is destroyed', 'The object is destroyed (strong = 0), but the control block stays until the weak count is 0 too', 'Both are destroyed', 'The weak_ptr keeps the object alive'],
+      answer: 1,
+      why: 'weak_ptr does not own the object, but it needs the control block to answer "is it still alive?".',
+    },
+    {
+      diagram: 'cpp/check-5/make-shared-memory',
+      prompt: 'Figure A: the object was created with make_shared. Every shared_ptr is gone, one weak_ptr remains. What about the memory of the object?',
+      choices: ['It is freed immediately', 'The destructor has run, but the memory is not returned until the last weak_ptr dies: object and control block share one allocation', 'It leaks forever', 'It moves into the weak_ptr'],
+      answer: 1,
+      why: 'This is the one trade-off of make_shared for large objects with long-lived weak_ptrs.',
+    },
+    {
+      diagram: 'cpp/check-5/collapse-alias',
+      prompt: 'Figure B: using R = std::add_rvalue_reference_t<int&>;   What is R?',
+      choices: ['int&&', 'int&', 'int', 'An error'],
+      answer: 1,
+      why: 'Aliases and templates are one of the places where collapsing is allowed: && applied to int& collapses to int&.',
+    },
+    {
+      diagram: 'cpp/check-5/collapse-const',
+      prompt: 'Figure B: template<typename T> void f(T&& p);   const int cx = 1;   f(cx);   What are T and the type of p?',
+      choices: ['T = const int, p is const int&&', 'T = const int&, p is const int&', 'T = int&, p is int&', 'T = const int&&, p is const int&&'],
+      answer: 1,
+      why: 'An lvalue makes T a reference type, and const&&& collapses to const&.',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-5a"
+  title="Smart pointers"
+  questions={[
+    {
+      diagram: 'cpp/check-5/unique-to-shared',
+      prompt: 'Which conversion between smart pointers is allowed?',
+      choices: ['shared_ptr to unique_ptr', 'unique_ptr to shared_ptr by moving: shared_ptr<W> s = std::move(u);', 'Both directions', 'Neither'],
+      answer: 1,
+      why: 'Giving up exclusive ownership is easy. Getting it back from a shared owner is impossible: somebody else may still hold it.',
+    },
+    {
+      diagram: 'cpp/check-5/expired-lock',
+      prompt: 'if (!w.expired()) w.lock()->use();   What is the problem in multi-threaded code?',
+      choices: ['Nothing', 'Another thread may destroy the object between expired() and lock(): call lock() once and test the result', 'expired() is slow', 'lock() throws'],
+      answer: 1,
+      why: 'The two calls are not atomic together. auto sp = w.lock(); if (sp) { ... } asks and takes ownership in one step.',
+    },
+    {
+      diagram: 'cpp/check-5/pimpl-shared',
+      prompt: 'A Widget keeps its data in a shared_ptr<Impl>. What does copying a Widget do?',
+      choices: ['A deep copy of the Impl', 'Both Widgets share one Impl: a change through one shows in the other', 'Compile error', 'It moves the Impl'],
+      answer: 1,
+      why: 'Copying a shared_ptr copies the pointer. Use unique_ptr<Impl> plus a hand-written deep copy if you want value semantics.',
+    },
+    {
+      diagram: 'cpp/check-5/deleter-capture',
+      prompt: 'A unique_ptr uses a lambda deleter that captures a std::string by value. How does sizeof(unique_ptr) compare to a raw pointer?',
+      choices: ['The same', 'Larger: the deleter\'s captured state is stored inside the unique_ptr', 'Smaller', 'Always two pointers'],
+      answer: 1,
+      why: 'Only an empty (stateless) deleter is free. Captures are data members of the deleter object.',
+    },
+    {
+      diagram: 'cpp/check-5/make-unique-array',
+      prompt: 'auto p = std::make_unique<int[]>(5);   What do you get?',
+      choices: ['One int holding 5', 'An array of five value-initialized ints (zeros)', 'An array of five uninitialized ints', 'A compile error'],
+      answer: 1,
+      why: 'For array types the argument is the length. make_unique<int>(5) would be a single int with the value 5.',
+    },
+    {
+      diagram: 'cpp/check-5/shared-size',
+      prompt: 'How big is a shared_ptr<T> compared with a raw T*?',
+      choices: ['The same size', 'Two pointers: one to the object, one to the control block', 'Three pointers', 'One pointer plus a counter'],
+      answer: 1,
+      why: 'The control block is separate from the object (unless created by make_shared, where they are adjacent but still two pointers).',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="cpp-int-check-5b"
+  title="Move, forward and universal references"
+  questions={[
+    {
+      diagram: 'cpp/check-5/forward-twice',
+      prompt: 'template<typename T> void f(T&& x) { g(std::forward<T>(x)); h(std::forward<T>(x)); }   When f gets an rvalue, what is the danger?',
+      choices: ['None', 'g may move from x, so h receives a moved-from object', 'It does not compile', 'x is copied twice'],
+      answer: 1,
+      why: 'Forward (or move) only on the last use of the parameter.',
+    },
+    {
+      diagram: 'cpp/check-5/vector-rvalue',
+      prompt: 'template<typename T> void f(std::vector<T>&& v);   std::vector<int> a;   f(a);   What happens?',
+      choices: ['Compiles, with T = int&', 'Compile error: this is a plain rvalue reference, and it can not bind to an lvalue', 'Copies a', 'Moves a'],
+      answer: 1,
+      why: 'Only the exact form T&& is a universal reference. vector<T>&& is a normal rvalue reference.',
+    },
+    {
+      diagram: 'cpp/check-5/moved-from',
+      prompt: 'std::string t = std::move(s);   Which use of s is always safe?',
+      choices: ['s.size() is guaranteed to be 0', 'Assigning a new value to it, or destroying it', 'Reading s[0]', 'Calling s.front()'],
+      answer: 1,
+      why: 'A moved-from object is in a valid but unspecified state. Only operations without preconditions are safe.',
+    },
+    {
+      diagram: 'cpp/check-5/bitfield-fwd',
+      prompt: 'struct Header { unsigned flag : 1; };   fwd(f, h.flag);   Why does perfect forwarding fail?',
+      choices: ['A non-const reference can not be bound to a bit-field, so copy it into a local first', 'flag is too small', 'Bit-fields are always const', 'fwd can not take structs'],
+      answer: 0,
+      why: 'A bit-field has no address of its own. auto v = static_cast<unsigned>(h.flag); fwd(f, v); works.',
+    },
+    {
+      diagram: 'cpp/check-5/sfinae',
+      prompt: 'What does "substitution failure is not an error" (SFINAE) mean for enable_if?',
+      choices: ['A template whose substitution fails is silently removed from the overload candidates', 'The program compiles even if the template is wrong', 'Static initialization is lazy', 'enable_if runs at run time'],
+      answer: 0,
+      why: 'If enable_if_t<false, T> has no ::type, that candidate disappears, and overload resolution continues with the rest.',
+    },
+  ]}
+/>
+
+## Part B — Coding streak
+
+<CppApiDrillSimulator pack="cpp-5" />
+
+Next: [15. Lambdas: Captures, Init Capture & bind](./lesson-15-lambdas).

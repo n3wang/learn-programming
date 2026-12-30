@@ -1,0 +1,264 @@
+---
+sidebar_position: 1
+title: Fuels
+---
+
+> Study notes on Chapter 66 of *The Engineering Handbook* (second edition) — "Fuels". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+**Fuels** store chemical energy. **Fossil** fuels (coal, oil, natural gas) release it by combustion, nuclear fuels by nuclear reaction, and renewables make up the third group. Fossil fuels began as plant carbohydrates that heat and pressure, without oxygen, turned into hydrocarbons.
+
+## 66.1 Coal
+
+Coal is the most abundant fossil fuel. It takes at least 20 ft of compacted vegetation to make a 1 ft seam (US seams average about 1.65 m). It ages through **peat, brown coal, lignite, subbituminous, bituminous, anthracite**. With age it gets harder, **carbon rises**, hydrogen and oxygen fall and moisture usually falls.
+
+### Coal class
+
+High-rank coals are ranked by **fixed carbon** (dry basis), low-rank coals by **heating value** (moist basis), both free of mineral matter.
+
+<LessonFigure src="/img/handbook/ch066/table-66-1.png" alt="A table of coal classes and groups with limits of fixed carbon, volatile matter, heating value and caking behaviour" caption="Table 66.1 — ASTM classification of coals" maxWidth={620} cloze={[[14.7,35.4,9.3,4.2],[1.9,40.1,7.0,4.2],[14.7,44.7,9.2,4.2],[1.9,58.7,7.3,4.2],[14.7,72.7,9.5,4.2],[1.9,77.3,9.4,4.2],[14.8,77.3,9.5,4.2],[14.7,82.0,9.4,4.2],[1.9,86.6,4.9,4.2]]} />
+
+### Coal analysis
+
+| Analysis | Gives | Used for |
+|---|---|---|
+| **Proximate** | Moisture, volatile matter, ash, fixed carbon (often S and HHV) | Ranking and selection |
+| **Ultimate** | C, H, O, S, N, plus moisture, ash, HHV | Combustion air and draft design |
+
+The proximate test is done by weighing: heat at 110 °C (loss = **moisture** $M$), then at 954 °C in a closed crucible (loss = **volatile matter** VM), then burn open at 732 °C (residue = **ash** $A$). Fixed carbon is what remains: $FC = 1 - M - VM - A$.
+
+:::warning
+The handbook says the mass **remaining** after the 954 °C step, divided by the original, is the volatile matter. It is the mass **lost** that measures volatile matter.
+:::
+
+### Heating value
+
+**HHV** (gross) and **LHV** (net) differ by the latent heat of the water in the exhaust, from fuel moisture and from burning hydrogen (not from humidity in the air).
+
+A coal is **agglomerating** if the volatile matter test leaves a button that holds 500 g or shows swelling.
+
+### Mineral-matter-free formulas
+
+With FC, $M$, $A$ and sulfur $S$ in percent, the Parr formulas are
+
+$$
+\text{FC}_{dmmf} = \frac{FC - 0.15S}{100 - (M + 1.08A + 0.55S)}\times100, \qquad \text{Btu}_{mmmf} = \frac{\text{Btu} - 50S}{100-(1.08A+0.55S)}\times100
+$$
+
+Approximate forms:
+
+$$
+\text{FC}_{dmmf} = \frac{FC}{100-(M+1.1A+0.1S)}\times100, \qquad \text{Btu}_{mmmf} = \frac{\text{Btu}}{100-(1.1A+0.1S)}\times100
+$$
+
+and dry, mm-free $VM = 100 - FC$.
+
+:::warning
+The handbook leaves moisture $M$ out of the Parr fixed carbon formula, and prints **10** instead of 100 in the approximate one. Both are corrected above to the ASTM forms.
+:::
+
+<FormulaExplorer preset="hb/ch066/parr" />
+
+<CodeExercise
+  lang="python"
+  title="Parr fixed carbon"
+  prompt={`Write parr_fc(FC, M, A, S): dry, mineral-matter-free fixed carbon in percent.`}
+  starter={`def parr_fc(FC, M, A, S):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = parr_fc(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'bituminous sample', stdin: '55 5 8 1', equals: '63.92'},
+    {name: 'high rank', stdin: '80 3 6 0.8', equals: '88.68'},
+    {name: 'wet, ashy coal', stdin: '45 20 12 3', equals: '68.13'},
+  ]}
+  hint="(FC − 0.15 S) over (100 − M − 1.08 A − 0.55 S), times 100."
+  solution={`def parr_fc(FC, M, A, S):
+    return (FC - 0.15 * S) / (100 - (M + 1.08 * A + 0.55 * S)) * 100
+`}
+/>
+
+<CodeExercise
+  lang="python"
+  title="Name the coal class"
+  prompt={`Write coal_class(fc, btu, caking) returning 'anthracitic', 'bituminous', 'subbituminous' or 'lignitic' from Table 66.1. fc is dry mm-free percent, btu is moist mm-free Btu/lb, caking is 1 for agglomerating coal.`}
+  starter={`def coal_class(fc, btu, caking):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+a = input().split()
+r = coal_class(float(a[0]), float(a[1]), a[2] == '1')
+print("none" if r is None else r)
+`}
+  tests={[
+    {name: 'hard coal', stdin: '94 0 0', equals: 'anthracitic'},
+    {name: 'low volatile', stdin: '80 0 1', equals: 'bituminous'},
+    {name: 'borderline, caking', stdin: '60 11000 1', equals: 'bituminous'},
+    {name: 'borderline, not caking', stdin: '60 11000 0', equals: 'subbituminous'},
+    {name: 'young coal', stdin: '50 7000 0', equals: 'lignitic'},
+  ]}
+  hint="Check fixed carbon first (86 and 69), then heating value (11500, 10500, 8300)."
+  solution={`def coal_class(fc, btu, caking):
+    if fc >= 86:
+        return 'anthracitic'
+    if fc >= 69 or btu >= 11500 or (btu >= 10500 and caking):
+        return 'bituminous'
+    if btu >= 8300:
+        return 'subbituminous'
+    return 'lignitic'
+`}
+/>
+
+## 66.2 Oil
+
+Petroleum is thought to be partly decomposed marine life, held in domes of porous rock. By the residue left after distilling off light fractions, crudes are **paraffin**, **asphalt** or **mixed** base. Their ultimate analysis varies little:
+
+| Element | Mass % |
+|---|---|
+| Carbon | 84–87 |
+| Hydrogen | 11–16 |
+| Oxygen + nitrogen | 0–7 |
+| Sulfur | 0–4 |
+
+**Refining** distils crude into gasoline, kerosene, gas oil, lubricating oil and residual ranges; thermal or catalytic **cracking** breaks heavier cuts into gasoline, lighter fractions and coke. Products are blends with additives.
+
+### Properties of petroleum products
+
+Specific gravity (relative to water at 60 °F) of crude is 0.80–0.97. The API scale is
+
+$$
+{}^\circ\text{API} = \frac{141.5}{SG_{60/60}} - 131.5
+$$
+
+so **lighter liquids have higher °API** (water is 10). Heating value per unit mass **rises as specific gravity falls**.
+
+<LessonFigure src="/img/handbook/ch066/fig-66-1.png" alt="Three curves against gravity in degrees API: one rising for heat of combustion and two falling for specific gravity and density" caption="Figure 66.1 — Properties of petroleum derivatives" maxWidth={420} />
+
+<FormulaExplorer preset="hb/ch066/api" />
+
+<CodeExercise
+  lang="python"
+  title="API gravity"
+  prompt={`Write api(sg): degrees API from specific gravity.`}
+  starter={`def api(sg):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = api(float(input()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'light crude', stdin: '0.8', equals: '45.4'},
+    {name: 'heavy crude', stdin: '0.97', equals: '14.4'},
+    {name: 'water', stdin: '1', equals: '10.0'},
+  ]}
+  hint="141.5 / sg − 131.5."
+  solution={`def api(sg):
+    return 141.5 / sg - 131.5
+`}
+/>
+
+- **Flash point:** lowest temperature at which the vapour just ignites; do not store oil above it.
+- **Fire point:** slightly higher, where the vapour keeps burning.
+- **Pour point:** lowest temperature at which the oil still flows: 5 °F above the temperature at which a tilted test tube's surface stays still for 5 s.
+
+## 66.3 Natural gas
+
+The only natural fossil fuel gas, usually trapped above oil reservoirs at up to 350–700 bar. It is mostly **methane** and has the highest heating value of the fossil fuels: about 55,800 kJ/kg, or 37,000 kJ/m³ at 20 °C. It is sold in **therms** (100,000 Btu). Manufactured gases include LPG and synthetic natural gas.
+
+## 66.4 Products of refining
+
+| Product | Boiling range (K) | Main use |
+|---|---|---|
+| Natural gas (CH₄, some N₂) | gas | Fuel gas |
+| LPG (propane, butane) | gas, stored liquid | Fuel where no gas mains |
+| Primary flash distillate | — | Propane and butane in light liquids |
+| Gasoline | 300–450 | Spark-ignition engines |
+| Kerosene | 410–575 | Lighting, heating, aviation turbines |
+| Gas oil | 450–620 | Diesel fuel, furnaces, cracker feed |
+| Diesel fuel (1-D, 2-D, 4-D) | 450–650 | Diesel engines |
+| Fuel oil | 500–700 | Large industrial heating |
+| Lubricating oil | vacuum distillate | Lubrication |
+| Wax | chilled residue | Candles, food, petroleum jelly |
+| Bitumen | vacuum residue | Roads, waterproofing |
+
+:::warning
+The handbook gives natural gas as mainly "CH₂"; it is methane, CH₄. It also equates the 650 K diesel limit with 680 °F, though 650 K is about 710 °F.
+:::
+
+Diesel quality is measured by **cetane number**, gasoline by **octane number** (antiknock).
+
+<MultipleChoice
+  id="hb066-fuels"
+  title="Fuels"
+  questions={[
+    {
+      prompt: 'As coal ages from lignite to anthracite:',
+      choices: ['Carbon falls and oxygen rises', 'Carbon rises and oxygen falls', 'Moisture rises', 'It softens'],
+      answer: 1,
+      why: 'Volatiles and water are driven off.',
+      diagram: 'handbook/ch066/age',
+    },
+    {
+      prompt: 'Low-rank coals are classified by:',
+      choices: ['Fixed carbon', 'Heating value on a moist basis', 'Sulfur', 'Colour'],
+      answer: 1,
+      why: 'High ranks use fixed carbon.',
+      diagram: 'handbook/ch066/rank',
+    },
+    {
+      prompt: 'HHV exceeds LHV by about:',
+      choices: ['The ash heat', 'The latent heat of the water in the exhaust', 'The sulfur heat', 'The air preheat'],
+      answer: 1,
+      why: 'HHV assumes that water condenses.',
+      diagram: 'handbook/ch066/water',
+    },
+    {
+      prompt: 'Which analysis is needed to find combustion air?',
+      choices: ['Proximate', 'Ultimate', 'Pour point', 'Flash point'],
+      answer: 1,
+      why: 'Air demand depends on the elements.',
+      diagram: 'handbook/ch066/air',
+    },
+    {
+      prompt: 'A higher API gravity means the oil is:',
+      choices: ['Heavier', 'Lighter', 'More viscous always', 'Higher in ash'],
+      answer: 1,
+      why: 'API varies inversely with specific gravity.',
+      diagram: 'handbook/ch066/float',
+    },
+    {
+      prompt: 'The flash point is the temperature at which:',
+      choices: ['The oil stops flowing', 'Vapour above it just ignites', 'It boils', 'Vapour keeps burning'],
+      answer: 1,
+      why: 'Sustained burning is the fire point.',
+      diagram: 'handbook/ch066/flash',
+    },
+    {
+      prompt: 'Natural gas is mostly:',
+      choices: ['Propane', 'Methane', 'Butane', 'Hydrogen'],
+      answer: 1,
+      why: 'CH₄.',
+      diagram: 'handbook/ch066/gas',
+    },
+  ]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Proximate analysis** | Moisture, volatile matter, ash, fixed carbon |
+| **Ultimate analysis** | Elemental mass fractions |
+| **Agglomerating** | Coal that cakes on heating |
+| **HHV / LHV** | Heating value with / without condensing the water |
+| **Cracking** | Breaking heavy fractions into lighter ones |
+| **°API** | Inverse density scale for oils |
+| **Flash point** | Lowest temperature of ignition of the vapour |
+| **Pour point** | Lowest temperature of flow |
+| **Therm** | 100,000 Btu |

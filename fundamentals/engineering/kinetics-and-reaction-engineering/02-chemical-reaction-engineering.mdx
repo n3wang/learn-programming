@@ -1,0 +1,270 @@
+---
+sidebar_position: 2
+title: Chemical Reaction Engineering
+---
+
+> Study notes on Chapter 79 of *The Engineering Handbook* (second edition) — "Chemical Reaction Engineering". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Reaction engineering sizes and runs the vessels where [kinetics](./01-reaction-kinetics.mdx) happens. Its strength is a fixed **algorithm**, so that equations are built rather than memorized.
+
+<LessonFigure src="/img/handbook/ch079/fig-79-1.png" alt="A temple whose columns and roof beams are labelled with the topics of reaction engineering" caption="Figure 79.1 — The pillars of chemical reaction engineering" maxWidth={460} cloze={[[39.1,2.2,11.0,4.3],[40.8,7.5,12.1,4.3]]} />
+
+## 79.1 The algorithm
+
+**Mole balance → rate law → stoichiometry → combine.**
+
+| Reactor | Behavior | Strength | Weakness |
+|---|---|---|---|
+| **Batch** | filled, reacted, emptied | flexible, small scale | labor, batch variation |
+| **Semibatch** | one reactant fed slowly, or a product removed | selectivity and heat control | same as batch |
+| **CSTR** | steady, well mixed, outlet equals contents | good temperature control | lowest conversion per volume |
+| **Plug flow (PFR)** | tube, no radial gradients | most conversion per volume | hot spots |
+| **Packed bed (PBR)** | tube of solid catalyst | most conversion per catalyst mass | gradients, channeling |
+
+### Mole balances
+
+$$
+F_{j0} - F_j + \int^V r_j\,dV = \frac{dN_j}{dt}
+$$
+
+With conversion $X = (N_{A0} - N_A)/N_{A0}$ (or with molar flows):
+
+| Reactor | Design equation |
+|---|---|
+| Batch | $N_{A0}\dfrac{dX}{dt} = -r_A V$ |
+| CSTR | $V = \dfrac{F_{A0}X}{-r_A}$ |
+| PFR | $V = F_{A0}\displaystyle\int_0^X \frac{dX}{-r_A}$ |
+| PBR | $W = F_{A0}\displaystyle\int_0^X \frac{dX}{-r'_A}$ |
+
+:::warning
+In the handbook's Table 79.2 the CSTR row repeats the batch integral. The CSTR equation is $V = F_{A0}X/(-r_A)$.
+:::
+
+### Rate laws
+
+$$
+-r_A = kC_A^{\alpha}C_B^{\beta}, \qquad k = k_1\exp\left[\frac{E}{R}\left(\frac1{T_1} - \frac1T\right)\right]
+$$
+
+For constant volume batch, the straight line tells the order:
+
+| Order | Linear plot against $t$ |
+|---|---|
+| 0 | $C_A = C_{A0} - kt$ |
+| 1 | $\ln(C_{A0}/C_A) = kt$ |
+| 2 | $1/C_A - 1/C_{A0} = kt$ |
+
+### Stoichiometry
+
+For $A + \frac{b}{a}B \to \frac{c}{a}C + \frac{d}{a}D$, with $\Theta_i = N_{i0}/N_{A0}$, $\delta = \frac{d}{a} + \frac{c}{a} - \frac{b}{a} - 1$ and $\varepsilon = y_{A0}\delta$:
+
+- **Liquids** and constant volume: $C_A = C_{A0}(1 - X)$.
+- **Gas flow** changes volume with moles, pressure and temperature:
+
+$$
+\upsilon = \upsilon_0(1 + \varepsilon X)\frac{P_0}{P}\frac{T}{T_0}, \qquad C_A = C_{A0}\frac{1 - X}{1 + \varepsilon X}\,\frac{P}{P_0}\frac{T_0}{T}
+$$
+
+<LessonFigure src="/img/handbook/ch079/fig-79-2.png" alt="Flow chart of four numbered steps ending in one differential equation" caption="Figure 79.2 — Building the design equation for an isothermal reactor" maxWidth={560} cloze={[[8.8,30.1,17.2,1.8],[8.8,18.1,12.4,1.8],[8.8,67.0,9.9,1.8]]} />
+
+For a first order gas reaction in an isothermal PFR the integral is
+
+$$
+V = \frac{\upsilon_0}{k}\left[(1 + \varepsilon)\ln\frac{1}{1 - X} - \varepsilon X\right]
+$$
+
+:::warning
+Figure 79.2 prints $(1 + \varepsilon X)$ inside the brackets. It must be $(1 + \varepsilon)$: integrate $(1+\varepsilon X)/(1-X)$ to see it.
+:::
+
+<FormulaExplorer preset="hb/ch079/sizing" />
+
+**Example:** $2A + B \to C$ in a CSTR, $-r_A = k C_A^2 C_B$, $k$ = 10 dm⁶/mol²·s, 500 K, 16.4 atm, equimolar feed, 90 % conversion. Then $\delta = -1$, $\varepsilon = -0.5$, $C_{A0}$ = 0.2 mol/dm³, $C_B$ stays at $C_{A0}$, and with $F_{A0}$ = 5 mol/s the volume is about **1700 dm³**. (The handbook uses that feed rate without stating it in the problem.)
+
+<CodeExercise
+  lang="python"
+  title="CSTR volume"
+  prompt={`Write volume(fa0, k, ca0, x) for the reaction above: CA = ca0(1−x)/(1−0.5x), CB = ca0.`}
+  starter={`def volume(fa0, k, ca0, x):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = volume(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'the example', stdin: '5 10 0.2 0.9', equals: '1701.6'},
+    {name: 'half conversion', stdin: '5 10 0.2 0.5', equals: '70.3'},
+    {name: 'smaller feed', stdin: '2 10 0.2 0.8', equals: '180.0'},
+  ]}
+  hint="V = fa0 × x / (k × CA² × CB)."
+  solution={`def volume(fa0, k, ca0, x):
+    ca = ca0 * (1 - x) / (1 - 0.5 * x)
+    return fa0 * x / (k * ca ** 2 * ca0)
+`}
+/>
+
+<LessonFigure src="/img/handbook/ch079/fig-79-3.png" alt="Flow chart for a stirred tank with heat effects, solving mole and energy balances together" caption="Figure 79.3 — Algorithm for a nonisothermal CSTR" maxWidth={460} cloze={[[19.8,30.3,14.1,1.8],[19.8,24.9,9.2,1.8],[19.8,19.5,16.6,1.8]]} />
+
+## 79.2 Pressure drop in reactors
+
+Ignoring pressure drop in a gas phase bed **undersizes** the reactor. The **Ergun** equation gives
+
+$$
+\frac{dP}{dL} = -\frac{G(1-\phi)}{\rho g_c D_p\phi^3}\left[\frac{150(1-\phi)\mu}{D_p} + 1.75G\right] \equiv -\beta_0 \text{ at inlet}
+$$
+
+With $y = P/P_0$ and catalyst weight $W = LA_c(1-\phi)\rho_{cat}$:
+
+$$
+\frac{dy}{dW} = -\frac{\alpha_p}{2y}(1 + \varepsilon X), \qquad \alpha_p = \frac{2\beta_0}{A_c(1-\phi)\rho_{cat}P_0}
+$$
+
+:::warning
+The handbook's expression for $\alpha_p$ is missing the factor 2 that its own $dy/dW = -\alpha_p(1+\varepsilon X)/2y$ requires.
+:::
+
+When $\varepsilon = 0$, $y = \sqrt{1 - \alpha_p W}$. For second order $A \to B$ this integrates to
+
+$$
+\frac{X}{1 - X} = \frac{kC_{A0}^2}{F_{A0}}\left(W - \frac{\alpha_p W^2}{2}\right)
+$$
+
+<CodeExercise
+  lang="python"
+  title="Packed bed with pressure drop"
+  prompt={`Write conversion(k, ca0, fa0, w, alpha) for the second order case above (consistent units).`}
+  starter={`def conversion(k, ca0, fa0, w, alpha):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = conversion(*map(float, input().split()))
+print("none" if r is None else f"{r:.3f}")
+`}
+  tests={[
+    {name: 'no pressure drop', stdin: '10 0.2 5 20 0', equals: '0.615'},
+    {name: 'with pressure drop', stdin: '10 0.2 5 20 0.03', equals: '0.528'},
+    {name: 'twice the catalyst', stdin: '10 0.2 5 40 0.025', equals: '0.615'},
+  ]}
+  hint="Call the right side K; then x = K / (1 + K)."
+  solution={`def conversion(k, ca0, fa0, w, alpha):
+    big = k * ca0 ** 2 / fa0 * (w - alpha * w ** 2 / 2)
+    return big / (1 + big)
+`}
+/>
+
+## 79.3 Multiple reactions
+
+**Parallel** (A → B, A → C), **series** (A → B → C), mixed, and **independent** (A → B, C → D + E). For desired D and undesired U from the same reactants:
+
+$$
+S_{DU} = \frac{r_D}{r_U} = \frac{k_D}{k_U}\,\frac{C_A^{\,a}}{C_B^{\,b}}
+$$
+
+To keep $C_A$ high and $C_B$ low (both exponents positive): a **semibatch** with B fed slowly, a tube with **side streams** of B, or a series of small CSTRs with B split between them.
+
+Selectivity and **yield** have several definitions (ratios of rates, of outlet flows, or product per mole of A consumed), so check which an author uses.
+
+## 79.4 Heat effects
+
+Temperature now varies, so an **energy balance** supplies the second equation relating $X$ and $T$. At steady state
+
+$$
+\dot Q - \dot W_s + \sum F_{i0}H_{i0} - \sum F_iH_i = 0
+$$
+
+Adiabatic, with $\Delta C_P = 0$:
+
+$$
+T = T_0 + \frac{(-\Delta H_R)\,X}{\sum\Theta_i C_{pi}}
+$$
+
+For a first order liquid reaction in a CSTR ($\tau = V/\upsilon_0$) solve both and find where they cross:
+
+$$
+X_{MB} = \frac{\tau A e^{-E/RT}}{1 + \tau A e^{-E/RT}}, \qquad X_{EB} = \frac{\sum\Theta_i C_{pi}(T - T_0)}{-\Delta H_R}
+$$
+
+There can be **three** crossings: multiple steady states.
+
+<FormulaExplorer preset="hb/ch079/steady" />
+
+A PFR with heat exchange needs two coupled equations solved numerically:
+
+$$
+\frac{dT}{dV} = \frac{Ua(T_a - T) + r_A\,\Delta H_R}{F_{A0}C_{P}}, \qquad \frac{dX}{dV} = \frac{-r_A}{F_{A0}}
+$$
+
+## 79.5 Summary
+
+One structure, menu fashion: pick the reactor, rate law and phase, then combine, using an ODE solver when there is no closed form.
+
+<MultipleChoice
+  id="hb079-reaction-engineering"
+  title="Chemical reaction engineering"
+  questions={[
+    {
+      prompt: 'Which step comes right after the mole balance?',
+      choices: ['Combine', 'Rate law', 'Stoichiometry', 'Energy balance'],
+      answer: 1,
+      why: 'Balance, rate law, stoichiometry, combine.',
+      diagram: 'handbook/ch079/algorithm',
+    },
+    {
+      prompt: 'Same conversion, positive order kinetics: which needs less volume?',
+      choices: ['CSTR', 'PFR', 'Both equal', 'Neither can do it'],
+      answer: 1,
+      why: 'A CSTR runs everywhere at the low exit concentration.',
+      diagram: 'handbook/ch079/sizing',
+    },
+    {
+      prompt: '1/C_A against time is a straight line. The order is:',
+      choices: ['0', '1', '2', '3'],
+      answer: 2,
+      why: '1/C_A − 1/C_A0 = kt.',
+      diagram: 'handbook/ch079/order',
+    },
+    {
+      prompt: 'For gas phase 2A + B → C, the volumetric flow as conversion rises:',
+      choices: ['Increases', 'Decreases', 'Is constant', 'Doubles'],
+      answer: 1,
+      why: 'Three moles become one, so ε is negative.',
+      diagram: 'handbook/ch079/epsilon',
+    },
+    {
+      prompt: 'Ignoring pressure drop in a gas phase packed bed gives a reactor that is:',
+      choices: ['Too large', 'Too small', 'Correct', 'Too hot'],
+      answer: 1,
+      why: 'Real concentrations are lower down the bed.',
+      diagram: 'handbook/ch079/drop',
+    },
+    {
+      prompt: 'To favor D when selectivity goes as C_A/C_B:',
+      choices: ['Feed B all at once', 'Add B slowly to A', 'Dilute A', 'Raise C_B'],
+      answer: 1,
+      why: 'Keep B scarce.',
+      diagram: 'handbook/ch079/semibatch',
+    },
+    {
+      prompt: 'An exothermic adiabatic CSTR energy balance and mole balance can cross:',
+      choices: ['Never', 'Only once', 'Up to three times', 'Infinitely often'],
+      answer: 2,
+      why: 'A straight line cuts an S curve in one or three places.',
+      diagram: 'handbook/ch079/steady',
+    },
+  ]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **CSTR** | Continuous stirred tank reactor |
+| **PFR / PBR** | Plug flow / packed bed reactor |
+| **Conversion** | Fraction of the limiting reactant used |
+| **ε** | Volume change factor of a gas reaction |
+| **Ergun equation** | Pressure drop through a packed bed |
+| **Selectivity** | Desired over undesired product |
+| **Steady states** | Operating points satisfying both balances |

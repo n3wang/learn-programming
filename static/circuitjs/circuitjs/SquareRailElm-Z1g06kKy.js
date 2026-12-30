@@ -1,0 +1,1 @@
+import{P as e,o as t}from"./circuitjs-CkcF4Tt3.js";var SquareRailElm=class extends t{constructor(t,n){super(t,n,e.WF_SQUARE)}getDumpClass(){return t}getShortcut(){return 0}};export{SquareRailElm};

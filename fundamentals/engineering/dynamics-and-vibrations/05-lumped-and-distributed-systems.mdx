@@ -1,0 +1,181 @@
+---
+sidebar_position: 5
+title: Lumped versus Distributed Parameter Systems
+---
+
+> Study notes on Chapter 16 of *The Engineering Handbook* (second edition) — "Lumped versus Distributed Parameter Systems". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Real structures have mass spread everywhere. You can keep it that way, or gather it up. The three standard methods differ in exactly that:
+
+| Method | Member mass | Equations of motion satisfied | Character |
+|---|---|---|---|
+| **Continuous mass** | Distributed | At every point | Accurate, but the matrix depends on $\omega$ |
+| **Consistent mass** | Spread using **static** deflection shapes | At the joints | Simple, fairly approximate, full mass matrix |
+| **Lumped mass** | Concentrated at joints; members are massless springs | At the joints | Simplest, diagonal mass matrix |
+
+## 16.1 Procedure of analysis
+
+Each member of a frame has a centre-line displacement with four independent parts: axial, two bending planes and twist. With separable variables, $\{a_o(y,t)\} = [N(y)]\{d\}f(t)$: **shape functions** times joint displacements times a time factor. Strains, stresses, then strain and kinetic energy go into Lagrange's equation and give the member equation
+
+$$
+[k]\{d\}f(t) + [c]\{d\}\dot f(t) + [m]\{d\}\ddot f(t) = \{P_o\}f_e(t)
+$$
+
+<LessonFigure src="/img/handbook/ch016/fig-16-1.png" alt="A space-frame member with its twelve end displacements and forces in local and global axes" caption="Figure 16.1 — The twelve end displacements of a space-frame member" maxWidth={400} />
+
+For free vibration it splits into a space part, $([k] - \omega^2[m])\{d\} = 0$, and a time part $\ddot f + 2\nu\omega\dot f + \omega^2 f = 0$.
+
+## 16.2 Continuous mass matrix
+
+<LessonFigure src="/img/handbook/ch016/fig-16-2.png" alt="A slice of a member with axial forces on its faces and resistance from the surrounding medium" caption="Figure 16.2 — Axial force member" maxWidth={360} />
+
+<LessonFigure src="/img/handbook/ch016/fig-16-3.png" alt="A slice of a member with shears and moments on its faces and soil pressure below" caption="Figure 16.3 — Bending member" maxWidth={360} />
+
+Solve the differential equation of a member exactly:
+
+$$
+\text{axial: } Y'' + \alpha^2Y = 0 \qquad\qquad \text{bending: } Z'''' + 2k^2Z'' - \beta^4 Z = 0
+$$
+
+with $2k^2 = P/EI$ (compression positive) and $\beta^4$ containing $\omega^2 m/EI$. The shape functions are sines, cosines and hyperbolics of $\omega$, so the **dynamic stiffness matrix** $[k_{dyn}] = [k] - \omega^2[m]$ is a transcendental function of frequency. Its first terms in a power series are exactly the consistent $[k]$ and $[m]$.
+
+## 16.3 and 16.4 Consistent and lumped mass
+
+The consistent method borrows the static shapes. With $\eta = y/l$, axial displacement is $(1-\eta,\ \eta)$ and bending uses cubics. For an axial member of mass $mL$ the two mass matrices are *(standard results, added here)*:
+
+$$
+[m]_{consistent} = \frac{mL}{6}\begin{bmatrix}2 & 1\\1 & 2\end{bmatrix}\qquad [m]_{lumped} = \frac{mL}{2}\begin{bmatrix}1 & 0\\0 & 1\end{bmatrix}
+$$
+
+Both use the same static stiffness. For a rod fixed at one end, split into $n$ equal elements, the first frequency compares with the exact $\tfrac{\pi}{2}\tfrac{c}{L}$ like this *(a worked case added here)*: lumped mass comes in **low**, consistent mass **high**, and both converge.
+
+<FormulaExplorer preset="hb/ch016/rod" />
+
+<CodeExercise
+  lang="python"
+  title="One element, two answers"
+  prompt={`A fixed-free rod is modelled as a single element of length L with wave speed c = sqrt(E/rho). Write first_freqs(c, L) returning (lumped, consistent) first natural frequencies in rad/s. Stiffness is EA/L; the free-end mass is m L/2 (lumped) or m L/3 (consistent).`}
+  starter={`import math
+
+def first_freqs(c, L):
+    # TODO: omega = sqrt(k / mass), with k = EA/L and m = rho*A
+    return 0.0, 0.0
+`}
+  wrapSuffix={`
+a, b = first_freqs(*map(float, input().split()))
+print(f"{a:.1f} {b:.1f}")
+`}
+  tests={[
+    {name: 'unit rod', stdin: '1000 1', equals: '1414.2 1732.1'},
+    {name: 'steel bar 2 m', stdin: '5000 2', equals: '3535.5 4330.1'},
+  ]}
+  hint="EA/L divided by rho A L / 2 is 2 c²/L²."
+  solution={`import math
+
+def first_freqs(c, L):
+    return math.sqrt(2) * c / L, math.sqrt(3) * c / L
+`}
+/>
+
+## 16.5 and 16.6 Vibration of frames
+
+Assemble member matrices into structure matrices and solve
+
+$$
+([K] - \omega^2[M])\{D\} = 0
+$$
+
+for frequencies and mode shapes. For forced vibration, the **orthogonality** of the modes turns $n$ coupled equations into $n$ separate single-variable ones; each mode's share is its **participation factor**. For a periodic load you can also solve directly.
+
+## 16.7 Practical points
+
+Any frequency can be written $\omega = C\sqrt{EI_j/(m_j l_j^4)}$. The parameter $C$ is unchanged if every member property is scaled by the same factor, though $\omega$ changes.
+
+| Thickness / span $\gamma$ | Member | What matters |
+|---|---|---|
+| about 1/100 | **Cable** | Bending negligible |
+| about 1/10 | **Thin member** | Axial force, torsion and bending |
+| about 1 | **Deep beam** | Shear and rotary inertia too |
+
+The **additional effects** are varying section, member axial force, shear, rotary inertia and an elastic surrounding medium.
+
+## 16.8 Without additional effects
+
+<LessonFigure src="/img/handbook/ch016/fig-16-4.png" alt="A cantilever modelled with one, two, three and five elements under a tip load" caption="Figure 16.4 — The same cantilever with 1, 2, 3 and 5 elements" maxWidth={620} />
+
+First natural frequency of the 15 ft cantilever (rad/s), from the handbook:
+
+| Elements | Lumped | Consistent |
+|---|---|---|
+| 1 | 66.2 | 95.41 |
+| 2 | 85.3 | 94.97 |
+| 3 | 90.5 | 94.97 |
+| 5 | 93.3 | 94.97 |
+
+The continuous-mass value is 95.08 with a single element. Lumped mass improves steadily with more elements; consistent mass is already good with two.
+
+<LessonFigure src="/img/handbook/ch016/fig-16-5.png" alt="A three-storey steel frame with distributed floor weights and lateral loads" caption="Figure 16.5 — The three-storey frame example" maxWidth={620} />
+
+On the three-storey frame all three methods agree well for ordinary and heavy beams. With very thin beams ($I_b$ at 1% of the real value) lumped and consistent mass become rough.
+
+## 16.9 With additional effects
+
+<LessonFigure src="/img/handbook/ch016/fig-16-6.png" alt="A pile element with axial forces and skin friction varying with depth" caption="Figure 16.6 — Axial element with soil resistance" maxWidth={340} />
+
+<LessonFigure src="/img/handbook/ch016/fig-16-7.png" alt="A pile element with shear, moment, axial force and soil pressure" caption="Figure 16.7 — Bending element with soil and axial force" maxWidth={400} />
+
+The soil's resistance varies with depth, roughly $C_s = k_L(y/L)^n$ in cohesive soils and $C_s = k(y/d)$ in cohesionless ones.
+
+<LessonFigure src="/img/handbook/ch016/fig-16-8.png" alt="A three-element cantilever carrying an axial force as well as the tip load" caption="Figure 16.8 — Cantilever with a static axial force" maxWidth={420} />
+
+<LessonFigure src="/img/handbook/ch016/fig-16-9.png" alt="First frequency ratio falling to zero as the axial load approaches the critical load, for the three methods" caption="Figure 16.9 — Effect of member axial force" maxWidth={400} />
+
+The natural frequency **falls as compression rises** and reaches zero at the buckling load. With axial force the lumped and consistent methods give small changes in storey sway, and put the first buckling mode as a sway growing up the building; the continuous method finds it between the base and the first floor. Offshore platforms combine all these effects with soil–structure interaction.
+
+<MultipleChoice
+  id="hb016-lumped"
+  title="Lumped and distributed models"
+  questions={[
+    {
+      prompt: 'In the lumped mass method, the members are treated as:',
+      choices: ['Rigid masses', 'Massless springs', 'Exact continua', 'Dampers'],
+      answer: 1,
+      why: 'All mass sits at the joints; members only provide stiffness.',
+      diagram: 'handbook/ch016/lumped',
+    },
+    {
+      prompt: 'The consistent mass method assumes the shape of each vibrating member is:',
+      choices: ['Its exact dynamic mode', 'Its static deflection shape', 'A straight line always', 'A sine wave always'],
+      answer: 1,
+      why: 'Static shape functions give both stiffness and a full mass matrix.',
+      diagram: 'handbook/ch016/shapes',
+    },
+    {
+      prompt: 'Refining a lumped-mass cantilever from one element to five makes the first frequency:',
+      choices: ['Fall towards the exact value', 'Rise towards the exact value', 'Stay fixed', 'Oscillate'],
+      answer: 1,
+      why: '66, 85, 90, 93 rad/s against an exact 95.',
+      diagram: 'handbook/ch016/converge',
+    },
+    {
+      prompt: 'A column under growing compression has a natural frequency that:',
+      choices: ['Rises', 'Is unaffected', 'Falls to zero at the buckling load', 'Doubles'],
+      answer: 2,
+      why: 'Compression softens the member; at the critical load it has no restoring stiffness.',
+      diagram: 'handbook/ch016/column',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch016/fig-16-1.png", "caption": "A space-frame member with its twelve end displacements and forces in local and global axes."}, {"src": "/img/handbook/ch016/fig-16-2.png", "caption": "A slice of a member with axial forces on its faces and resistance from the surrounding medium."}, {"src": "/img/handbook/ch016/fig-16-3.png", "caption": "A slice of a member with shears and moments on its faces and soil pressure below."}, {"src": "/img/handbook/ch016/fig-16-4.png", "caption": "A cantilever modelled with one, two, three and five elements under a tip load."}, {"src": "/img/handbook/ch016/fig-16-5.png", "caption": "A three-storey steel frame with distributed floor weights and lateral loads."}, {"src": "/img/handbook/ch016/fig-16-6.png", "caption": "A pile element with axial forces and skin friction varying with depth."}, {"src": "/img/handbook/ch016/fig-16-7.png", "caption": "A pile element with shear, moment, axial force and soil pressure."}, {"src": "/img/handbook/ch016/fig-16-8.png", "caption": "A three-element cantilever carrying an axial force as well as the tip load."}, {"src": "/img/handbook/ch016/fig-16-9.png", "caption": "First frequency ratio falling to zero as the axial load approaches the critical load, for the three methods."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Shape function** | Assumed or exact displacement within a member for unit joint displacements |
+| **Stiffness coefficient** $K_{ij}$ | Force at freedom $i$ per unit displacement at $j$, others held at zero |
+| **Dynamic stiffness matrix** | $[k] - \omega^2[m]$, frequency dependent |
+| **Participation factor** | Share of a mode in the forced response |

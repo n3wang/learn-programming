@@ -1,0 +1,202 @@
+---
+sidebar_position: 5
+title: Structural Steel
+---
+
+> Study notes on Chapter 29 of *The Engineering Handbook* (second edition) — "Structural Steel". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Steel frames buildings and bridges, mostly with **hot-rolled shapes**, sometimes plate built-ups.
+
+<LessonFigure src="/img/handbook/ch029/fig-29-1.png" alt="Four steel cross sections shaped like an I with wide flanges, an I with narrow flanges, a C and an L" caption="Figure 29.1 — Standard hot-rolled shapes" maxWidth={420} cloze={[[2.7,78.4,13.3,9.5],[28.6,78.4,21.2,9.5],[62.5,78.4,9.5,9.5],[86.9,78.4,6.7,9.5]]} />
+
+| Grade | $F_y$ (ksi) | $F_u$ (ksi) |
+|---|---|---|
+| A36 | 36 (today often near 50) | 58–80 |
+| A572 Gr 50, A992 | 50 | 65 |
+
+| Design method | Check |
+|---|---|
+| **Allowable stress (ASD)** | Service stress below an allowable stress |
+| **LRFD** | $\sum \gamma_iQ_i \le \phi R_n$: factored loads within design strength |
+| **Plastic** | Factored loads within the collapse-mechanism load |
+
+## 29.1 Members
+
+### Tension
+
+Two **limit states**, each with its own resistance factor:
+
+$$
+\phi_tP_n = 0.90F_yA_g \;\;\text{(yield, gross section)} \qquad \phi_tP_n = 0.75F_uA_e \;\;\text{(fracture, net section)}
+$$
+
+$A_e = UA_n$ (bolted) or $UA_g$ (welded). The factor $U < 1$ covers **shear lag**: parts of the section that are not connected carry less.
+
+**Block shear** tears a piece out, shearing along one face and pulling apart on another.
+
+<LessonFigure src="/img/handbook/ch029/fig-29-2.png" alt="An angle welded or bolted to a gusset plate, with a block of material torn out along two paths" caption="Figure 29.2 — Block shear" maxWidth={360} />
+
+**Worked example** (A36, $D = 30$, $L = 90$ kips): $P_u = 1.2(30) + 1.6(90) = 180$ kips, so $A_g \ge 5.56$ in² and, for fracture, $A_e \ge 4.14$ in². An L5 × 3½ × ¾ with $A_g = 5.82$ and $U = 0.85$ gives $A_e = 4.95$ in²: it works.
+
+<FormulaExplorer preset="hb/ch029/tension" />
+
+<CodeExercise
+  lang="python"
+  title="Tension design strength"
+  prompt={`Write tension(Fy, Fu, Ag, U) for a welded member: the smaller of the two design strengths (kips).`}
+  starter={`def tension(Fy, Fu, Ag, U):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = tension(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'the example angle', stdin: '36 58 5.82 0.85', equals: '188.6'},
+    {name: 'poorly connected', stdin: '50 65 10 0.75', equals: '365.6'},
+    {name: 'fully connected', stdin: '36 58 4 1', equals: '129.6'},
+  ]}
+  hint="min of 0.90 Fy Ag and 0.75 Fu U Ag."
+  solution={`def tension(Fy, Fu, Ag, U):
+    return min(0.90 * Fy * Ag, 0.75 * Fu * U * Ag)
+`}
+/>
+
+### Compression
+
+A slender pinned column follows Euler:
+
+$$
+P_n = \frac{\pi^2EI}{L^2} \qquad F_{cr} = \frac{\pi^2E}{(L/r)^2}
+$$
+
+$L/r$ is the **slenderness ratio** ($KL/r$ for other end conditions) and $I$, $r$ are taken about the weak axis. *(The handbook labels the second expression $P_n$; it is a stress.)* AISC uses a modified Euler curve for slender members, an empirical one for stocky members, and $\phi_c = 0.85$.
+
+Other modes: **torsional**, **flexural-torsional** (unsymmetrical shapes) and **local** buckling.
+
+### Beams
+
+Design strength $\phi_bM_n$ with $\phi_b = 0.90$. Limit states:
+
+- **Plastic moment** $M_p$: the whole section at yield
+- **Lateral-torsional buckling**: the compression side escapes sideways and the beam twists
+- **Flange** or **web local buckling**
+
+A **compact** shape with close enough lateral bracing (short **unbraced length**) reaches $M_n = M_p$. Also check shear, and deflections under **service** loads.
+
+**Plate girders** are welded built-up members with slender webs. Shear often governs; after the web buckles, **tension-field action** still carries load between stiffeners.
+
+<LessonFigure src="/img/handbook/ch029/fig-29-3.png" alt="Cross section and side view of a deep welded girder with vertical plates along its web" caption="Figure 29.3 — Plate girder details" maxWidth={480} cloze={[[10.9,3.6,8.1,5.6],[14.3,93.9,8.1,5.6],[22.9,8.4,5.6,5.6],[47.1,14.2,21.7,5.6],[87.8,36.2,9.1,5.6],[87.8,42.1,9.2,5.6],[67.8,61.5,18.3,5.6]]} />
+
+### Beam-columns
+
+$$
+\frac{P_u}{\phi_cP_n} + \frac{M_u}{\phi_bM_n} \le 1.0
+$$
+
+(AISC has two versions, for small and large axial load, each with both bending axes.) Axial load acting on the deflected shape adds moment, handled by **amplification**: $M_u = B_1M_{nt} + B_2M_{lt}$, for no-sway and sway parts ($M_{lt} = 0$ in braced frames). A second-order analysis already includes it.
+
+## 29.2 Connections
+
+Bolts or welds; rivets are no longer used new.
+
+**Bolts:** common A307 for light duty; high-strength A325 and A490. $\phi R_n = 0.75F_nA_b$ in shear or tension, plus a **bearing** check on the connected plate. High-strength bolts are **snug tight** or **fully tensioned** (about 70 % of ultimate); the latter allows **slip-critical** joints, required under impact or fatigue.
+
+**Welds:** E70 or E80 electrodes; **groove** or **fillet**. A fillet fails in shear on its **throat**:
+
+$$
+\phi R_n = 0.75\,(0.707\,wL)\,F_W, \qquad F_W = 0.6F_{EXX}
+$$
+
+<LessonFigure src="/img/handbook/ch029/fig-29-4.png" alt="Cross section of a corner weld joining two lapped plates, with its idealised triangle" caption="Figure 29.4 — Fillet weld" maxWidth={360} cloze={[[14.7,93.6,4.8,4.1],[84.3,40.6,12.8,4.1],[72.7,10.7,15.4,4.1]]} />
+
+Welding in the shop and bolting in the field is usually cheapest.
+
+<CodeExercise
+  lang="python"
+  title="Fillet weld strength"
+  prompt={`Write weld(w, L, Fexx): design strength in kips for leg size w and length L in inches.`}
+  starter={`def weld(w, L, Fexx):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = weld(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'quarter inch E70', stdin: '0.25 10 70', equals: '55.7'},
+    {name: 'half inch E80', stdin: '0.5 6 80', equals: '76.4'},
+  ]}
+  hint="The throat is 0.707 w."
+  solution={`def weld(w, L, Fexx):
+    return 0.75 * 0.707 * w * L * 0.6 * Fexx
+`}
+/>
+
+## 29.3 Composite construction
+
+A concrete slab and steel beams act together through welded **shear connectors** (headed studs): part of the slab becomes an extra compression flange. Compact web: use the fully plastic state (concrete at $0.85f'_c$); otherwise first yield of the steel. Deflections use the **transformed section**. **Composite columns** are encased shapes or concrete-filled tubes.
+
+## 29.4 Computer applications
+
+Programs analyse indeterminate frames and check members against AISC; with second-order analysis the $B_1$, $B_2$ factors are unnecessary.
+
+<MultipleChoice
+  id="hb029-steel"
+  title="Structural steel"
+  questions={[
+    {
+      prompt: 'Dead load 30 kips and live load 90 kips. The factored tension is:',
+      choices: ['120 kips', '144 kips', '180 kips', '192 kips'],
+      answer: 2,
+      why: '1.2 × 30 + 1.6 × 90.',
+      diagram: 'handbook/ch029/factors',
+    },
+    {
+      prompt: 'An angle joined by only one leg has a reduced effective area because of:',
+      choices: ['Block shear', 'Shear lag', 'Local buckling', 'Tension-field action'],
+      answer: 1,
+      why: 'Stress has to flow across into the unconnected leg.',
+      diagram: 'handbook/ch029/shearlag',
+    },
+    {
+      prompt: 'What stops lateral-torsional buckling of a beam?',
+      choices: ['A higher yield stress', 'Closer lateral bracing', 'Bigger bolts', 'More dead load'],
+      answer: 1,
+      why: 'Shortening the unbraced length lets the beam reach Mp.',
+      diagram: 'handbook/ch029/ltb',
+    },
+    {
+      prompt: 'The critical plane of a fillet weld of leg w has width:',
+      choices: ['w', '1.414 w', '0.707 w', '0.5 w'],
+      answer: 2,
+      why: 'The height of a right isosceles triangle from its corner.',
+      diagram: 'handbook/ch029/throat',
+    },
+    {
+      prompt: 'A joint under fatigue loading calls for:',
+      choices: ['Snug-tight common bolts', 'Fully tensioned slip-critical bolts', 'Rivets', 'Studs'],
+      answer: 1,
+      why: 'Slip must be prevented.',
+      diagram: 'handbook/ch029/slip',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch029/fig-29-1.png", "caption": "Four steel cross sections shaped like an I with wide flanges, an I with narrow flanges, a C and an L."}, {"src": "/img/handbook/ch029/fig-29-2.png", "caption": "An angle welded or bolted to a gusset plate, with a block of material torn out along two paths."}, {"src": "/img/handbook/ch029/fig-29-3.png", "caption": "Cross section and side view of a deep welded girder with vertical plates along its web."}, {"src": "/img/handbook/ch029/fig-29-4.png", "caption": "Cross section of a corner weld joining two lapped plates, with its idealised triangle."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Limit state** | Failure condition that sets a strength |
+| **Resistance factor $\phi$** | Reduction applied to nominal strength |
+| **Shear lag** | Loss from unconnected parts of a section |
+| **Block shear** | A block tears out by shear and tension |
+| **Compact section** | Yields fully before local buckling |
+| **Tension field** | Diagonal tension in a buckled girder web |
+| **Shear connector** | Stud tying slab to beam |

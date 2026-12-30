@@ -10,6 +10,7 @@ import ExerciseSet, {Exercise} from '@site/src/components/ExerciseSet';
 import TranslatableParagraph from '@site/src/components/Translate/TranslatableParagraph';
 import BlockArrowScroll from '@site/src/components/BlockArrowScroll';
 import LessonFigure from '@site/src/components/LessonFigure';
+import CircuitSim from '@site/src/components/CircuitSim';
 import Hl from '@site/src/components/Hl';
 import PracticeTable from '@site/src/components/PracticeTable';
 import {VarMath, VarText, VarKey} from '@site/src/components/lesson/VarMath';
@@ -119,6 +120,7 @@ export default {
     StudentWorkGallery,
     BlockArrowScroll,
     LessonFigure,
+    CircuitSim,
     Hl,
     VarMath,
     VarText,

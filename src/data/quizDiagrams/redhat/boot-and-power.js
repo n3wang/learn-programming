@@ -3,7 +3,13 @@ import {t, box, line, arrow, curve, cross, tick, dot, person, lock, key, disk, f
 export default {
   'boot-order': {
     hook: 'Each stage loads the next: Firmware, GRUB, Kernel, Initramfs, Systemd.',
-    draw: (p) => p.steps(['Firmware\ntests hardware,\npicks boot disk', 'GRUB\nloads kernel\n+ initramfs', 'Kernel\nunpacks the\ninitramfs', 'Initramfs\nmounts the\nreal root', 'systemd\nstarts the\ndefault target']),
+    draw: (p) => p.steps([
+      ['Firmware\ntests hardware,\npicks boot disk', 'chip'],
+      ['GRUB\nloads kernel\n+ initramfs', 'list'],
+      ['Kernel\nunpacks the\ninitramfs', 'unpack'],
+      ['Initramfs\nmounts the\nreal root', 'plug'],
+      ['systemd\nstarts the\ndefault target', 'play'],
+    ]),
   },
   'emergency-target': {
     hook: 'emergency = the bare minimum: / read-only and a shell.',

@@ -10,7 +10,11 @@ import {
     slugifyAnchor,
 } from '@site/src/components/codeWorkspace/drafts';
 import defaultSourceFilename from '@site/src/components/codeWorkspace/defaultSourceFilename';
-import {SHORTCUT_ATTR, pickShortcutTarget} from '@site/src/components/codeWorkspace/shortcutTarget';
+import {
+    SHORTCUT_ATTR,
+    isIdleOwner,
+    pickShortcutTarget,
+} from '@site/src/components/codeWorkspace/shortcutTarget';
 import SplitPanes from '@site/src/components/codeWorkspace/SplitPanes';
 import HelpModal from '@site/src/components/codeWorkspace/HelpModal';
 import {noTranslateClass} from '@site/src/components/codeWorkspace/noTranslate';
@@ -124,6 +128,12 @@ function buildProgram(lang, code, wrapPrefix, wrapSuffix) {
     return program;
 }
 
+const SHORTCUTS = {
+    run: {label: 'Run', mac: ['⌘', 'Enter'], other: ['Ctrl', 'Enter']},
+    tests: {label: 'Tests', mac: ['⌥', 'Enter'], other: ['Alt', 'Enter']},
+    full: {label: 'Full screen on / off', mac: ['⌥', '⇧', 'F'], other: ['Alt', 'Shift', 'F']},
+};
+
 /** Interactive practice exercise with hidden tests (and optional hint/solution). */
 export default function CodeExercise({
     title = 'Practice',
@@ -188,12 +198,17 @@ export default function CodeExercise({
 
     const {code, setCode, saveLabel, reset} = useCodeDraft(draftId, starter, '', practiceMeta);
 
-    const [checking, setChecking] = useState(false);
+    // What is executing now ('run' | 'tests' | null) and what the side panel shows.
+    const [busy, setBusy] = useState(null);
+    const [view, setView] = useState('tests');
     const [results, setResults] = useState(null);
+    const [runOutput, setRunOutput] = useState(null);
     const [split, setSplit] = useState(false);
     const [help, setHelp] = useState(null);
     const [fullScreen, setFullScreen] = useState(false);
     const shellRef = useRef(null);
+    const busyRef = useRef(false);
+    const actionsRef = useRef({});
 
     const closeHelp = useCallback(() => setHelp(null), []);
     const toggleFullScreen = useCallback(() => setFullScreen((on) => !on), []);
@@ -209,31 +224,97 @@ export default function CodeExercise({
 
     useEffect(() => {
         const onKeyDown = (event) => {
-            const isShortcut =
+            const fullScreenKey =
                 event.altKey &&
                 event.shiftKey &&
                 !event.ctrlKey &&
                 !event.metaKey &&
                 (event.code === 'KeyF' || String(event.key).toLowerCase() === 'f');
-            if (!isShortcut) return;
+            const enter = event.key === 'Enter' && !event.shiftKey;
+            const runKey = enter && (event.ctrlKey || event.metaKey) && !event.altKey;
+            const testsKey = enter && event.altKey && !event.ctrlKey && !event.metaKey;
+            if (!fullScreenKey && !runKey && !testsKey) return;
 
             const shell = shellRef.current;
             if (!shell || pickShortcutTarget(event) !== shell) return;
+            // Leave Enter alone on links and buttons elsewhere on the page.
+            if (enter && !shell.contains(event.target) && !isIdleOwner(event, shell)) return;
 
+            // Capture phase: beat CodeMirror, so the chords work while typing.
             event.preventDefault();
             // Other blocks listen on window too; only one may react per press.
             event.stopImmediatePropagation();
-            if (!event.repeat) toggleFullScreen();
+            if (event.repeat) return;
+            if (fullScreenKey) toggleFullScreen();
+            else if (runKey) actionsRef.current.run?.();
+            else actionsRef.current.check?.();
         };
         window.addEventListener('keydown', onKeyDown, true);
         return () => window.removeEventListener('keydown', onKeyDown, true);
     }, [toggleFullScreen]);
 
-    const check = useCallback(async () => {
+    const execute = useCallback(
+        (program, stdin) =>
+            fetchPistonExecute(resolvePistonExecuteUrl(api, siteConfig), {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    language: lang,
+                    version,
+                    stdin,
+                    files: [{name: fileName, content: program}],
+                    run_timeout: 20000,
+                    run_cpu_time: 15000,
+                }),
+            }),
+        [api, siteConfig, lang, version, fileName]
+    );
+
+    // Run: execute the program once and show what it prints. Nothing is graded.
+    const run = useCallback(async () => {
+        if (busyRef.current) return;
+        busyRef.current = true;
         setSplit(true);
-        setChecking(true);
+        setView('output');
+        setBusy('run');
+        setRunOutput(null);
+        let next;
+        try {
+            const program = buildProgram(lang, code, wrapPrefix, wrapSuffix);
+            const res = await execute(program, tests[0]?.stdin ?? '');
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                next = {text: 'API error: ' + (err.message || res.statusText), error: true};
+            } else {
+                const data = await res.json();
+                const output = collectOutput(data);
+                const signal = data.run?.signal;
+                let note = '';
+                if (output.compileFailed) note = 'Did not compile.';
+                else if (signal) note = `Stopped by ${signal} (crash, time limit or memory limit).`;
+                else if (output.exitCode) note = `Exited with code ${output.exitCode}.`;
+                // Piston can echo compiler errors into the run stage; show them once.
+                const text = output.compileFailed
+                    ? data.compile.stderr || data.compile.stdout || output.text
+                    : output.text;
+                next = {text, note, error: Boolean(note)};
+            }
+        } catch (e) {
+            next = {text: 'Could not reach Piston: ' + e.message, error: true};
+        }
+        setRunOutput(next);
+        setBusy(null);
+        busyRef.current = false;
+    }, [execute, lang, code, wrapPrefix, wrapSuffix, tests]);
+
+    // Tests: source checks, then every test case.
+    const check = useCallback(async () => {
+        if (busyRef.current || !plannedTotal) return;
+        busyRef.current = true;
+        setSplit(true);
+        setView('tests');
+        setBusy('tests');
         setResults(null);
-        const endpoint = resolvePistonExecuteUrl(api, siteConfig);
         const next = [];
         const program = buildProgram(lang, code, wrapPrefix, wrapSuffix);
 
@@ -250,18 +331,7 @@ export default function CodeExercise({
 
             if (!failed) {
                 for (const test of tests) {
-                    const res = await fetchPistonExecute(endpoint, {
-                        method: 'POST',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({
-                            language: lang,
-                            version,
-                            stdin: test.stdin ?? '',
-                            files: [{name: fileName, content: program}],
-                            run_timeout: 20000,
-                            run_cpu_time: 15000,
-                        }),
-                    });
+                    const res = await execute(program, test.stdin ?? '');
 
                     if (!res.ok) {
                         const err = await res.json().catch(() => ({}));
@@ -312,7 +382,8 @@ export default function CodeExercise({
         }
 
         setResults(next);
-        setChecking(false);
+        setBusy(null);
+        busyRef.current = false;
         const passedCount = next.filter((r) => r.pass).length;
         const total = sourceChecks.length + tests.length;
         if (total > 0 && passedCount === total) {
@@ -331,7 +402,9 @@ export default function CodeExercise({
                 revealSegment(heading || anchor || hash, flagSegment);
             }
         }
-    }, [api, siteConfig, tests, sourceChecks, wrapPrefix, wrapSuffix, lang, version, fileName, code, draftId, title, pathname, chapter, starter, hash, flagSegment, heading, anchor]);
+    }, [execute, plannedTotal, tests, sourceChecks, wrapPrefix, wrapSuffix, lang, code, draftId, title, pathname, chapter, starter, hash, flagSegment, heading, anchor]);
+
+    actionsRef.current = {run, check};
 
     const passed = results?.filter((r) => r.pass).length ?? 0;
     const ran = results?.length ?? 0;
@@ -342,6 +415,7 @@ export default function CodeExercise({
     const handleReset = () => {
         reset();
         setResults(null);
+        setRunOutput(null);
         setSplit(false);
     };
 
@@ -392,8 +466,11 @@ export default function CodeExercise({
                 practice
                 filename={fileName}
                 saveLabel={saveLabel}
-                running={checking}
-                onRun={check}
+                running={busy === 'run'}
+                onRun={run}
+                testing={busy === 'tests'}
+                onRunTests={plannedTotal ? check : undefined}
+                shortcuts={[SHORTCUTS.run, ...(plannedTotal ? [SHORTCUTS.tests] : []), SHORTCUTS.full]}
                 onReset={handleReset}
                 fullScreen={fullScreen}
                 onToggleFullScreen={toggleFullScreen}
@@ -409,7 +486,24 @@ export default function CodeExercise({
                         disablePaste={disablePaste}
                     />
                 </div>
-                {split ? (
+                {split && view === 'output' ? (
+                    <div className={chrome.side}>
+                        <div className={chrome.sideHead}>Output</div>
+                        {runOutput?.note ? (
+                            <div className={`${chrome.score} ${chrome.scoreFail}`}>{runOutput.note}</div>
+                        ) : null}
+                        <pre
+                            className={noTranslateClass(
+                                chrome.output,
+                                runOutput?.error ? chrome.outputError : '',
+                                runOutput?.text ? '' : chrome.outputEmpty
+                            )}
+                            translate="no"
+                        >
+                            {runOutput ? runOutput.text || '(no output)' : 'Running…'}
+                        </pre>
+                    </div>
+                ) : split ? (
                     <div className={chrome.side}>
                         <div className={chrome.sideHead}>Tests</div>
                         {results ? (

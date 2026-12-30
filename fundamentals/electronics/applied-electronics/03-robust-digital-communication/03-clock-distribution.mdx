@@ -1,0 +1,132 @@
+---
+sidebar_position: 3
+title: "3.3 Clock Distribution and Timing Skew"
+sidebar_label: "3.3 Clock distribution"
+---
+
+Below about 1 MHz, handing a clock around is easy. With higher frequency, longer runs and more destinations, check signal quality, **jitter** (timing that wobbles) and **skew** (arrival at different times).
+
+## Compare everything with the period
+
+Two common clocks show why one rule does not fit all: a 32.768 kHz real-time clock (RTC), whose period is 30.5 µs, and the 100 MHz PCI Express reference, whose period is 10 ns.
+
+| | RTC, 32.768 kHz | PCIe, 100 MHz |
+|---|---|---|
+| 5 ns clock buffer delay | 0.016 % of a period | 50 % |
+| 50 cm of trace, about 3 ns | 0.01 % | 30 % |
+| Rise time, allowing 5 % of a period | under 1.5 µs | under 0.5 ns |
+| Transmission line needed | usually not | beyond about 4 cm |
+
+The same delay is invisible to one and ruinous to the other.
+
+:::note
+Very slow edges are not free either. Many logic inputs become unstable (**metastable**) on a slow transition, so check the slowest edge a data sheet allows, or use an input with hysteresis.
+:::
+
+<FormulaExplorer preset="aeeClockSkew" />
+
+## Cleaning up a clock tree
+
+Loads add up. Logic families describe it as **fan-out** (what an output can drive) against **standard loads** (what each input presents).
+
+<LessonFigure src="/img/applied-electronics/fig-3-15.png" alt="A clock fanned out with no plan" caption="Figure 3.15: A clock fanned out with no plan" maxWidth={560} />
+
+Nine loads, long wandering traces and a long stub. Removing the branch and terminating two separate lines is better:
+
+<LessonFigure src="/img/applied-electronics/fig-3-16.png" alt="Two clean lines from one buffer" caption="Figure 3.16: Two clean lines from one buffer" maxWidth={560} cloze={[[50.9,1.0,20.2,8.0],[58.7,53.5,15.8,7.8]]} />
+
+There are still things to check: the total load on the one driver, interaction between the two lines where they meet, and skew between the three groups. A clock buffer with several outputs solves most of it:
+
+<LessonFigure src="/img/applied-electronics/fig-3-17.png" alt="One buffer per line" caption="Figure 3.17: One buffer per line" maxWidth={640} />
+
+Buffers are available with output-to-output skew under 100 ps, or under 10 ps for LVDS types.
+
+## Do the lengths need matching?
+
+Turn the length difference into a time and compare it with the period. If it matters, make the shorter routes wiggle (**serpentine** traces) until the delays agree:
+
+<LessonFigure src="/img/applied-electronics/fig-3-18.png" alt="A meander that adds length" caption="Figure 3.18: A meander that adds length" maxWidth={200} />
+
+Serpentines take space and are often unnecessary, especially when everything ends inside one FPGA.
+
+Delay can also be added on purpose, with gates or an RC network. Gate delay varies from part to part; an RC delay is steadier but should stay under 10 % of the period. Avoid deliberate delays without a strong reason. To make a buffered clock arrive **earlier**, use a **zero-delay buffer**, which regenerates the clock with a phase-locked loop (**PLL**).
+
+<LessonFigure src="/img/applied-electronics/fig-3-19.png" alt="Ways to move a clock edge in time" caption="Figure 3.19: Ways to move a clock edge in time" maxWidth={640} cloze={[[6.6,0.7,19.6,7.2],[54.4,1.4,17.2,7.7],[5.1,33.1,31.8,6.9],[18.7,72.6,7.2,5.9],[15.4,93.6,27.5,6.4],[83.8,53.1,12.6,7.9]]} />
+
+In noisy surroundings or at high frequency, send the clock differentially with matched termination, as PCI Express does:
+
+<LessonFigure src="/img/applied-electronics/fig-3-20.png" alt="A clock distributed over pairs" caption="Figure 3.20: A clock distributed over pairs" maxWidth={640} />
+
+<CodeExercise
+  lang="python"
+  title="Does this trace need balancing?"
+  prompt={`Input: clock frequency in MHz, extra trace length in cm, and the largest skew you accept as a percentage of the period. Use 60 ps per cm. Print the skew as a percentage with two decimals, then "balance" if it exceeds the limit or "ignore" otherwise.`}
+  starter={`def skew_check(mhz, extra_cm, limit):\n    pass\n`}
+  wrapSuffix={`\nimport sys\nprint(skew_check(*map(float, sys.stdin.read().split())))\n`}
+  tests={[
+    {name: 'PCIe clock, 50 cm', stdin: '100 50 10', equals: '30.00% balance'},
+    {name: 'real-time clock, 50 cm', stdin: '0.032768 50 10', equals: '0.01% ignore'},
+    {name: '25 MHz, 10 cm', stdin: '25 10 5', equals: '1.50% ignore'},
+  ]}
+  hint="The period in picoseconds is 1,000,000 divided by the frequency in MHz."
+  solution={`def skew_check(mhz, extra_cm, limit):\n    percent = 100 * extra_cm * 60 / (1e6 / mhz)\n    return f"{percent:.2f}% {'balance' if percent > limit else 'ignore'}"\n`}
+/>
+
+<MultipleChoice
+  id="ae3-clocks"
+  title="Clocks"
+  questions={[
+    {
+      prompt: 'A clock buffer adds 5 ns. When does that matter?',
+      choices: [
+        'It matters equally for every clock',
+        'For a 100 MHz clock, where it is half a period, but hardly for a 32 kHz one',
+        'For the 32 kHz clock only',
+        'Never: buffers are transparent',
+      ],
+      answer: 1,
+      why: 'Judge a delay as a share of the clock period.',
+      diagram: 'applied-electronics/communication/skew-share',
+    },
+    {
+      prompt: 'One clock must reach three distant groups of loads. What is the cleanest way?',
+      choices: [
+        'Chain them along one unterminated trace',
+        'A buffer with a separate output and terminated line per group',
+        'A branch wherever it is convenient',
+        'One output with three stubs',
+      ],
+      answer: 1,
+      why: 'Each line is then independent, lightly loaded and behaves alike.',
+      diagram: 'applied-electronics/communication/clock-tree',
+    },
+    {
+      prompt: 'What is a serpentine trace for?',
+      choices: [
+        'Filtering noise',
+        'Adding delay to a short route so it matches a longer one',
+        'Saving board area',
+        'Raising the clock frequency',
+      ],
+      answer: 1,
+      why: 'Extra length is extra delay. Do it only when the difference matters against the period.',
+      diagram: 'applied-electronics/communication/serpentine',
+    },
+    {
+      prompt: 'How does a zero-delay buffer make its output line up with its input?',
+      choices: [
+        'With very fast gates',
+        'With a phase-locked loop that regenerates the clock',
+        'With an RC network',
+        'With a longer trace',
+      ],
+      answer: 1,
+      why: 'The PLL compares edges and adjusts until the output is in step with the input.',
+      diagram: 'applied-electronics/communication/zdb',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-clocks" />
+
+**Next:** [3.4 Serial data](./04-serial-data.mdx)

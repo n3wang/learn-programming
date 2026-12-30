@@ -1,0 +1,133 @@
+---
+sidebar_position: 4
+title: "2.4 Data Streams, Bottlenecks and DSP"
+sidebar_label: "2.4 Data streams and DSP"
+---
+
+A data stream has a deadline: every sample must be handled before the next arrives. For each one, write down **samples per second** and **bits per sample**, and what processing it needs.
+
+## Shared serial ports get busy
+
+Several devices often share one serial port (**SerCom**); one I²C bus can address up to 128. Estimate the worst case: how long each transfer takes, times how often it happens, added over all devices.
+
+Aim to keep the port **under 25 % busy**. Even then, roughly one attempt in four finds it occupied. You can go higher when only the controller starts transfers, so devices never compete. Otherwise, raise the bus speed or use a second port.
+
+<FormulaExplorer preset="aeeBusLoad" />
+
+<CodeExercise
+  lang="python"
+  title="Is the bus too busy?"
+  prompt={`Each device transfers its own number of bits, its own number of times per second, on a bus running at bus_bps bits per second. Input: bus_bps on the first line, then one "bits rate" line per device. Print the busy share as a percentage with one decimal, then "ok" if it is under 25 percent or "too busy" otherwise, like "12.5% ok".`}
+  starter={`def bus_report(bus_bps, devices):\n    # devices: list of (bits_per_transfer, transfers_per_second)\n    pass\n`}
+  wrapSuffix={`\nimport sys\nlines = sys.stdin.read().split("\\n")\nbus = float(lines[0])\ndevs = [tuple(map(float, l.split())) for l in lines[1:] if l.strip()]\nprint(bus_report(bus, devs))\n`}
+  tests={[
+    {name: 'two sensors', stdin: '100000\n27 100\n63 100', equals: '9.0% ok'},
+    {name: 'fast polling', stdin: '100000\n63 500', equals: '31.5% too busy'},
+    {name: 'exactly at the limit', stdin: '400000\n100 1000', equals: '25.0% too busy'},
+  ]}
+  hint="The busy share is the sum of bits * rate over all devices, divided by bus_bps."
+  solution={`def bus_report(bus_bps, devices):\n    share = 100 * sum(b * r for b, r in devices) / bus_bps\n    return f"{share:.1f}% {'ok' if share < 25 else 'too busy'}"\n`}
+/>
+
+## Let DMA carry the blocks
+
+**Direct memory access** hardware copies blocks between memories, or between memory and a port, without the CPU reading and writing each item. It takes fewer clock cycles and leaves the CPU free.
+
+<LessonFigure src="/img/applied-electronics/fig-2-27.png" alt="Moving data without the processor doing the copying" caption="Figure 2.27: Moving data without the processor doing the copying" maxWidth={520} cloze={[[8.3,63.9,12.9,8.1],[33.6,0.9,20.2,13.6],[22.8,86.2,16.3,13.7],[57.4,54.9,18.2,7.3],[57.4,74.0,18.2,7.5]]} />
+
+## DSP in hardware or software
+
+A four-tap **FIR** (finite impulse response) filter keeps the last four samples, multiplies each by a weight and adds the results:
+
+$$
+y[n]=\sum_{k=0}^{3} w_k\,x[n-k]
+$$
+
+In hardware, three registers hold the older samples and four multipliers work at once. In software, a loop shifts the samples, multiplies and adds, one step after another.
+
+<LessonFigure src="/img/applied-electronics/fig-2-28.png" alt="The same four-tap filter, built two ways" caption="Figure 2.28: The same four-tap filter, built two ways" maxWidth={640} cloze={[[12.7,0.9,19.7,6.2],[75.9,0.9,19.3,6.6]]} />
+
+The choice comes down to **how fast data arrives against how fast it can be processed**, counting whatever else the controller has to do.
+
+<FormulaExplorer preset="aeeFirLoad" />
+
+<CodeExercise
+  lang="python"
+  title="A software FIR filter"
+  prompt={`Filter a list of samples with the given weights: each output is weights[0]*newest + weights[1]*previous + ... Samples before the start count as 0. Print the outputs rounded to 2 decimals, separated by spaces.`}
+  starter={`def fir(weights, samples):\n    # return a list the same length as samples\n    pass\n`}
+  wrapSuffix={`\nimport sys\nw, x = [list(map(float, l.split())) for l in sys.stdin.read().split("\\n")[:2]]\nprint(" ".join(f"{v:.2f}" for v in fir(w, x)))\n`}
+  tests={[
+    {name: 'four-sample average of a step', stdin: '0.25 0.25 0.25 0.25\n4 4 4 4 4', equals: '1.00 2.00 3.00 4.00 4.00'},
+    {name: 'impulse shows the weights', stdin: '3 2 1\n1 0 0 0', equals: '3.00 2.00 1.00 0.00'},
+    {name: 'difference filter', stdin: '1 -1\n2 5 5 1', equals: '2.00 3.00 0.00 -4.00'},
+  ]}
+  hint="Keep a list of the last len(weights) samples, newest first: insert at the front and drop the last one."
+  solution={`def fir(weights, samples):\n    history = [0.0] * len(weights)\n    out = []\n    for s in samples:\n        history = [s] + history[:-1]\n        out.append(sum(w * h for w, h in zip(weights, history)))\n    return out\n`}
+/>
+
+## Latency
+
+Processing is a pipeline, so the output lags the input. That lag is the **latency**.
+
+<LessonFigure src="/img/applied-electronics/fig-2-29.png" alt="The output of a pipeline lags its input" caption="Figure 2.29: The output of a pipeline lags its input" maxWidth={620} />
+
+- **Audio:** under about 100 to 150 ms is generally unnoticed; longer delays spoil two-way conversation.
+- **Control loops:** delay adds phase lag, and too much of it makes the loop **unstable**.
+
+## Slow and fast extremes
+
+A thermal monitor sends 8 bits once a minute: any MCU, at any clock. A 4K camera produces about 15 Gbit/s, split into red, green and blue streams of 5 Gbit/s that SerDes and PCIe links can take; at 10 bits per pixel that is 500 million values per second per colour, a job for an FPGA or ASIC. Some MCUs that run below 100 MHz cannot come close.
+
+<LessonFigure src="/img/applied-electronics/fig-2-30.png" alt="What makes processing harder, and what makes it faster" caption="Figure 2.30: What makes processing harder, and what makes it faster" maxWidth={700} cloze={[[5.1,61.0,20.8,4.9],[5.3,91.1,32.2,4.9],[57.0,60.9,16.1,5.1],[57.3,82.7,13.1,4.7],[50.6,34.4,17.2,5.7],[50.6,40.2,17.4,5.5]]} />
+
+**What raises the load:** sample rate, bits per sample, complexity, complex numbers, floating point, array size (filter taps, image frames) and a tight latency limit.
+
+**What buys speed:**
+
+- A faster clock, at the cost of power and radiated noise, so use no more than needed. Lower-voltage parts are usually the faster ones.
+- A wider core: 32-bit parts suit floating-point math far better than 8- or 16-bit ones.
+- Dedicated or optimised hardware, or several cores if the work splits.
+- Tighter code, especially for arrays and floating point, and no swapping of large blocks to storage.
+
+<MultipleChoice
+  id="ae2-streams"
+  title="Bottlenecks and DSP"
+  questions={[
+    {
+      prompt: 'An I²C bus is 60 % busy with several devices that send whenever they like. What is the best fix?',
+      choices: [
+        'Nothing: 60 % leaves plenty of room',
+        'Raise the bus speed or move some devices to a second port',
+        'Add more devices to even out the traffic',
+        'Lower the bus speed',
+      ],
+      answer: 1,
+      why: 'Uncoordinated devices collide or wait often well before 100 %. The guide figure is 25 %.',
+      diagram: 'applied-electronics/architecture/bus-busy',
+    },
+    {
+      prompt: 'What does DMA take away from the CPU?',
+      choices: ['Decisions about what to do', 'The work of copying data item by item', 'Its program memory', 'Its clock'],
+      answer: 1,
+      why: 'The CPU sets up the transfer and carries on while the DMA hardware moves the block.',
+      diagram: 'applied-electronics/architecture/dma',
+    },
+    {
+      prompt: 'Why can a slow filter be a problem inside a control loop even if it keeps up with the data rate?',
+      choices: [
+        'It changes the supply voltage',
+        'Its delay adds phase lag, which can make the loop unstable',
+        'It reduces the number of bits',
+        'It cannot: throughput is all that matters',
+      ],
+      answer: 1,
+      why: 'Throughput and latency are different. Feedback cares about how old the information is.',
+      diagram: 'applied-electronics/architecture/latency',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-data-dsp" />
+
+**Next:** [2.5 Picking a controller](./05-picking-a-controller.mdx)

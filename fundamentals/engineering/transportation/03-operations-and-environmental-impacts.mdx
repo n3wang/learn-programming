@@ -1,0 +1,224 @@
+---
+sidebar_position: 3
+title: Operations and Environmental Impacts
+---
+
+> Study notes on Chapter 84 of *The Engineering Handbook* (second edition) — "Operations and Environmental Impacts". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Moving vehicles and people **safely** and **efficiently**: the arithmetic of traffic streams, capacity, control devices, and the effects on surroundings.
+
+## 84.1 Fundamental equations
+
+| Quantity | Definition |
+|---|---|
+| **Flow** $q$ | $q = 3600\,n/T$ veh/h, with $n$ vehicles passing a point in $T$ seconds |
+| **Density** $k$ | $k = 5280\,n/L$ veh/mi ($L$ in ft), or $1000\,n/L$ veh/km ($L$ in m) |
+| **Time mean speed** $\bar u_t$ | $\frac1n\sum u_i$, the average of spot speeds |
+| **Space mean speed** $\bar u_s$ | $ns/\sum t_i$, distance over average travel time |
+
+The two speeds differ little unless vehicle speeds vary widely. The space mean is never the larger.
+
+<CodeExercise
+  lang="python"
+  title="Two average speeds"
+  prompt={`Write means(speeds) returning (time mean, space mean) for vehicles that each travel the same distance.`}
+  starter={`def means(speeds):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = means(list(map(float, input().split())))
+print("none" if r is None else " ".join(f"{v:.2f}" for v in r))
+`}
+  tests={[
+    {name: 'fast and slow', stdin: '60 40', equals: '50.00 48.00'},
+    {name: 'all equal', stdin: '100 100', equals: '100.00 100.00'},
+    {name: 'wide spread', stdin: '30 60 90', equals: '60.00 49.09'},
+  ]}
+  hint="The space mean is the harmonic mean: n divided by the sum of 1/u."
+  solution={`def means(speeds):
+    n = len(speeds)
+    return sum(speeds) / n, n / sum(1 / u for u in speeds)
+`}
+/>
+
+## 84.2 Flow, speed and density
+
+$$
+q = k\,\bar u_s
+$$
+
+Assuming speed falls **linearly** with density (the Greenshields model):
+
+$$
+u = u_f\left(1 - \frac{k}{k_j}\right), \qquad q = u_f\left(k - \frac{k^2}{k_j}\right)
+$$
+
+<LessonFigure src="/img/handbook/ch084/fig-84-1.png" alt="Three linked graphs with a solid branch for free movement and a dashed branch for congestion" caption="Figure 84.1 — The three relationships of a traffic stream" maxWidth={420} cloze={[[72.7,61.5,7.3,3.6],[18.7,43.6,9.0,4.1],[67.1,44.0,5.9,4.1],[79.9,61.5,4.5,3.6]]} />
+
+:::warning
+The density axes in Figure 84.1 are labeled veh/k/hr. Density is vehicles per kilometer (per lane), with no time in it.
+:::
+
+- At zero density there is no flow.
+- At **jam density** $k_j$ (bumper to bumper) there is no flow either.
+- Flow peaks, at **capacity**, when $k = k_j/2$ and speed is half the free speed.
+- Near capacity any disturbance can drop speed and flow together while density jumps: **forced flow**.
+
+<FormulaExplorer preset="hb/ch084/greenshields" />
+
+## 84.3 Level of service
+
+A (free flow) to F (forced, stop and go). **C** is the usual design target; **E** is capacity. Each facility has its own measure:
+
+| Facility | Measure |
+|---|---|
+| Urban street | average through travel speed |
+| Freeway | speed, freedom to maneuver, proximity of others (in practice, density) |
+| Freeway ramp | density |
+| Signalized intersection | average control delay per vehicle |
+| Two lane highway | percent of time spent following, and speed |
+| Pedestrian walkway | space per person, flow rate, speed |
+
+For a basic freeway segment:
+
+$$
+FFS = BFFS - f_{LW} - f_{LC} - f_N - f_{ID}, \qquad D = \frac{V}{S \times PHF \times N \times f_{HV} \times f_p}
+$$
+
+Base free flow speed is 70 mi/h urban, 75 rural, reduced for narrow lanes, small shoulder clearance, number of lanes and interchange density. $PHF$ is the **peak hour factor**, $f_{HV}$ adjusts for heavy vehicles and $f_p$ for the driver population.
+
+<CodeExercise
+  lang="python"
+  title="Freeway density"
+  prompt={`Write density(v, s, phf, n, fhv, fp) returning D in pc/mi/ln.`}
+  starter={`def density(v, s, phf, n, fhv, fp):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = density(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'crowded two lanes', stdin: '4000 65 0.9 2 0.95 1', equals: '36.0'},
+    {name: 'easy three lanes', stdin: '3000 70 0.95 3 1 1', equals: '15.0'},
+    {name: 'trucks and visitors', stdin: '5500 60 0.92 4 0.9 0.95', equals: '29.1'},
+  ]}
+  hint="Every factor below 1 goes in the denominator."
+  solution={`def density(v, s, phf, n, fhv, fp):
+    return v / (s * phf * n * fhv * fp)
+`}
+/>
+
+## 84.4 Highway capacity
+
+Set mainly by number and width of lanes, clearance to obstructions, trucks and buses, driver population and grade. Guidance: freeway lanes at least **12 ft**, obstructions at least **6 ft** from the pavement edge; grades of 3 % or more over half a mile cut capacity. Ideal freeway lane capacity is about **2400 veh/h**, seldom reached.
+
+## 84.5 Intersection capacity
+
+Start with an ideal **saturation flow** and multiply by adjustment factors:
+
+$$
+S = s_0 N f_W f_{HV} f_g f_p f_{bb} f_a f_{LU} f_{LT} f_{RT} f_{Lpb} f_{Rpb}
+$$
+
+(lane width, heavy vehicles, grade, parking, bus blocking, area type, lane use, left and right turns, pedestrians and bicycles). Lane group capacity is $S \times g/C$, the share of the signal cycle that is green.
+
+## 84.6 Traffic control devices
+
+Signs, signals and markings, uniform under the **Manual on Uniform Traffic Control Devices**. An effective device must:
+
+1. fill a need;
+2. command attention;
+3. convey a simple, clear meaning;
+4. command respect;
+5. give time to respond.
+
+Respect comes from using devices only when **warrants** justify them.
+
+- **STOP signs:** a minor road meeting a main road where normal right of way is unsafe; a street entering a through highway; an unsignalized crossing in a signalized area; or high speed, restricted view and crash history.
+- **Signals:** only if at least one signal warrant is met (volume, crashes, school crossing, pedestrians and so on) **and** a study shows safety and operation will improve. Try lesser measures first.
+
+:::warning
+The handbook says the Manual has eight signal warrants and in the next sentence speaks of eleven. The 2000 edition has eight.
+:::
+
+## 84.7 Coordinated operations
+
+Many agencies share one network, so coordinate: standard incident responses, shared data, corridor teams, regional incident and signal programs, traffic management centers, and a formal systems architecture.
+
+## 84.8 Environmental impacts
+
+| Natural | Physical | Social and cultural |
+|---|---|---|
+| land and water ecology | air, noise, vibration, water, hazardous waste, stormwater, energy, erosion, farmland loss | heritage, displacement, community cohesion, land use, aesthetics, access, environmental justice, employment |
+
+Cars take about a quarter of US oil use. Traffic emits mainly carbon monoxide, hydrocarbons and nitrogen oxides. CO and hydrocarbons are lowest around **35 to 45 mi/h**, but NOx rises through that range, so no speed minimizes all three. Smooth flow and fewer vehicle miles help.
+
+<MultipleChoice
+  id="hb084-operations"
+  title="Operations and environmental impacts"
+  questions={[
+    {
+      prompt: '30 vehicles per mile at 50 mi/h is a flow of:',
+      choices: ['80 veh/h', '600 veh/h', '1500 veh/h', '2400 veh/h'],
+      answer: 2,
+      why: 'q = k × u.',
+      diagram: 'handbook/ch084/qku',
+    },
+    {
+      prompt: 'With linear speed–density, flow peaks at:',
+      choices: ['Zero density', 'Half the jam density', 'Jam density', 'Free flow speed'],
+      answer: 1,
+      why: 'The flow curve is a parabola.',
+      diagram: 'handbook/ch084/peak',
+    },
+    {
+      prompt: 'Compared with time mean speed, space mean speed is:',
+      choices: ['Never larger', 'Always larger', 'Unrelated', 'Twice as large'],
+      answer: 0,
+      why: 'Slow vehicles spend longer on the section.',
+      diagram: 'handbook/ch084/means',
+    },
+    {
+      prompt: 'Capacity corresponds to level of service:',
+      choices: ['A', 'C', 'E', 'F'],
+      answer: 2,
+      why: 'F is breakdown beyond capacity.',
+      diagram: 'handbook/ch084/capacity',
+    },
+    {
+      prompt: 'A lane group with S = 1800 veh/h gets 30 s green in a 90 s cycle. Capacity:',
+      choices: ['600 veh/h', '900 veh/h', '1800 veh/h', '5400 veh/h'],
+      answer: 0,
+      why: 'S × g/C.',
+      diagram: 'handbook/ch084/green',
+    },
+    {
+      prompt: 'A traffic signal should be installed:',
+      choices: ['Wherever asked', 'Only with a warrant and a supporting study', 'At every crossing', 'Instead of markings'],
+      answer: 1,
+      why: 'Unwarranted devices lose respect.',
+      diagram: 'handbook/ch084/warrant',
+    },
+    {
+      prompt: 'The single speed minimizing CO, HC and NOx together is:',
+      choices: ['20 mi/h', '40 mi/h', '65 mi/h', 'There is none'],
+      answer: 3,
+      why: 'NOx moves the opposite way.',
+      diagram: 'handbook/ch084/emissions',
+    },
+  ]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Flow / density** | Vehicles per hour / per length of road |
+| **Jam density** | Density at standstill |
+| **Peak hour factor** | Allowance for variation within the hour |
+| **Saturation flow** | Flow of a lane group if always green |
+| **Warrant** | Condition justifying a control device |
+| **MUTCD** | Manual on Uniform Traffic Control Devices |

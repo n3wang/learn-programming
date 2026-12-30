@@ -10,7 +10,7 @@ import {generateName, isGeneratedName} from '@site/src/components/BetsAndWagers/
 import {CLASS_ROSTERS} from '@site/src/data/classRosters';
 import {L, st} from './strings';
 import RulesSheet from './RulesSheet';
-import {playSfx, playSfxBurst, usePartySfx} from './sfx';
+import {playSfx, playSfxBurst, usePartySfx, usePhoneCues} from './sfx';
 import useBlockSwipeBack from './useBlockSwipeBack';
 import {usePartyOfflineShell, usePreloadImages} from './preload';
 import styles from './party.module.css';
@@ -150,7 +150,7 @@ function goToGame(code, game) {
 }
 
 export default function PlayerShell({mod}) {
-  usePartySfx();
+  usePartySfx(mod.sfxFiles);
   const gameId = mod.id;
   const queryRoom = query('room').trim().toUpperCase().slice(0, 4);
   const saved = useRef(undefined);
@@ -420,6 +420,9 @@ export default function PlayerShell({mod}) {
     return () => clearInterval(timer);
   }, [env]);
 
+  // Game sounds for this player (your character's turn, dice…), when the game sends its cues in the view.
+  usePhoneCues(env?.data?.cues, env?.data?.cueSeq || 0, mod.cueSfx);
+
   // A short buzz when the phone's task changes, so heads come up from desks.
   const taskKey = env?.data?.task || env?.phase || '';
   const urgent = Boolean(env?.data?.urgent);
@@ -431,8 +434,9 @@ export default function PlayerShell({mod}) {
     if (mod.phoneSfx) {
       const sound = prevTaskRef.current && prevTaskRef.current !== taskKey ? mod.phoneSfx(env?.data || {}, prevDataRef.current || {}) : null;
       if (sound) {
-        playSfx(sound);
-        if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(sound === 'hint' ? [90, 60, 90] : 40);
+        // 'buzz' is a silent nudge: the game's own cue already makes the sound.
+        if (sound !== 'buzz') playSfx(sound);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(sound === 'hint' || sound === 'buzz' || urgent ? [90, 60, 90] : 40);
       }
       prevTaskRef.current = taskKey;
       prevDataRef.current = env?.data || null;

@@ -23,15 +23,18 @@ import {
   canDatePair,
   hasBid,
   joinLate,
+  lotsFor,
   isOut,
   kickSeat,
   launchDice,
+  pinDiceClock,
   commandFor,
   redrawCommand,
   placeBids,
   planOf,
   setPlan,
   PLAN_MAX_BUILDS,
+  QUIZ_PER_COIN,
   quizCount,
   quizLeft,
   allowsDupDistricts,
@@ -46,10 +49,12 @@ import {
   dateRefuseCostForFrame,
   marriageRefuseCost,
   canChallengeEarly,
+  duelBusy,
   activeSeats,
   REWARD,
   draftPick,
   diceHasPlayer,
+  DICE_ROLL_MS,
   generalTargets,
   hiddenPlayers,
   neighbours,
@@ -308,7 +313,8 @@ const tg = makeT({
     s_civil: 'Civil exam',
     s_civilHint: 'Once per round while waiting: one Count-the-cubes or City-ledger question (easy or medium, random). Exact answer → free district. On by default.',
     quizTitle: 'Solve for coins',
-    quizRule: 'Each right answer earns 1 coin for this round’s bid purse. One try per problem. Finish fast: the time left is for bidding.',
+    quizHalf: '1 more for a coin',
+    quizRule: 'Every 2 right answers earn 1 coin for this round’s bid purse. One try per problem. Finish fast: the time left is for bidding.',
     quizYours: 'you',
     quizAnswer: 'answer',
     quizDone: 'Moving to bids…',
@@ -354,19 +360,23 @@ const tg = makeT({
     pickDistrictOf: '{who}’s districts',
     showAllPlayers: 'Show all ({n})',
     back: 'Back',
+    seeCities: 'See other players',
+    myCity: 'Back to my city',
+    lastAgents: 'Last characters of {who}',
     inspMadness: "Sultan's Madness",
     otherTiers: 'Other tiers',
     log_practice: 'practiced best (+{n} coins, score {score})',
     auctionHost: 'Math + secret auction',
     auctionHostLine: 'Solve (coins go to your purse), then bid any of your gold. Highest wins.',
     bidTitle: 'Bid for characters',
-    bidRule: 'Bid any of your coins. Highest wins; crown breaks ties. Only winners pay. Pass −1. No win → Citizen.',
-    bidRuleNoMath: 'Bid any of your {cap} coins. Highest wins; crown breaks ties. Only winners pay. Pass −1.',
+    rosterLine: 'Your characters: {n} of {total}. 2 more unlock each round.',
+    bidRule: 'Bid any of your coins. Highest wins; crown breaks ties. Only winners pay; passing is free. No win → Citizen.',
+    bidRuleNoMath: 'Bid any of your {cap} coins. Highest wins; crown breaks ties. Only winners pay; passing is free.',
     purse: '{n} of {cap} coins left to bid',
     noCoins: 'No coins left to bid: you will get a Citizen unless you already won one.',
     placeBids: 'Place bids',
     updateBids: 'Update bids',
-    passBid: 'Pass (−1 coin)',
+    passBid: 'Pass',
     bidsPlaced: 'Bids placed. You can change them until the auction closes.',
     addBid: 'Bid +1 on {x}',
     removeBid: 'Take 1 back from {x}',
@@ -399,7 +409,7 @@ const tg = makeT({
     revealBeatBy: 'Won by {name} · {n}',
     mathGroupTitle: 'Group math',
     mathGroupTotal: '{n} problems · {ok} right ({pct}%)',
-    topChars: 'Most chosen characters',
+    topChars: '{name}: most chosen characters',
     ownerPickCount: '{n} districts · {m} to pick',
     topCharsCount: '×{n}',
     mathMineTitle: 'Your math',
@@ -650,7 +660,8 @@ const tg = makeT({
     s_civil: '科举',
     s_civilHint: '等待时每轮一次：数小正方体或城市账本一题（简单或中等随机）。答对准确数字 → 免费区卡。默认开启。',
     quizTitle: '答题赚金币',
-    quizRule: '每答对一题得 1 枚本轮出价金币（先入出价袋）。每题只能答一次。答得快，出价时间就多。',
+    quizHalf: '再对 1 题得金币',
+    quizRule: '每答对两题得 1 枚本轮出价金币（先入出价袋）。每题只能答一次。答得快，出价时间就多。',
     quizYours: '你的',
     quizAnswer: '正解',
     quizDone: '即将开始出价…',
@@ -696,19 +707,23 @@ const tg = makeT({
     pickDistrictOf: '{who}的区域',
     showAllPlayers: '显示全部（{n}）',
     back: '返回',
+    seeCities: '查看其他玩家',
+    myCity: '回到我的城市',
+    lastAgents: '{who} 最近的角色',
     inspMadness: '苏丹狂令',
     otherTiers: '其他品阶',
     log_practice: '练习领先（+{n} 金币，得分 {score}）',
     auctionHost: '算题 + 秘密拍卖',
     auctionHostLine: '先答题（金币进钱袋），再用全部金币出价。最高得。',
     bidTitle: '竞拍角色',
-    bidRule: '可用自己的金币任意出价。最高者得；平局王冠优先。只有赢家付钱。不出价 −1。没拍到 → 平民。',
-    bidRuleNoMath: '可用自己的 {cap} 枚任意出价。最高者得；平局王冠优先。只有赢家付钱。不出价 −1。',
+    rosterLine: '你的角色：{n} / {total}。每轮再解锁 2 个。',
+    bidRule: '可用自己的金币任意出价。最高者得；平局王冠优先。只有赢家付钱，不出价免费。没拍到 → 平民。',
+    bidRuleNoMath: '可用自己的 {cap} 枚任意出价。最高者得；平局王冠优先。只有赢家付钱，不出价免费。',
     purse: '还可出价 {n} / {cap} 金币',
     noCoins: '没有可出价的金币：你将成为平民（除非已经拍到）。',
     placeBids: '提交出价',
     updateBids: '更新出价',
-    passBid: '不出价（−1 金币）',
+    passBid: '不出价',
     bidsPlaced: '已出价。拍卖结束前可以修改。',
     addBid: '给{x}加价 1',
     removeBid: '从{x}收回 1',
@@ -741,7 +756,7 @@ const tg = makeT({
     revealBeatBy: '{name} 以 {n} 胜出',
     mathGroupTitle: '全组数学',
     mathGroupTotal: '共 {n} 题 · 答对 {ok}（{pct}%）',
-    topChars: '最受欢迎的角色',
+    topChars: '{name} 最常选的角色',
     ownerPickCount: '{n} 个区域 · 可选 {m}',
     topCharsCount: '×{n}',
     mathMineTitle: '你的数学',
@@ -793,6 +808,42 @@ const tg = makeT({
   es: SULTAN_TG_ES,
 });
 
+const sfxFile = (name) => `/audio/party/sultan/sfx/${name}.mp3`;
+/** Sound when a character is called. Lucky rolls dice; Citizens borrow the Builder's. */
+const CHAR_SFX = {
+  banditA: sfxFile('bandit-1'),
+  banditB: sfxFile('bandit-2'),
+  fighter: sfxFile('fighter'),
+  thief: sfxFile('swindler'),
+  princess: sfxFile('princess'),
+  official: sfxFile('official'),
+  merchant: sfxFile('merchant'),
+  priest: sfxFile('priest'),
+  general: sfxFile('general'),
+  scholar: sfxFile('scholar'),
+  builder: sfxFile('builder'),
+  twins: sfxFile('twins'),
+  king: sfxFile('king'),
+  mage: sfxFile('mage'),
+  lucky: sfxFile('dice'),
+};
+/** Citizens (including the extra ones at big tables). */
+const charSfx = (k) => CHAR_SFX[k] || (/^citizen/.test(k) ? sfxFile('builder') : null);
+const CUE_SFX = {destroyed: sfxFile('destroyed'), conquered: sfxFile('conquest'), dice: sfxFile('dice')};
+const SFX_FILES = [...new Set([...Object.values(CHAR_SFX), ...Object.values(CUE_SFX)])];
+/**
+ * Cues this player's phone plays: table events with their own sound, and a call only when it starts
+ * this player's own turn (then with just their cards). Silenced characters get no turn, so no sound.
+ */
+function phoneCues(s, id) {
+  return (s.cues || []).flatMap((c) => {
+    if (CUE_SFX[c.id]) return [c];
+    if (!/^call_/.test(c.id) || !c.vars || c.vars.round !== s.round) return [];
+    const cards = (c.vars.cards || []).filter((k) => s.hold[id].includes(k) && !(s.silenced || []).includes(charOf(k).n));
+    return cards.length ? [{...c, vars: {...c.vars, cards}}] : [];
+  });
+}
+
 const VOICE = {
   welcome: {en: 'Welcome to the City of the Sultan, land of gold and dunes.', zh: '欢迎来到苏丹之城，黄金与沙丘之地。', es: 'Bienvenidos a la Ciudad del Sultán, tierra de oro y dunas.'},
   round_start: {en: 'The palace drums sound. A new round begins.', zh: '宫殿的鼓声响起，新的一轮开始了。', es: 'Suenan los tambores del palacio. Empieza una nueva ronda.'},
@@ -800,7 +851,7 @@ const VOICE = {
   call_0: {en: 'The citizens wake.', zh: '平民醒来。', es: 'Despiertan los ciudadanos.'},
   call_1: {en: 'Number one… the bandits!', zh: '一号……匪！', es: '¡Número uno… los bandidos!'},
   call_2: {en: 'Number two… the fighter!', zh: '二号……斗士！', es: '¡Número dos… la luchadora!'},
-  call_3: {en: 'Number three… the thief!', zh: '三号……盗贼！', es: '¡Número tres… el ladrón!'},
+  call_3: {en: 'Number three… the swindler!', zh: '三号……骗子！', es: '¡Número tres… el estafador!'},
   call_4: {en: 'Number four… the king!', zh: '四号……国王！', es: '¡Número cuatro… el rey!'},
   call_5: {en: 'Number five… the mage!', zh: '五号……法师！', es: '¡Número cinco… la maga!'},
   call_6: {en: 'Number six… the princess!', zh: '六号……公主！', es: '¡Número seis… la princesa!'},
@@ -812,7 +863,7 @@ const VOICE = {
   call_12: {en: 'Number twelve… the builder, and the twins!', zh: '十二号……建筑师，还有双子！', es: '¡Número doce… la constructora y los gemelos!'},
   call_13: {en: 'Number thirteen… the lucky one!', zh: '十三号……幸运儿！', es: '¡Número trece… el suertudo!'},
   silenced: {en: '…Silence. No one may answer.', zh: '……寂静。无人能应召。', es: '…Silencio. Nadie puede responder.'},
-  robbed: {en: 'The purse is empty! The thief strikes.', zh: '钱袋空了！盗贼得手了。', es: '¡La bolsa está vacía! El ladrón actúa.'},
+  robbed: {en: 'The purse is empty! The swindler strikes.', zh: '钱袋空了！骗子得手了。', es: '¡La bolsa está vacía! El estafador actúa.'},
   build_noble: {en: 'A noble house rises.', zh: '一座贵族宅邸落成。', es: 'Se alza una casa noble.'},
   build_religious: {en: 'A house of worship rises.', zh: '一座圣殿落成。', es: 'Se alza un templo.'},
   build_trade: {en: 'A market rises.', zh: '一座集市落成。', es: 'Se alza un mercado.'},
@@ -1202,14 +1253,16 @@ function CardInspect({item, lang, onClose}) {
     const c = charOf(item.key);
     if (!c) return null;
     const spouses = (Array.isArray(item.married) ? item.married : item.married ? [item.married] : []).filter((k) => charOf(k));
-    art = <CharCard k={item.key} lang={lang} size={168} stats />;
+    art = <CharCard k={item.key} lang={lang} size={168} stats={Boolean(item.madness)} />;
     title = charName(item.key, lang);
     rows = [
       [tg(lang, 'number'), c.n == null ? '–' : String(c.n)],
       [tg(lang, 'frame'), L(FRAMES[c.frame], lang)],
-      [tg(lang, 'combat'), String(c.combat)],
-      [tg(lang, 'charisma'), String(c.charisma + (item.chaBonus || 0))],
     ];
+    // Combat and charisma are only shown in Sultan's Madness.
+    if (item.madness) {
+      rows.push([tg(lang, 'combat'), String(c.combat)], [tg(lang, 'charisma'), String(c.charisma + (item.chaBonus || 0))]);
+    }
     spouses.forEach((sk) => {
       rows.push([
         tg(lang, 'inspMarried'),
@@ -1424,10 +1477,14 @@ export function localView(view, pending) {
         if (!q || q.state) break;
         const ok = checkAnswer({pool: q.pool, a: q.a}, m.value);
         v.quiz = v.quiz.map((x, n) => (n === i ? {...x, given: m.value == null ? '' : String(m.value), state: ok ? 'ok' : 'wrong'} : x));
-        // A right answer is a coin straight into the treasure (bids are paid from it).
+        // Every second right answer is a coin straight into the treasure (bids are paid from it).
         if (ok) {
-          v.earned = (v.earned || 0) + 1;
-          v.gold = (v.gold || 0) + 1;
+          v.quizSpare = (v.quizSpare || 0) + 1;
+          if (v.quizSpare >= QUIZ_PER_COIN) {
+            v.quizSpare = 0;
+            v.earned = (v.earned || 0) + 1;
+            v.gold = (v.gold || 0) + 1;
+          }
         }
         // Last problem done: the bid screen opens on the phone right away.
         if (v.kind === 'quiz' && v.quiz.every((x) => x.state) && v.lots && !v.out) {
@@ -1530,17 +1587,17 @@ const sultan = {
     if (st.select === 'auction' && st.math !== 'off') {
       steps.push(
         pick(
-          'Each round: math earns [coin|coins] into your purse, then secret bids — up to all your [coin|gold] — on [char|characters]. Highest wins; [crown|crown] breaks ties. Only winners pay. No win → leftover or [char|Citizen].',
-          '每轮答题赚 [coin|金币]进钱袋，再暗拍[char|角色]——最多可用身上全部 [coin|金币]。最高得，平局 [crown|王冠]优先。只有赢家付钱。没拍到 → 剩余角色或[char|平民]。',
-          'Cada ronda: mates dan [coin|monedas] a tu bolsa, luego pujas secretas — hasta todo tu [coin|oro] — por [char|personajes]. Gana la mayor; la [crown|corona] desempata. Solo pagan los ganadores. Sin victoria → sobrante o [char|Ciudadano].',
+          'Each round: math earns [coin|1 coin] per 2 right answers, then secret bids — up to all your [coin|gold] — on [char|your characters] (4 at first, +2 each round). Highest wins; [crown|crown] breaks ties. Only winners pay. No win → leftover or [char|Citizen].',
+          '每轮答题，每对 2 题得 [coin|1 金币]，再暗拍[char|你的角色]（开局 4 个，每轮 +2）——最多可用身上全部 [coin|金币]。最高得，平局 [crown|王冠]优先。只有赢家付钱。没拍到 → 剩余角色或[char|平民]。',
+          'Cada ronda: mates dan [coin|1 moneda] por cada 2 aciertos, luego pujas secretas — hasta todo tu [coin|oro] — por [char|tus personajes] (4 al inicio, +2 por ronda). Gana la mayor; la [crown|corona] desempata. Solo pagan los ganadores. Sin victoria → sobrante o [char|Ciudadano].',
         ),
       );
     } else if (st.select === 'auction') {
       steps.push(
         pick(
-          'Each round: bid any of your [coin|coins] on [char|characters]. Highest wins; [crown|crown] breaks ties. No win → leftover or [char|Citizen].',
-          '每轮用自己的 [coin|金币]任意暗拍[char|角色]。最高得，平局 [crown|王冠]优先。没拍到 → 剩余角色或[char|平民]。',
-          'Cada ronda: puja con tus [coin|monedas] (cualquier cantidad) por [char|personajes]. Gana la mayor; la [crown|corona] desempata. Sin victoria → sobrante o [char|Ciudadano].',
+          'Each round: bid any of your [coin|coins] on [char|your characters] (4 at first, +2 each round). Highest wins; [crown|crown] breaks ties. No win → leftover or [char|Citizen].',
+          '每轮用自己的 [coin|金币]任意暗拍[char|你的角色]（开局 4 个，每轮 +2）。最高得，平局 [crown|王冠]优先。没拍到 → 剩余角色或[char|平民]。',
+          'Cada ronda: puja con tus [coin|monedas] (cualquier cantidad) por [char|tus personajes] (4 al inicio, +2 por ronda). Gana la mayor; la [crown|corona] desempata. Sin victoria → sobrante o [char|Ciudadano].',
         ),
       );
     } else {
@@ -1635,7 +1692,7 @@ const sultan = {
         emoji: <CharCard k={k} lang={lang} size={29} />,
         portrait: true,
         title: charName(k, lang),
-        tag: statLine(CHARS[k], lang),
+        tag: madness ? statLine(CHARS[k], lang) : null,
         text: {
           en: charAbility(k, 'en', madness),
           zh: charAbility(k, 'zh', madness),
@@ -1771,6 +1828,12 @@ const sultan = {
   },
 
   input(s, g, id, msg, ctx) {
+    const ok = this.move(s, g, id, msg, ctx);
+    if (ok !== false) pinDiceClock(s);
+    return ok;
+  },
+
+  move(s, g, id, msg, ctx) {
     // A move queued offline in an earlier round must not land in this one.
     if (msg.round != null && msg.round !== s.round) return false;
     switch (msg.action) {
@@ -1825,18 +1888,29 @@ const sultan = {
   /** Bots move fast: no one waits on them. */
   botStepMs: 450,
 
-  /** Host sounds: only a few dry ones (a tap on each call, a thud when something lands). */
-  cueSfx(id) {
-    if (/^call_/.test(id)) return 'tap';
+  /** Decoded ahead of time on the host and on phones. */
+  sfxFiles: SFX_FILES,
+
+  /** Host sounds (phones play those in `phoneCues`): each called character's own sound (a tap if it has none), dice, and a thud when something lands. */
+  cueSfx(id, vars = {}) {
+    if (/^call_/.test(id)) {
+      const cards = vars.cards || [];
+      // A lone Bandit alternates between the two bandit sounds, round by round.
+      const lone = cards.length === 1 && /^bandit/.test(cards[0]);
+      const own = lone ? [CHAR_SFX[vars.round % 2 ? 'banditA' : 'banditB']] : [...new Set(cards.map(charSfx).filter(Boolean))];
+      return own.length ? own : 'tap';
+    }
+    if (CUE_SFX[id]) return CUE_SFX[id];
     if (/^(winner|last_round|says_win)$/.test(id)) return 'win';
-    if (/^build_|conquered|married|duel_end|says_lose|player_out/.test(id)) return 'place';
+    if (id === 'twins_again') return CHAR_SFX.twins;
+    if (/^build_|married|duel_end|says_lose|player_out/.test(id)) return 'place';
     return null;
   },
 
-  /** Phone sounds: ring when it's your move, a dry tap when someone asks you something. Nothing else. */
+  /** Phone sounds: a varied nudge when it's time for math (or to pick / duel), a dry tap when someone asks you something. On your turn your character's own sound plays, so only buzz. */
   phoneSfx(view, prev) {
     const mine = (v) => ['turn', 'draft', 'quiz', 'pyrrhic'].includes(v.kind);
-    if (mine(view) && (!mine(prev) || (view.turn && prev.turn && view.turn.card !== prev.turn.card))) return 'hint';
+    if (mine(view) && (!mine(prev) || (view.turn && prev.turn && view.turn.card !== prev.turn.card))) return view.kind === 'turn' ? 'buzz' : 'nudge';
     if (view.kind === 'prompt' && prev.kind !== 'prompt') return 'tap';
     return null;
   },
@@ -1849,7 +1923,7 @@ const sultan = {
   /** The phone view plus `urgent` (this phone must act now), which drives the banner and buzz. */
   view(s, g, id, ctx) {
     const v = this.baseView(s, g, id, ctx);
-    return {...v, urgent: ['draft', 'quiz', 'turn', 'prompt', 'pyrrhic', 'dice'].includes(v.kind) || (v.kind === 'bid' && !v.bid.placed)};
+    return {...v, cues: s.st ? phoneCues(s, id) : [], cueSeq: s.cueSeq || 0, urgent: ['draft', 'quiz', 'turn', 'prompt', 'pyrrhic', 'dice'].includes(v.kind) || (v.kind === 'bid' && !v.bid.placed)};
   },
 
   baseView(s, g, id) {
@@ -1865,8 +1939,10 @@ const sultan = {
       hand: s.hand[p].length,
       city: s.city[p].map((u) => ({uid: u, key: s.cards[u], value: valueOf(s, u)})),
       shown: s.hold[p].filter((k) => s.revealed[k]),
+      agents: ((s.agents && s.agents[p]) || []).map((a) => a.key),
     }));
-    const statsOn = s.st.events.length > 0;
+    // Combat / charisma badges only show in Sultan's Madness.
+    const statsOn = s.st.mode === 'madness' || s.st.mode === 'says';
     const t = s.turn;
     // Same number, two of yours (e.g. two Citizens): play one, then the next — shared clock.
     const myActingCards = s.phase === 'call' && t ? t.cards.filter((k) => acting(s, id, k)) : [];
@@ -1880,7 +1956,7 @@ const sultan = {
     else if (s.phase === 'draft' && picksLeft(s, id) > 0) kind = 'draft';
     else if (s.phase === 'auction' && quizLeft(s, id) > 0) kind = 'quiz';
     else if (canBid(s, id)) kind = 'bid';
-    else if (s.phase === 'pyrrhic' && !s.prompt && !s.dice && canUseEvent(s, id, commandFor(s, id, 'pyrrhic'))) kind = 'pyrrhic';
+    else if (s.phase === 'pyrrhic' && !duelBusy(s) && canUseEvent(s, id, commandFor(s, id, 'pyrrhic'))) kind = 'pyrrhic';
     // Same-number seats act in parallel: keep the turn UI even if another
     // seat's dice/prompt is up (rollers / prompt targets matched above).
     else if (myTurnCard) kind = 'turn';
@@ -2043,8 +2119,13 @@ const sultan = {
     // Auction selection: my problems (never the answers), my bid options, and what I won.
     if (s.auction && s.phase === 'auction') {
       v.earned = s.auction.earned[id] || 0;
-      // The lots are public once bidding opens; sent early so the phone can open bidding offline.
-      v.lots = [...s.auction.lots].sort(byCharNum).map((k) => ({key: k, married: partnersOf(s, k), bundle: marriageBundle(s, k).filter((x) => s.auction.lots.includes(x))}));
+      v.quizSpare = (s.quizSpare && s.quizSpare[id]) || 0;
+      // This player's own lots; sent early so the phone can open bidding offline.
+      const mine = lotsFor(s, id);
+      const fresh = (s.roster && s.roster[id] && s.roster[id].fresh) || [];
+      v.lots = [...mine].sort(byCharNum).map((k) => ({key: k, fresh: fresh.includes(k), married: partnersOf(s, k), bundle: marriageBundle(s, k).filter((x) => mine.includes(x))}));
+      // Shown until the whole cast is open to this player.
+      v.roster = mine.length < s.auction.lots.length ? {n: mine.length, total: s.auction.lots.length} : null;
       if (s.auction.quiz[id]) {
         v.quiz = s.auction.quiz[id].map((q) => ({
           pool: q.pool,
@@ -2062,10 +2143,7 @@ const sultan = {
         cap: bidCap(s, id),
         math: s.st.math !== 'off',
         placed: s.auction.bids[id] || null,
-        lots: [...s.auction.lots].sort(byCharNum).map((k) => {
-          const bundle = marriageBundle(s, k).filter((x) => s.auction.lots.includes(x));
-          return {key: k, married: partnersOf(s, k), bundle};
-        }),
+        lots: v.lots,
       };
     }
     if (s.auction && s.auction.won && s.phase !== 'auction') {
@@ -2557,10 +2635,13 @@ function currentEvent(s) {
   return null;
 }
 
+/** Text that would give a roll away waits until the dice lie still. */
+const AFTER_ROLL = {animationDelay: `${DICE_ROLL_MS}ms`};
+
 /** Madness Lucky / Twins: show both faces; highlight the kept die (or both when summed). */
-function FortuneDicePair({fortune, face = null, launched, bonus = 0, base = null, mine = false, onLaunch, label, hint}) {
+function FortuneDicePair({fortune, face = null, launched, bonus = 0, base = null, mine = false, onLaunch, label, hint, still = false}) {
   if (!fortune || !fortune.faces || fortune.faces.length < 2 || face == null) {
-    return <Dice3D face={face} launched={launched} bonus={bonus} base={base} mine={mine} onLaunch={onLaunch} label={label} hint={hint} />;
+    return <Dice3D face={face} launched={launched} bonus={bonus} base={base} mine={mine} onLaunch={onLaunch} label={label} hint={hint} still={still} />;
   }
   const [f0, f1] = fortune.faces;
   const summed = Boolean(fortune.doubles || fortune.twinsSum);
@@ -2572,13 +2653,13 @@ function FortuneDicePair({fortune, face = null, launched, bonus = 0, base = null
           const best = summed || fortune.best === i;
           return (
             <span key={i} className={styles.fortuneDieSlot} data-best={best ? '1' : undefined} data-dim={!best ? '1' : undefined}>
-              <Dice3D face={fortune.faces[i]} launched={launched} bonus={0} />
+              <Dice3D face={fortune.faces[i]} launched={launched} bonus={0} still={still} />
             </span>
           );
         })}
       </div>
       {bonus > 0 && <span className={styles.dice3dBonus}>+{bonus}</span>}
-      <p className={styles.fortuneDiceSum}>
+      <p className={`${styles.fortuneDiceSum} ${still ? '' : styles.afterRoll}`} style={AFTER_ROLL}>
         {summed ? `${f0}+${f1}=${face}` : `→ ${face}`}
         {bonus > 0 ? ` +${bonus}` : ''}
         {base != null ? ` +${base}` : ''}
@@ -2606,7 +2687,7 @@ function EventModal({s, g, lang, name}) {
     (keys || []).length > 0 ? (
       <span className={styles.modalCards}>
         {keys.map((k) => (
-          <CharCard key={k} k={k} lang={lang} size={size} stats={s.st.events.length > 0} />
+          <CharCard key={k} k={k} lang={lang} size={size} stats={s.st.mode === 'madness' || s.st.mode === 'says'} />
         ))}
       </span>
     ) : null;
@@ -2698,7 +2779,7 @@ function EventModal({s, g, lang, name}) {
         )}
         {pending && ev.dice && !ev.dice.revealed && <p className={shell.muted}>{tg(lang, 'rollWait')}</p>}
         {pending && ev.dice && ev.dice.revealed && Object.values(ev.dice.sides || {}).some((x) => x.fortune && x.fortune.doubles) && (
-          <p className={shell.muted}>{tg(lang, 'fortuneDoubles')}</p>
+          <p className={`${shell.muted} ${styles.afterRoll}`} style={AFTER_ROLL}>{tg(lang, 'fortuneDoubles')}</p>
         )}
         <div className={styles.modalStage}>
           {side(ev.a, 'a')}
@@ -2742,7 +2823,7 @@ function EventModal({s, g, lang, name}) {
         )}
         {kind === 'extravagance' && <p className={styles.modalResult}>{tg(lang, 'arenaGave', {n: ev.a.total})}</p>}
         {kind === 'lucky' && !pending && ev.a && ev.a.fortune && ev.a.fortune.faces && (
-          <FortuneDicePair fortune={ev.a.fortune} face={ev.a.die} launched bonus={ev.a.bonus || 0} />
+          <FortuneDicePair fortune={ev.a.fortune} face={ev.a.die} launched still bonus={ev.a.bonus || 0} />
         )}
         {result && (
           <p className={styles.modalResult} data-tone={arenaTone({...ev, kind}) || undefined}>
@@ -2794,7 +2875,8 @@ function SultanBoard({s, g, lang, hostAct}) {
   };
   let strip = [];
   if (s.phase === 'auction' && s.auction) {
-    strip = [...s.auction.lots].sort(byCharNum);
+    // Only characters that at least one player can bid on this round.
+    strip = [...new Set(s.seats.flatMap((id) => lotsFor(s, id)))].sort(byCharNum);
   } else if (s.phase === 'draft' && s.draft) {
     strip = [...(s.draft.available || [])].filter((k) => callOrder(k) < 99).sort(byCharNum);
   } else if (s.phase === 'pyrrhic' || s.phase === 'call' || s.phase === 'conquest') {
@@ -3346,7 +3428,7 @@ function AuctionReveal({reveal, me, lang, onDone, openChar, paused = false}) {
 }
 
 /** Phone city: fill the card width and scale the iso grid to match. */
-function PhoneCity({city, goal, color, letter, lang, onTap}) {
+function PhoneCity({city, goal, color, letter, lang, onTap, others = [], peek = null, onPeek, onChar}) {
   const ref = useRef(null);
   const [box, setBox] = useState(null);
   useEffect(() => {
@@ -3365,7 +3447,95 @@ function PhoneCity({city, goal, color, letter, lang, onTap}) {
   }, []);
   return (
     <div className={styles.phoneCity} ref={ref}>
-      <CityPlot city={city} goal={goal} color={color} label={letter || null} lang={lang} fit={box || undefined} scale={1.6} onTap={onTap} />
+      {/* Own city keeps its place (hidden) while peeking, so the panel never changes size. */}
+      <div className={styles.phoneCityOwn} data-hidden={Boolean(peek) || undefined} aria-hidden={Boolean(peek) || undefined}>
+        <CityPlot city={city} goal={goal} color={color} label={letter || null} lang={lang} fit={box || undefined} scale={1.6} onTap={onTap} />
+      </div>
+      {peek && <CityPeek others={others} peek={peek} goal={goal} color={color} lang={lang} onPeek={onPeek} onTap={onTap} onChar={onChar} />}
+      {others.length > 0 && (
+        <button
+          type="button"
+          className={`${styles.peekButton} ${styles.peekToggle}`}
+          aria-expanded={Boolean(peek)}
+          aria-label={tg(lang, peek ? 'myCity' : 'seeCities')}
+          title={tg(lang, peek ? 'myCity' : 'seeCities')}
+          onClick={() => onPeek(peek ? null : {id: others.length === 1 ? others[0].id : null})}>
+          {peek ? <PeekIcon name="close" /> : <PeekIcon name="people" />}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const PEEK_PATHS = {
+  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.8 3.5 5.6',
+  close: 'M6 6l12 12M18 6L6 18',
+  back: 'M15 5l-7 7 7 7',
+};
+function PeekIcon({name}) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={PEEK_PATHS[name]} />
+    </svg>
+  );
+}
+
+/** Other players' cities, inside the phone's own city panel: a thumbnail grid, then one city with its owner's last characters. */
+function CityPeek({others, peek, goal, color, lang, onPeek, onTap, onChar}) {
+  const ref = useRef(null);
+  const [box, setBox] = useState(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => setBox({w: el.clientWidth, h: el.clientHeight});
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const who = others.find((p) => p.id === peek.id);
+  const agents = (who && who.agents) || [];
+  // Three tall cards, tucked behind each other, share the height left under the close button.
+  const cardW = box ? Math.max(28, Math.min(60, Math.floor((box.h - 56) / 4))) : 36;
+  return (
+    <div className={styles.cityPeek} ref={ref} style={{'--owner': (who ? who.color : color) || '#2a1630'}} data-zoom={who ? 'true' : undefined}>
+      {who ? (
+        <div key={who.id} className={styles.peekZoom}>
+          <div className={styles.peekHead}>
+            {others.length > 1 && (
+              <button type="button" className={styles.peekButton} aria-label={tg(lang, 'back')} title={tg(lang, 'back')} onClick={() => onPeek({id: null})}>
+                <PeekIcon name="back" />
+              </button>
+            )}
+            <span className={styles.targetPickCode}>{who.letter}</span>
+            <span className={styles.peekName}>{who.name}</span>
+          </div>
+          <div className={styles.peekCity}>
+            {box && <CityPlot bare city={who.city || []} goal={goal} lang={lang} fit={{width: box.w - cardW - 30, height: box.h - 34}} onTap={(c) => onTap(c, who)} />}
+          </div>
+          {agents.length > 0 && (
+            <div className={styles.peekAgents} role="group" aria-label={tg(lang, 'lastAgents', {who: who.name})}>
+              {agents.map((k, i) => (
+                <button key={`${k}-${i}`} type="button" className={styles.cardButton} style={{zIndex: agents.length - i, height: i ? cardW * 1.05 : cardW * 1.9}} aria-label={charName(k, lang)} onClick={() => onChar(k)}>
+                  <CharCard k={k} lang={lang} size={cardW} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className={styles.peekGrid}>
+          {others.map((p) => (
+            <button key={p.id} type="button" className={styles.ownerPick} onClick={() => onPeek({id: p.id})}>
+              <CityPlot bare city={p.city || []} goal={goal} lang={lang} showValues={false} fit={{width: 88, height: 60}} />
+              <span className={styles.targetPickOwnerRow}>
+                <span className={styles.targetPickCode}>{p.letter}</span>
+                <span className={styles.targetPickOwner}>{p.name}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -3529,6 +3699,17 @@ function SultanPhone({view, lang, send, msLeft = null}) {
     const t = window.setTimeout(() => setQuizHold(false), QUIZ_TO_BID_PAUSE_MS);
     return () => window.clearTimeout(t);
   }, [quizHold, view.round]);
+  // Looking at someone else's city: null (mine), {id: null} (everyone) or {id}. Back to mine on a new round or when my turn begins.
+  const [peek, setPeek] = useState(null);
+  const myTurnKey = view.kind === 'turn' && view.turn ? `${view.round}-${view.turn.card}` : null;
+  const lastTurnKey = useRef(myTurnKey);
+  useEffect(() => setPeek(null), [view.round, view.kind === 'over']);
+  useEffect(() => {
+    // A question in the middle of my turn comes back to the same turn: only a new one resets.
+    if (!myTurnKey || myTurnKey === lastTurnKey.current) return;
+    lastTurnKey.current = myTurnKey;
+    setPeek(null);
+  }, [myTurnKey]);
   const closeInspect = () => setInspect(null);
   const openChar = (key, extra = {}) => {
     const held = (view.mine || []).find((c) => c.key === key);
@@ -3835,7 +4016,11 @@ function SultanPhone({view, lang, send, msLeft = null}) {
         color={(view.players.find((p) => p.id === view.me) || {}).color}
         letter={view.letter}
         lang={lang}
-        onTap={(c) => openDistrict(c.key, {invest: c.invest})}
+        onTap={(c, who) => openDistrict(c.key, {invest: who ? Math.max(0, (c.value || 0) - DISTRICT[c.key].cost) : c.invest, letter: who ? who.letter : undefined})}
+        others={view.players.filter((p) => p.id !== view.me)}
+        peek={peek}
+        onPeek={setPeek}
+        onChar={(k) => openChar(k)}
       />
     </div>
   );
@@ -4147,12 +4332,12 @@ function HandIcon({big = false}) {
 
 const TOP_CHARS = 3;
 
-/** Host end screen: table-wide facts only (math total, most chosen characters), nothing per player. */
-function GroupStats({s, lang, onChar}) {
+/** Host end screen: the table’s math total, plus the focused player’s most chosen characters. */
+function FinalStats({s, id, name, lang, onChar}) {
   const stats = Object.values(s.mathStats || {});
   const ok = stats.reduce((sum, m) => sum + (m.ok || 0), 0);
   const n = stats.reduce((sum, m) => sum + (m.ok || 0) + (m.wrong || 0), 0);
-  const top = Object.entries(s.charPicks || {})
+  const top = Object.entries((s.charPicks && s.charPicks[id]) || {})
     .filter(([k]) => charOf(k))
     .sort((a, b) => b[1] - a[1] || byCharNum(a[0], b[0]))
     .slice(0, TOP_CHARS);
@@ -4166,7 +4351,7 @@ function GroupStats({s, lang, onChar}) {
       )}
       {top.length > 0 && (
         <>
-          <p className={styles.mathGroupHead}>{tg(lang, 'topChars')}</p>
+          <p className={styles.mathGroupHead}>{tg(lang, 'topChars', {name})}</p>
           <div className={styles.topChars}>
             {top.map(([k, count], i) => (
               <button key={k} type="button" className={`${styles.cardButton} ${styles.topChar}`} aria-label={charName(k, lang)} onClick={() => onChar(k)}>
@@ -4312,7 +4497,7 @@ function SultanFinal({g, s, lang}) {
             title={`${letterOf(s, focus)} · ${name(focus)}`}
             onBuilding={(b) => setInspect({kind: 'district', key: b.key, invest: b.invest || 0, letter: letterOf(s, focus)})}
           />
-          <GroupStats s={s} lang={lang} onChar={(k) => setInspect({kind: 'char', key: k})} />
+          <FinalStats s={s} id={focus} name={name(focus)} lang={lang} onChar={(k) => setInspect({kind: 'char', key: k, madness: s.st.mode === 'madness' || s.st.mode === 'says'})} />
         </div>
       </SeatRing>
       <CardInspect item={inspect} lang={lang} onClose={() => setInspect(null)} />
@@ -4379,7 +4564,7 @@ function DiceDuelView({view, lang, send}) {
                 {tg(lang, 'militaryBonus', {n: d.militaryBonus})}
               </span>
             )}
-            {d.revealed && side.fortune && side.fortune.doubles && <p className={shell.muted}>{tg(lang, 'fortuneDoubles')}</p>}
+            {d.revealed && side.fortune && side.fortune.doubles && <p className={`${shell.muted} ${styles.afterRoll}`} style={AFTER_ROLL}>{tg(lang, 'fortuneDoubles')}</p>}
           </div>
         ))}
       </div>
@@ -4616,6 +4801,37 @@ function CivilExamPanel({view, lang, send, onClose}) {
   );
 }
 
+const QUIZ_COIN_FULL_MS = 1100;
+const quizCoinSeen = {key: null, earned: 0};
+
+/** The coin being earned: a shadow after the first right answer, the real coin on the second. No words on screen. */
+function QuizCoin({spare, earned, lang, persistKey = null}) {
+  const src = useBaseUrl('/img/party/sultan/token-coin.webp');
+  // The last answer swaps the screen under it, so the count seen so far outlives this component.
+  const prev = useRef(persistKey != null && quizCoinSeen.key === persistKey ? quizCoinSeen.earned : earned);
+  const [full, setFull] = useState(0); // the count that completed a coin, while it shows
+  useLayoutEffect(() => {
+    if (earned > prev.current) setFull(earned);
+    prev.current = earned;
+    if (persistKey != null) {
+      quizCoinSeen.key = persistKey;
+      quizCoinSeen.earned = earned;
+    }
+  }, [earned, persistKey]);
+  useEffect(() => {
+    if (!full) return undefined;
+    const t = window.setTimeout(() => setFull(0), QUIZ_COIN_FULL_MS);
+    return () => window.clearTimeout(t);
+  }, [full]);
+  const state = full ? 'full' : spare > 0 ? 'half' : 'empty';
+  const label = state === 'full' ? '+1' : state === 'half' ? tg(lang, 'quizHalf') : undefined;
+  return (
+    <span className={styles.quizCoin} data-state={state} role="img" aria-label={label} aria-hidden={state === 'empty' || undefined}>
+      <img src={src} alt="" draggable={false} />
+    </span>
+  );
+}
+
 /** Math round: the problems one at a time on the pad; done ones show your answer and the correct one. */
 function PracticePanel({view, lang, send, onClose}) {
   const practice = view.practice;
@@ -4691,6 +4907,7 @@ function QuizView({view, lang, send, pausing = false}) {
       <p className={shell.bigText}>{tg(lang, 'quizTitle')}</p>
       <div className={styles.quizPurse}>
         <CoinStack n={view.earned || 0} animateJoin size="sm" persistKey={view.me ? `quiz-${view.me}-${view.round}` : null} />
+        <QuizCoin spare={view.quizSpare || 0} earned={view.earned || 0} lang={lang} persistKey={view.me ? `${view.me}-${view.round}` : null} />
       </div>
       <ol className={styles.quizList}>
         {quiz.map((x, n) => {
@@ -4886,6 +5103,7 @@ function BidView({view, lang, send, openChar, openEvent, msLeft = null}) {
               <CoinStack n={left} size="sm" persistKey={view.me ? `bid-purse-${view.me}-${view.round}` : null} />
               <span className={styles.purseCount}>{tg(lang, 'purse', {n: left, cap})}</span>
             </div>
+            {view.roster && <p className={shell.muted}>{tg(lang, 'rosterLine', view.roster)}</p>}
           </div>
           {command && (
             <button type="button" className={`${styles.cardButton} ${styles.bidCommand}`} onClick={() => openEvent(command)}>
@@ -4900,7 +5118,7 @@ function BidView({view, lang, send, openChar, openEvent, msLeft = null}) {
           const label = g.members.map((m) => charName(m.key, lang)).join(' + ');
           const couple = g.members.length > 1;
           return (
-            <div key={g.primary} className={styles.bidTile} data-bid={n > 0} data-couple={couple || undefined}>
+            <div key={g.primary} className={styles.bidTile} data-bid={n > 0} data-fresh={g.members.some((m) => m.fresh) || undefined} data-couple={couple || undefined}>
               <div className={styles.bidArt}>
                 {couple ? (
                   <div className={styles.bidStack} style={{'--stack': g.members.length}}>
@@ -5048,7 +5266,7 @@ function PromptCard({view, lang, send, openChar}) {
                       })
                     : send({action: 'answer', card: k})
                 }>
-                <CharCard k={k} lang={lang} size={70} stats />
+                <CharCard k={k} lang={lang} size={70} stats={view.statsOn} />
               </button>
             ))}
           </div>
@@ -5058,11 +5276,11 @@ function PromptCard({view, lang, send, openChar}) {
         <>
           <div className={styles.cards}>
             <button type="button" className={styles.cardButton} onClick={() => openChar && openChar(p.mine)}>
-              <CharCard k={p.mine} lang={lang} size={60} stats />
+              <CharCard k={p.mine} lang={lang} size={60} stats={view.statsOn} />
             </button>
             <span className={shell.bigText}>+</span>
             <button type="button" className={styles.cardButton} onClick={() => openChar && openChar(p.other)}>
-              <CharCard k={p.other} lang={lang} size={60} stats />
+              <CharCard k={p.other} lang={lang} size={60} stats={view.statsOn} />
             </button>
           </div>
           <p>
@@ -5363,7 +5581,7 @@ function SoftPanel({view, lang, send, openChar}) {
               <div className={styles.cards}>
                 {soft.suitors.map((k) => (
                   <button key={k} type="button" className={styles.cardButton} aria-pressed={suitor === k} onClick={() => setSuitor(k)}>
-                    <CharCard k={k} lang={lang} size={36} stats />
+                    <CharCard k={k} lang={lang} size={36} stats={view.statsOn} />
                   </button>
                 ))}
               </div>
@@ -5385,7 +5603,7 @@ function SoftPanel({view, lang, send, openChar}) {
                         },
                       })
                     }>
-                    <CharCard k={d.key} lang={lang} size={40} stats />
+                    <CharCard k={d.key} lang={lang} size={40} stats={view.statsOn} />
                     <small>{d.owner}</small>
                   </button>
                 ))}
@@ -5814,7 +6032,7 @@ function TurnView({view, lang, send, openChar, openDistrict, openEvent}) {
                         },
                       })
                     }>
-                    <CharCard k={d.key} lang={lang} size={40} stats />
+                    <CharCard k={d.key} lang={lang} size={40} stats={view.statsOn} />
                     <small>{d.owner}</small>
                   </button>
                 ))}

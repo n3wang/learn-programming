@@ -1,0 +1,422 @@
+---
+sidebar_position: 13
+title: "13. Rvalue References: move, forward & Universal References"
+---
+
+# 13. Rvalue References: move, forward & Universal References
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapter 5, Items 23–26). The explanations, examples and exercises are our own. All code compiles as C++14.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Move semantics and perfect forwarding are the two features most people use but cannot explain. The names mislead: `std::move` moves nothing, `std::forward` forwards nothing, and `T&&` is sometimes not an rvalue reference at all. This lesson fixes the vocabulary; the next one uses it.
+
+> **Quick vocabulary.** An **lvalue** has a name and an address (`x`). An **rvalue** is a temporary or something marked as expiring (`makeText()`, `std::move(x)`). A parameter is *always* an lvalue inside its function (it has a name), even when its type is `T&&`.
+
+---
+
+## Item 23 — Understand `std::move` and `std::forward`
+
+Both are **casts**. Neither generates code that moves or copies.
+
+<LessonFigure src="/img/cpp-intermediate/move-forward.svg" alt="std::move always casts to rvalue; std::forward casts only if T says the argument was an rvalue" caption="move = always; forward = only when T says so" maxWidth={720} />
+
+<PracticeTable>
+
+| Cast | Meaning | Use it when |
+| --- | --- | --- |
+| <Hl c="orange">`std::move(x)`</Hl> | "I'm done with `x`: treat it as an rvalue" | you **own** `x` and want to hand it over |
+| <Hl c="purple">`std::forward<T>(x)`</Hl> | "pass `x` on exactly the way it arrived" | `x` is a **forwarding** parameter `T&&` |
+
+</PracticeTable>
+
+<Hl c="red">The const trap:</Hl> `std::move(constObj)` gives a `const T&&`. A move constructor takes `T&&` (non-const), so it can't bind, and overload resolution picks the **copy constructor** (`const T&` accepts a const rvalue). The code compiles and silently copies. To move, don't make the object `const`.
+
+---
+
+## Item 24 — Universal references versus rvalue references
+
+`T&&` has **two meanings**. It is a *universal* (forwarding) reference **only when type deduction happens** and the form is exactly `T&&` or `auto&&`:
+
+```cpp
+template <typename T> void f(T&& p);      // universal: T is deduced at each call
+auto&& v = expr;                           // universal
+void g(Widget&& w);                        // plain rvalue reference: no deduction
+template <typename T> void h(std::vector<T>&& v);   // rvalue reference: the form is vector<T>&&
+template <typename T> void k(const T&& c);          // rvalue reference: the form has const
+template <typename T> struct Box { void put(T&& x); };   // rvalue reference: T was fixed by Box<T>
+```
+
+- The universal reference **binds to anything**: an lvalue makes `T` an lvalue-reference type, an rvalue makes `T` a plain type (Lesson 9, Item 1).
+- A member function of a class template does **not** deduce `T`, so its `T&&` is only an rvalue reference. To get forwarding behavior there, make the function itself a **member template**.
+
+---
+
+## Item 25 — `std::move` on rvalue references, `std::forward` on universal references
+
+- **Rvalue reference parameter** → it is always bound to something expiring: `std::move` it on its **last use**.
+- **Universal reference parameter** → the caller may have passed an lvalue they still need: **`std::forward`** it. Using `std::move` here silently **empties the caller's variable**.
+- Do it on the **last use** only: `f(std::move(x)); g(std::move(x));` uses a moved-from `x` the second time.
+- <Hl c="green">Returning a by-value parameter</Hl> that is an rvalue / universal reference: write `return std::move(p);` / `return std::forward<T>(p);` so the copy becomes a move.
+- <Hl c="red">Don't `std::move` a local variable you return by value.</Hl> The compiler can build the local **directly in the caller's slot** (return value optimization); `std::move` turns it into a plain "rvalue of the local's type" and *prevents* that, costing a move.
+
+---
+
+## Item 26 — Avoid overloading on universal references
+
+A function taking `T&&` is a **greedy** overload: it is an exact match for almost every argument.
+
+```cpp
+template <typename T> void logAndAdd(T&& name);   // universal
+void logAndAdd(int index);                         // a lookup by index
+short s = 3;  logAndAdd(s);    // calls the TEMPLATE: exact match with T = short&
+                               // beats int (which needs a promotion)
+```
+
+Worse, a **perfect-forwarding constructor** `template <typename T> Person(T&& n)` beats the copy constructor for a **non-const lvalue**: `Person q(p);` with `Person p;` deduces `T = Person&`, which is an exact match, while the copy constructor needs `const Person&`. The result is an attempt to build a `std::string` from a `Person`.
+
+The next lesson shows the fixes (don't overload, tag dispatch, `enable_if`). Until then: **don't mix a universal-reference function with other overloads of the same name**, and be very careful with forwarding constructors.
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="std::move on a const object copies"
+  heading="Exercise: std::move on a const object copies"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Annotation takes a Text by const value and then std::moves it into the member. Because the parameter is const, std::move(t) is a const rvalue and the COPY constructor runs. As written the program prints copies 1 moves 1.
+
+Remove the const from the parameter so that both steps are moves (the argument into the parameter, then the parameter into the member). Expected: copies 0 moves 2.`}
+  sampleLog={`copies 0 moves 2`}
+  starter={`class Annotation {
+    Text value;
+public:
+    explicit Annotation(const Text t) : value(std::move(t)) {}      // TODO
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <utility>
+using namespace std;
+
+struct Text {
+    static int copies, moves;
+    string s;
+    Text(const char* c = "") : s(c) {}
+    Text(const Text& o) : s(o.s) { ++copies; }
+    Text(Text&& o) noexcept : s(std::move(o.s)) { ++moves; }
+};
+int Text::copies = 0;
+int Text::moves = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    Text src("note");
+    Text::copies = Text::moves = 0;
+    Annotation a(std::move(src));
+    cout << "copies " << Text::copies << " moves " << Text::moves << endl;
+    return 0;
+}
+`}
+  hint="explicit Annotation(Text t) : value(std::move(t)) {}"
+  solution={`class Annotation {
+    Text value;
+public:
+    explicit Annotation(Text t) : value(std::move(t)) {}
+};
+`}
+  sourceChecks={[{name: 'no const parameter', pattern: 'Annotation\\s*\\(\\s*const\\s+Text\\s+\\w+', must: false, hint: 'drop const from the by-value parameter'}, {name: 'still moves', pattern: 'std::move\\s*\\(\\s*\\w+\\s*\\)', must: true, hint: 'keep std::move(t)'}]}
+  tests={[{"name": "two moves", "equals": "copies 0 moves 2"}]}
+/>
+
+<CodeExercise
+  title="Write move and forward yourself"
+  heading="Exercise: Write move and forward yourself"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Both are one-line casts. Fill in the bodies:
+
+• myMove(p): static_cast to an rvalue reference of the REMOVED-reference type of T
+• myForward<T>(p): static_cast<T&&>(p). When T is an lvalue reference (int&), T&& collapses to int& and the argument stays an lvalue; when T is int, it becomes int&&.
+
+main sends values through relay() to show the three outcomes.`}
+  sampleLog={`lvalue rvalue rvalue`}
+  starter={`template <typename T>
+typename std::remove_reference<T>::type&& myMove(T&& p) noexcept {
+    std::abort();                                  // TODO
+}
+
+template <typename T>
+T&& myForward(typename std::remove_reference<T>::type& p) noexcept {
+    std::abort();                                  // TODO
+}
+`}
+  wrapPrefix={`#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <type_traits>
+using namespace std;
+
+string which(int&) { return "lvalue"; }
+string which(int&&) { return "rvalue"; }
+
+`}
+  wrapSuffix={`
+template <typename T>
+string relay(T&& p) { return which(myForward<T>(p)); }
+
+int main() {
+    int x = 1;
+    cout << relay(x) << " " << relay(5) << " " << which(myMove(x)) << endl;
+    return 0;
+}
+`}
+  hint="return static_cast<typename std::remove_reference<T>::type&&>(p);   and   return static_cast<T&&>(p);"
+  solution={`template <typename T>
+typename std::remove_reference<T>::type&& myMove(T&& p) noexcept {
+    return static_cast<typename std::remove_reference<T>::type&&>(p);
+}
+
+template <typename T>
+T&& myForward(typename std::remove_reference<T>::type& p) noexcept {
+    return static_cast<T&&>(p);
+}
+`}
+  sourceChecks={[{name: 'cast to T&&', pattern: 'static_cast\\s*<\\s*T\\s*&&\\s*>', must: true, hint: 'return static_cast<T&&>(p);'}, {name: 'cast in myMove', pattern: 'static_cast\\s*<\\s*typename\\s+std::remove_reference', must: true, hint: 'static_cast<typename std::remove_reference<T>::type&&>(p)'}]}
+  tests={[{"name": "lvalue, rvalue, rvalue", "equals": "lvalue rvalue rvalue"}]}
+/>
+
+<CodeExercise
+  title="Forward, don't move, a universal reference"
+  heading="Exercise: Forward, don't move, a universal reference"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Person::setName takes a universal reference. It uses std::move, so passing an lvalue STEALS the caller's string (it is empty afterwards).
+
+Replace std::move with std::forward<S> so lvalues are copied and rvalues are moved.`}
+  sampleLog={`lv still: alice
+name: bob`}
+  starter={`class Person {
+    std::string name_;
+public:
+    template <typename S>
+    void setName(S&& n) { name_ = std::move(n); }       // TODO
+    const std::string& name() const { return name_; }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <utility>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Person p;
+    string lv = "alice";
+    p.setName(lv);
+    cout << "lv still: " << lv << endl;
+    p.setName(string("bob"));
+    cout << "name: " << p.name() << endl;
+    return 0;
+}
+`}
+  hint="name_ = std::forward<S>(n);"
+  solution={`class Person {
+    std::string name_;
+public:
+    template <typename S>
+    void setName(S&& n) { name_ = std::forward<S>(n); }
+    const std::string& name() const { return name_; }
+};
+`}
+  sourceChecks={[{name: 'forward<S>', pattern: 'std::forward\\s*<\\s*S\\s*>\\s*\\(\\s*n\\s*\\)', must: true, hint: 'std::forward<S>(n)'}, {name: 'no move on n', pattern: 'std::move\\s*\\(\\s*n\\s*\\)', must: false, hint: 'move would steal from lvalue callers'}]}
+  tests={[{"name": "caller keeps its string", "equals": "lv still: alice\nname: bob"}]}
+/>
+
+<CodeExercise
+  title="A T&& member is not a universal reference"
+  heading="Exercise: A T&& member is not a universal reference"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`In Box<T>, the parameter of put(T&& v) is a plain rvalue reference: T is fixed by Box<Text>, nothing is deduced. So b.put(t) with an lvalue does not compile.
+
+Turn put into a MEMBER TEMPLATE with its own parameter (template <typename U> void put(U&& v)) and forward it. Then lvalues are copied and rvalues moved. Expected: copies 1 moves 1.`}
+  sampleLog={`copies 1 moves 1`}
+  starter={`template <typename T>
+class Box {
+    std::vector<T> items;
+public:
+    Box() { items.reserve(4); }
+    void put(T&& v) { items.push_back(std::forward<T>(v)); }      // TODO
+    std::size_t size() const { return items.size(); }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+struct Text {
+    static int copies, moves;
+    string s;
+    Text(const char* c = "") : s(c) {}
+    Text(const Text& o) : s(o.s) { ++copies; }
+    Text(Text&& o) noexcept : s(std::move(o.s)) { ++moves; }
+};
+int Text::copies = 0;
+int Text::moves = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    Box<Text> b;
+    Text t("x");
+    b.put(t);
+    b.put(Text("y"));
+    cout << "copies " << Text::copies << " moves " << Text::moves << endl;
+    return 0;
+}
+`}
+  hint="template <typename U> void put(U&& v) { items.push_back(std::forward<U>(v)); }"
+  solution={`template <typename T>
+class Box {
+    std::vector<T> items;
+public:
+    Box() { items.reserve(4); }
+    template <typename U>
+    void put(U&& v) { items.push_back(std::forward<U>(v)); }
+    std::size_t size() const { return items.size(); }
+};
+`}
+  sourceChecks={[{name: 'member template', pattern: 'template\\s*<\\s*typename\\s+U\\s*>\\s*void\\s+put\\s*\\(\\s*U\\s*&&', must: true, hint: 'template <typename U> void put(U&& v)'}, {name: 'forward<U>', pattern: 'std::forward\\s*<\\s*U\\s*>', must: true, hint: 'std::forward<U>(v)'}]}
+  tests={[{"name": "one copy, one move", "equals": "copies 1 moves 1"}]}
+/>
+
+<CodeExercise
+  title="A perfect-forwarding factory"
+  heading="Exercise: A perfect-forwarding factory"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Holder has two constructors: one for lvalues (prints "copy") and one for rvalues (prints "move"). makeHolder takes its argument by value, then passes an lvalue on: both calls print "copy".
+
+Take the argument as Arg&& and pass std::forward<Arg>(arg) to make_unique. The first call (an lvalue) should print "copy", the second (a temporary) "move".`}
+  sampleLog={`copy
+move`}
+  starter={`template <typename Arg>
+std::unique_ptr<Holder> makeHolder(Arg arg) {          // TODO
+    return std::make_unique<Holder>(arg);
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <memory>
+#include <string>
+#include <utility>
+using namespace std;
+
+struct Text { string s; };
+
+struct Holder {
+    explicit Holder(const Text&) { cout << "copy" << endl; }
+    explicit Holder(Text&&) { cout << "move" << endl; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    Text t;
+    makeHolder(t);
+    makeHolder(Text());
+    return 0;
+}
+`}
+  hint="template <typename Arg> std::unique_ptr<Holder> makeHolder(Arg&& arg) { return std::make_unique<Holder>(std::forward<Arg>(arg)); }"
+  solution={`template <typename Arg>
+std::unique_ptr<Holder> makeHolder(Arg&& arg) {
+    return std::make_unique<Holder>(std::forward<Arg>(arg));
+}
+`}
+  sourceChecks={[{name: 'universal reference', pattern: 'makeHolder\\s*\\(\\s*Arg\\s*&&', must: true, hint: 'makeHolder(Arg&& arg)'}, {name: 'forward', pattern: 'std::forward\\s*<\\s*Arg\\s*>', must: true, hint: 'std::forward<Arg>(arg)'}]}
+  tests={[{"name": "forwarding keeps value category", "equals": "copy\nmove"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-13-move"
+  title="Move, forward and universal reference check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-13-move-forward/move-is-cast',
+      prompt: 'What does std::move(x) do at run time?',
+      choices: ['Moves the contents of x into a new object', 'Nothing: it is only a cast to an rvalue reference', 'Deletes x', 'Copies x and clears it'],
+      answer: 1,
+      why: 'The move happens later, in whichever constructor or assignment receives the rvalue.',
+    },
+    {
+      diagram: 'cpp/lesson-13-move-forward/const-move',
+      prompt: 'const Text ct("a");   Text t2(std::move(ct));   Which constructor of Text runs?',
+      choices: ['The move constructor', 'The copy constructor', 'Neither: compile error', 'The default constructor'],
+      answer: 1,
+      why: 'std::move(ct) is a const Text&&. Text(Text&&) can not bind to it, Text(const Text&) can, so the object is copied.',
+    },
+    {
+      diagram: 'cpp/lesson-13-move-forward/universal-or-not',
+      prompt: 'Which of these has a universal (forwarding) reference parameter?',
+      choices: ['void f(Widget&& w)', 'template<typename T> void f(std::vector<T>&& v)', 'template<typename T> void f(T&& p)', 'template<typename T> void f(const T&& p)'],
+      answer: 2,
+      why: 'Only the exact form T&& (or auto&&) with T deduced is universal. vector<T>&& and const T&& are plain rvalue references.',
+    },
+    {
+      diagram: 'cpp/lesson-13-move-forward/auto-ref-ref',
+      prompt: 'int x = 0;   auto&& r = x;   What is the type of r?',
+      choices: ['int&&', 'int&', 'int', 'const int&'],
+      answer: 1,
+      why: 'auto&& is a universal reference. An lvalue initializer deduces auto = int&, and int& && collapses to int&.',
+    },
+    {
+      diagram: 'cpp/lesson-13-move-forward/steal',
+      prompt: 'template<typename T> void set(T&& n) { name = std::move(n); }   What is wrong?',
+      choices: ['Nothing', 'A caller who passes an lvalue loses its contents', 'It does not compile', 'It always copies'],
+      answer: 1,
+      why: 'move casts unconditionally. For a forwarding parameter use std::forward<T>(n), which keeps lvalues as lvalues.',
+    },
+    {
+      diagram: 'cpp/lesson-13-move-forward/greedy',
+      prompt: 'template<class T> void log(T&&);   void log(int);   short s = 3;   log(s);   Which is called?',
+      choices: ['log(int)', 'The template, with T = short&', 'It is ambiguous', 'Neither: compile error'],
+      answer: 1,
+      why: 'The template is an exact match. log(int) needs an integral promotion, so exact wins.',
+    },
+    {
+      diagram: 'cpp/lesson-13-move-forward/ctor-hijack',
+      prompt: 'class Person has template<class T> Person(T&&) and a copy constructor. Person p;   Person q(p);   What is chosen?',
+      choices: ['The copy constructor', 'The template constructor with T = Person&', 'The move constructor', 'Ambiguous'],
+      answer: 1,
+      why: 'p is a non-const lvalue: Person& is a perfect match, const Person& (the copy constructor) is not. The template wins and then fails inside.',
+    },
+    {
+      diagram: 'cpp/lesson-13-move-forward/return-move',
+      prompt: 'Widget make() { Widget w; /* ... */ return std::move(w); }   What is the effect of std::move here?',
+      choices: ['It makes the return faster', 'It prevents the compiler from constructing w directly in the caller (return value optimization)', 'It is required', 'It makes w const'],
+      answer: 1,
+      why: 'return w; lets the compiler elide the move entirely, or fall back to a move automatically. return std::move(w); forces a move and gives up the elision.',
+    },
+  ]}
+/>
+
+## Summary
+
+- <Hl c="purple">`std::move`</Hl> = unconditional cast to rvalue. <Hl c="purple">`std::forward<T>`</Hl> = cast to rvalue only if `T` is not an lvalue reference.
+- Moving from a `const` object copies without telling you.
+- <Hl c="purple">`T&&` is universal only when `T` is deduced in that call.</Hl> `vector<T>&&`, `const T&&` and class-template `T&&` are plain rvalue references.
+- Use `move` on rvalue references and `forward` on universal references, on the last use. Don't `std::move` a local you return.
+- A universal-reference overload is greedy. Beware it next to other overloads and in constructors.
+
+Next: [14. Forwarding in Practice: Collapsing, Costs & Failure Cases](./lesson-14-forwarding-practice).

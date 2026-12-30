@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {fillVars} from './partyCore';
-import {playCueSfx, playSfx, playUrl} from './sfx';
+import {playCueSfx, playSfxList, playUrl} from './sfx';
 import {L} from './strings';
 
 /**
@@ -19,7 +19,10 @@ function speak(text, lang) {
   window.speechSynthesis.speak(u);
 }
 
-/** `cueSfx(id)` (optional, from the game): the one sound for that cue, or null for none; replaces the default cue sounds. */
+/**
+ * `cueSfx(id, vars)` (optional, from the game): the sound for that cue (a clip name or an `/audio/…` path), a list of
+ * them to play one after another, or null for none; replaces the default cue sounds.
+ */
 export function useVoice({gameId, lines, state, lang, enabled, cueSfx}) {
   const [subtitle, setSubtitle] = useState(null);
   const playedRef = useRef(null);
@@ -67,12 +70,13 @@ export function useVoice({gameId, lines, state, lang, enabled, cueSfx}) {
       playedRef.current = lastSeq;
       return;
     }
+    // "Play again" starts a new count without passing through 0.
+    if (lastSeq < playedRef.current) playedRef.current = 0;
     for (const c of cues) {
       if (c.seq <= playedRef.current) continue;
       playedRef.current = c.seq;
       if (cueSfx) {
-        const sound = cueSfx(c.id);
-        if (sound) playSfx(sound);
+        playSfxList(cueSfx(c.id, c.vars || {}));
       } else playCueSfx(c.id);
       if (!enabledRef.current) continue;
       const line = lines && lines[c.id];

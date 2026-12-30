@@ -1,0 +1,474 @@
+---
+sidebar_position: 14
+title: "14. Forwarding in Practice: Collapsing, Costs & Failure Cases"
+---
+
+# 14. Forwarding in Practice: Collapsing, Costs & Failure Cases
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapter 5, Items 27–30). The explanations, examples and exercises are our own. All code compiles as C++14.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+Lesson 13 gave you the vocabulary. This lesson answers the practical questions: if I shouldn't overload on a universal reference, what **do** I do? Why does `T&&` become `int&`? When can I really count on a move being cheap? And which arguments **can't** be perfectly forwarded?
+
+---
+
+## Item 27 — Alternatives to overloading on universal references
+
+Five ways out of Item 26's trap, from simplest to most flexible:
+
+<PracticeTable>
+
+| Technique | Idea | Cost |
+| --- | --- | --- |
+| <Hl c="green">Different names</Hl> | `logAndAddName(...)` vs `logAndAddIndex(...)` | not possible for constructors |
+| <Hl c="green">Pass `const T&`</Hl> | back to C++98 | one extra copy in some calls |
+| <Hl c="green">Pass by value</Hl> | copy once at the boundary, then `std::move` (Item 41) | one extra move |
+| <Hl c="purple">Tag dispatch</Hl> | the universal-reference function calls an *implementation* overloaded on `std::true_type` / `std::false_type` | verbose, but keeps perfect forwarding |
+| <Hl c="purple">Constrain the template</Hl> | `std::enable_if` makes the template **ineligible** for some `T` | cryptic errors, but it works for constructors |
+
+</PracticeTable>
+
+**Tag dispatch** in one picture: *compute a type from `T`, then let ordinary overloading pick*:
+
+```cpp
+template <typename T>
+void logAndAdd(T&& n) {
+    logAndAddImpl(std::forward<T>(n),
+                  std::is_integral<std::remove_reference_t<T>>());   // a true_type or false_type object
+}
+```
+
+**Constraining a forwarding constructor.** Turn the template off whenever the argument is already a `Person` (or something derived from it), so copy and move constructors win again:
+
+```cpp
+template <typename T,
+          typename = std::enable_if_t<!std::is_base_of<Person, std::decay_t<T>>::value>>
+explicit Person(T&& n);
+```
+
+`std::decay_t<T>` matters: `T` may be `Person&` or `const Person&`, and you want to compare the bare class.
+
+---
+
+## Item 28 — Understand reference collapsing
+
+You may not write a "reference to reference" yourself (`int& &&` is an error), but template deduction, `auto`, aliases and `decltype` can **produce** one. The language then **collapses** it:
+
+<LessonFigure src="/img/cpp-intermediate/reference-collapsing.svg" alt="T& & becomes T&, T& && becomes T&, T&& & becomes T&, only T&& && stays T&&" caption="If either side is an lvalue reference, the result is an lvalue reference" maxWidth={720} />
+
+That single rule explains Lesson 13 completely:
+
+- `f(x)` with `x` an `int` lvalue: `T = int&`, parameter `T&&` = `int& &&` → **`int&`**.
+- `f(5)`: `T = int`, parameter `int&&`.
+- `std::forward<T>(p)` is `static_cast<T&&>(p)`: for `T = int&` that is `int&` (stays an lvalue); for `T = int` it is `int&&`.
+
+The four places collapsing happens: **template instantiation, `auto`, `typedef` / `using`, and `decltype`.**
+
+---
+
+## Item 29 — Assume that move operations are not present, not cheap, and not used
+
+Moves are great, but in **generic code** you can't know the type. Four situations where a "move" is no faster than a copy:
+
+| Situation | Example |
+| --- | --- |
+| <Hl c="red">no move operations at all</Hl> | a class with a user-declared destructor (Lesson 11, Item 17): moves fall back to copies |
+| <Hl c="red">moving costs as much as copying</Hl> | `std::array<T, N>` moves **N elements** (it stores them inside the object); `std::string` with a small-string buffer copies those bytes |
+| <Hl c="red">the move isn't `noexcept`</Hl> | a container that needs the strong guarantee falls back to copy (Lesson 11, Item 14) |
+| <Hl c="red">the source is an lvalue</Hl> | only rvalues can be moved from |
+
+Containers such as `vector`, `list`, `map`, and `unique_ptr` do move in O(1). **In code where you know the types and have measured, use moves. In templates, write the code that works either way and don't promise performance you can't check.**
+
+---
+
+## Item 30 — Perfect forwarding fails for these arguments
+
+Perfect forwarding means `f(args...)` and `fwd(args...)` (which calls `f(std::forward<Ts>(args)...)`) behave identically. Five argument kinds break that:
+
+| Argument | Why it fails | Workaround |
+| --- | --- | --- |
+| <Hl c="red">braced initializer</Hl> `{1, 2, 3}` | a template can't deduce a type from braces | store it first: `auto il = {1, 2, 3};` then `fwd(f, il)` |
+| <Hl c="red">`0` or `NULL` as a null pointer</Hl> | deduced as an integer, then not convertible to a pointer | use `nullptr` |
+| <Hl c="red">declaration-only `static const` data member</Hl> | forwarding binds a **reference**, which needs a definition; the linker complains | add the out-of-class definition, or copy the value into a local first |
+| <Hl c="red">overloaded function name or template name</Hl> `fwd(process)` | the compiler can't pick which `process` for `T` | assign to a **function-pointer variable** of the exact type (or wrap in a lambda) |
+| <Hl c="red">bit-field</Hl> | a non-const reference can't bind to bits | copy it: `auto v = static_cast<int>(h.flag);` |
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Tag dispatch on a universal reference"
+  heading="Exercise: Tag dispatch on a universal reference"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`logAndAdd must do two different things: an integer is an INDEX into names, anything else is a NAME to print. Both impl overloads are written. Write logAndAdd itself:
+
+template <typename T> void logAndAdd(T&& n)
+
+It forwards n to logAndAddImpl and picks the second argument from std::is_integral on the type with its reference removed (std::remove_reference_t<T>). Pass the trait as an object: std::is_integral<...>().`}
+  sampleLog={`index 1 -> one
+index 2 -> two
+name x
+name y`}
+  starter={`template <typename T>
+void logAndAddImpl(T&& name, std::false_type) {
+    cout << "name " << name << endl;
+}
+
+void logAndAddImpl(int idx, std::true_type) {
+    cout << "index " << idx << " -> " << names[idx] << endl;
+}
+
+// TODO: template <typename T> void logAndAdd(T&& n) { ... }
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+using namespace std;
+
+vector<string> names = {"zero", "one", "two"};
+
+`}
+  wrapSuffix={`
+int main() {
+    logAndAdd(1);
+    logAndAdd(short(2));
+    logAndAdd(string("x"));
+    string s = "y";
+    logAndAdd(s);
+    return 0;
+}
+`}
+  hint="logAndAddImpl(std::forward<T>(n), std::is_integral<std::remove_reference_t<T>>());"
+  solution={`template <typename T>
+void logAndAddImpl(T&& name, std::false_type) {
+    cout << "name " << name << endl;
+}
+
+void logAndAddImpl(int idx, std::true_type) {
+    cout << "index " << idx << " -> " << names[idx] << endl;
+}
+
+template <typename T>
+void logAndAdd(T&& n) {
+    logAndAddImpl(std::forward<T>(n), std::is_integral<std::remove_reference_t<T>>());
+}
+`}
+  sourceChecks={[{name: 'is_integral tag', pattern: 'is_integral\\s*<', must: true, hint: 'std::is_integral<std::remove_reference_t<T>>()'}, {name: 'forwards', pattern: 'std::forward\\s*<\\s*T\\s*>', must: true, hint: 'std::forward<T>(n)'}]}
+  tests={[{"name": "index vs name", "equals": "index 1 -> one\nindex 2 -> two\nname x\nname y"}]}
+/>
+
+<CodeExercise
+  title="Constrain a forwarding constructor"
+  heading="Exercise: Constrain a forwarding constructor"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Person has a perfect-forwarding constructor. Person q(p) with a non-const Person p picks it (T = Person&), tries to build a std::string from a Person, and fails to compile.
+
+Add a defaulted second template parameter that disables the constructor when the decayed argument type is Person (or derived from it):
+
+typename = std::enable_if_t<!std::is_base_of<Person, std::decay_t<T>>::value>`}
+  sampleLog={`alice bob`}
+  starter={`class Person {
+    std::string name_;
+public:
+    template <typename T>                                           // TODO: constrain
+    explicit Person(T&& n) : name_(std::forward<T>(n)) {}
+    Person(const Person&) = default;
+    Person(Person&&) = default;
+    const std::string& name() const { return name_; }
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <type_traits>
+#include <utility>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    Person p("alice");
+    Person q(p);
+    Person r(std::string("bob"));
+    cout << q.name() << " " << r.name() << endl;
+    return 0;
+}
+`}
+  hint="template <typename T, typename = std::enable_if_t<!std::is_base_of<Person, std::decay_t<T>>::value>>"
+  solution={`class Person {
+    std::string name_;
+public:
+    template <typename T,
+              typename = std::enable_if_t<!std::is_base_of<Person, std::decay_t<T>>::value>>
+    explicit Person(T&& n) : name_(std::forward<T>(n)) {}
+    Person(const Person&) = default;
+    Person(Person&&) = default;
+    const std::string& name() const { return name_; }
+};
+`}
+  sourceChecks={[{name: 'enable_if', pattern: 'enable_if', must: true, hint: 'std::enable_if_t<...>'}, {name: 'decay', pattern: 'decay', must: true, hint: 'std::decay_t<T>: T may be Person& or const Person&'}]}
+  tests={[{"name": "copy works again", "equals": "alice bob"}]}
+/>
+
+<CodeExercise
+  title="Prove the collapsing rules"
+  heading="Exercise: Prove the collapsing rules"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`LRef<T> is T& and RRef<T> is T&&. Stacking them forces the compiler to collapse.
+
+Write kind<T>() so it returns "lvalue" for an lvalue-reference type, "rvalue" for an rvalue-reference type and "value" otherwise (std::is_lvalue_reference / std::is_rvalue_reference). main prints the result for five stacked types.`}
+  sampleLog={`lvalue lvalue lvalue rvalue value`}
+  starter={`template <typename T>
+std::string kind() {
+    return "?";                       // TODO
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <type_traits>
+using namespace std;
+
+template <typename T> using LRef = T&;
+template <typename T> using RRef = T&&;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << kind<LRef<LRef<int>>>() << " "
+         << kind<LRef<RRef<int>>>() << " "
+         << kind<RRef<LRef<int>>>() << " "
+         << kind<RRef<RRef<int>>>() << " "
+         << kind<int>() << endl;
+    return 0;
+}
+`}
+  hint={`if (std::is_lvalue_reference<T>::value) return "lvalue"; if (std::is_rvalue_reference<T>::value) return "rvalue"; return "value";`}
+  solution={`template <typename T>
+std::string kind() {
+    if (std::is_lvalue_reference<T>::value) return "lvalue";
+    if (std::is_rvalue_reference<T>::value) return "rvalue";
+    return "value";
+}
+`}
+  sourceChecks={[{name: 'both traits', pattern: 'is_lvalue_reference[\\s\\S]*is_rvalue_reference|is_rvalue_reference[\\s\\S]*is_lvalue_reference', must: true, hint: 'test both with the std traits'}]}
+  tests={[{"name": "only && && stays rvalue", "equals": "lvalue lvalue lvalue rvalue value"}]}
+/>
+
+<CodeExercise
+  title="A move is not always cheap"
+  heading="Exercise: A move is not always cheap"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Tracked counts its move constructions. Write countMoves(source): it must reset Tracked::moves, move-construct a new container C from source (C dest(std::move(source));) and return the number of Tracked moves that happened.
+
+main compares std::array<Tracked, 4> (the elements live INSIDE the array object) with std::vector<Tracked> (it only hands over its pointer).`}
+  sampleLog={`array 4 vector 0`}
+  starter={`template <typename C>
+int countMoves(C source) {
+    // TODO
+    return -1;
+}
+`}
+  wrapPrefix={`#include <array>
+#include <iostream>
+#include <utility>
+#include <vector>
+using namespace std;
+
+struct Tracked {
+    static int moves;
+    Tracked() {}
+    Tracked(const Tracked&) {}
+    Tracked(Tracked&&) noexcept { ++moves; }
+    Tracked& operator=(const Tracked&) = default;
+};
+int Tracked::moves = 0;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << "array " << countMoves(std::array<Tracked, 4>())
+         << " vector " << countMoves(std::vector<Tracked>(4)) << endl;
+    return 0;
+}
+`}
+  hint="Tracked::moves = 0; C dest(std::move(source)); return Tracked::moves;"
+  solution={`template <typename C>
+int countMoves(C source) {
+    Tracked::moves = 0;
+    C dest(std::move(source));
+    return Tracked::moves;
+}
+`}
+  sourceChecks={[{name: 'move-construct', pattern: 'C\\s+\\w+\\s*\\(\\s*std::move\\s*\\(\\s*source\\s*\\)\\s*\\)|C\\s+\\w+\\s*\\{\\s*std::move', must: true, hint: 'C dest(std::move(source));'}]}
+  tests={[{"name": "array pays per element", "equals": "array 4 vector 0"}]}
+/>
+
+<CodeExercise
+  title="Forward a braced list the right way"
+  heading="Exercise: Forward a braced list the right way"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`call(f, args...) forwards to f. total() passes {1, 2, 3} directly, but a template can't deduce a type from a braced list, so it does not compile.
+
+Store the list in a variable first with auto (it becomes a std::initializer_list<int>), then pass that variable.`}
+  sampleLog={`6`}
+  starter={`int total() {
+    return call(sumList, {1, 2, 3});          // TODO: cannot forward a braced list
+}
+`}
+  wrapPrefix={`#include <initializer_list>
+#include <iostream>
+#include <utility>
+#include <vector>
+using namespace std;
+
+template <typename F, typename... Ts>
+decltype(auto) call(F&& f, Ts&&... args) {
+    return std::forward<F>(f)(std::forward<Ts>(args)...);
+}
+
+int sumList(const std::vector<int>& v) {
+    int s = 0;
+    for (int x : v) s += x;
+    return s;
+}
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << total() << endl;
+    return 0;
+}
+`}
+  hint="auto il = {1, 2, 3}; return call(sumList, il);"
+  solution={`int total() {
+    auto il = {1, 2, 3};
+    return call(sumList, il);
+}
+`}
+  sourceChecks={[{name: 'auto list variable', pattern: 'auto\\s+\\w+\\s*=\\s*\\{', must: true, hint: 'auto il = {1, 2, 3};'}]}
+  tests={[{"name": "sum is 6", "equals": "6"}]}
+/>
+
+<CodeExercise
+  title="Forward an overloaded function name"
+  heading="Exercise: Forward an overloaded function name"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`process has two overloads, so call(process, 5) can't deduce what F is. Choose the overload YOURSELF by initializing a function-pointer variable with the exact type int(*)(int), and forward that.`}
+  sampleLog={`10`}
+  starter={`int run() {
+    return call(process, 5);                // TODO: which process?
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <utility>
+using namespace std;
+
+template <typename F, typename... Ts>
+decltype(auto) call(F&& f, Ts&&... args) {
+    return std::forward<F>(f)(std::forward<Ts>(args)...);
+}
+
+int process(int x) { return x * 2; }
+int process(int x, int y) { return x + y; }
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << run() << endl;
+    return 0;
+}
+`}
+  hint="int (*pf)(int) = process; return call(pf, 5);"
+  solution={`int run() {
+    int (*pf)(int) = process;
+    return call(pf, 5);
+}
+`}
+  sourceChecks={[{name: 'function pointer', pattern: '\\(\\s*\\*\\s*\\w*\\s*\\)\\s*\\(\\s*int\\s*\\)|using\\s+\\w+\\s*=\\s*int\\s*\\(\\s*\\*\\s*\\)\\s*\\(\\s*int\\s*\\)', must: true, hint: 'int (*pf)(int) = process;'}]}
+  tests={[{"name": "picks the one-argument overload", "equals": "10"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-14-forwarding"
+  title="Forwarding in practice check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-14-forwarding-practice/tag-dispatch',
+      prompt: 'What does tag dispatch do?',
+      choices: ['It chooses an overload at compile time from a trait computed from T', 'It tags objects at run time', 'It disables a template', 'It copies the argument'],
+      answer: 0,
+      why: 'The universal-reference function stays single, and it hands off to an implementation overloaded on true_type / false_type.',
+    },
+    {
+      diagram: 'cpp/lesson-14-forwarding-practice/decay-constraint',
+      prompt: 'Why does the enable_if for a forwarding constructor use std::decay_t<T> and not T?',
+      choices: ['decay makes it faster', 'T can be Person&, const Person& or Person&&: decay reduces them all to Person before the check', 'decay adds a reference', 'T is never a class'],
+      answer: 1,
+      why: 'is_base_of<Person, Person&> would be false, which would leave the template enabled for exactly the lvalue case we wanted to exclude.',
+    },
+    {
+      diagram: 'cpp/lesson-14-forwarding-practice/collapse-table',
+      prompt: 'Which stacked reference types collapse to an RVALUE reference?',
+      choices: ['T& &', 'T& &&', 'T&& &', 'T&& &&'],
+      answer: 3,
+      why: 'If either reference is an lvalue reference, the result is an lvalue reference. Only && with && stays &&.',
+    },
+    {
+      diagram: 'cpp/lesson-14-forwarding-practice/forward-cast',
+      prompt: 'std::forward<T>(p) is static_cast<T&&>(p). If T = int&, what is the result type?',
+      choices: ['int&&', 'int&', 'int', 'const int&&'],
+      answer: 1,
+      why: 'T&& with T = int& is int& &&, which collapses to int&, so an lvalue stays an lvalue.',
+    },
+    {
+      diagram: 'cpp/lesson-14-forwarding-practice/array-move',
+      prompt: 'std::array<std::string, 100> a2 = std::move(a1);   How expensive is the "move"?',
+      choices: ['O(1): it swaps a pointer', 'O(N): it moves all 100 elements, the data lives inside the array object', 'It is a compile error', 'It copies the array and clears the source'],
+      answer: 1,
+      why: 'Unlike vector, std::array has no heap buffer to hand over. Each element is moved individually.',
+    },
+    {
+      diagram: 'cpp/lesson-14-forwarding-practice/sso-move',
+      prompt: 'Why can moving a short std::string be no cheaper than copying it?',
+      choices: ['Strings can never be moved', 'Short strings are stored inside the object (small-string optimization), so there is no heap pointer to steal', 'The move constructor allocates', 'Moves always copy for strings'],
+      answer: 1,
+      why: 'Both operations copy a few bytes. The big win from moving appears only for long strings with heap buffers.',
+    },
+    {
+      diagram: 'cpp/lesson-14-forwarding-practice/braced-fwd',
+      prompt: 'fwd(f, {1, 2, 3}) fails to compile for a perfect-forwarding fwd. What is the reason?',
+      choices: ['f has no such overload', 'A template parameter can not be deduced from a braced initializer', 'Braces are not allowed in calls', 'The list is too long'],
+      answer: 1,
+      why: 'Declare auto il = {1, 2, 3}; first. The variable has the deducible type std::initializer_list<int>.',
+    },
+    {
+      diagram: 'cpp/lesson-14-forwarding-practice/null-fwd',
+      prompt: 'fwd(f, NULL) where f takes a pointer fails. What is the fix?',
+      choices: ['Use (void*)1', 'Pass nullptr', 'Pass 0 instead', 'Add a cast to long'],
+      answer: 1,
+      why: '0 and NULL are deduced as integers, which don\'t convert to pointers. nullptr has its own type (std::nullptr_t).',
+    },
+  ]}
+/>
+
+## Summary
+
+- Don't overload on a universal reference. Rename, take `const T&` or by value, use <Hl c="purple">tag dispatch</Hl>, or <Hl c="purple">`enable_if`</Hl> (with `decay_t`).
+- <Hl c="purple">Reference collapsing</Hl>: an lvalue reference anywhere makes the result an lvalue reference; only `&& &&` stays `&&`. It's how `T&&` and `forward` work.
+- In generic code assume moves may be absent, slow (`array`, short strings), `noexcept`-less, or unused (lvalues).
+- Perfect forwarding fails for braced lists, `0`/`NULL`, declaration-only statics, overloaded names and bit-fields. Each has a one-line workaround.
+
+Next: [Check 5 — Smart Pointers & Forwarding](./check-5).

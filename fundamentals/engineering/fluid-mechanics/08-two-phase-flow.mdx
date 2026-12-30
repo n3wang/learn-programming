@@ -1,0 +1,244 @@
+---
+sidebar_position: 8
+title: Two-Phase Flow
+---
+
+> Study notes on Chapter 42 of *The Engineering Handbook* (second edition) — "Two-Phase Flow". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+Boilers, reactors, oil wells, refrigeration and chemical plants all carry **two phases at once**. The phases can separate, arrange themselves in different **flow regimes**, travel at different speeds, even in opposite directions. So new things happen that single-phase flow never does: flooding, two-phase choking, and self-excited oscillations. The chapter concentrates on **vapour–liquid** flow.
+
+## 42.1 Notation
+
+The **local volume fraction** $\alpha_k$ of phase $k$ is the fraction of time a probe at one point sees that phase. Averaged over the cross-section it gives the global value; for the vapour it is the **void fraction** $\alpha$.
+
+Two velocities per phase, easy to confuse:
+
+| Velocity | Definition | Meaning |
+|---|---|---|
+| **Superficial** $j_k$ | $Q_k/A$ | speed if that phase had the whole pipe |
+| **Phasic** $u_k$ | $Q_k/A_k = j_k/\alpha_k$ | actual mean speed |
+
+Vapour usually moves faster: the **relative velocity** $u_R = u_v - u_l$ and **slip ratio** $S = u_v/u_l$. The mixture density and mass flux are
+
+$$
+\bar\rho = \rho_l(1-\alpha) + \rho_v\alpha, \qquad G = \frac wA = \rho_v\alpha u_v + \rho_l(1-\alpha)u_l
+$$
+
+The **quality** $x$ is the vapour's share of the *mass* flow. Combining these definitions links it to the void fraction:
+
+$$
+\alpha = \frac{1}{1 + S\,\dfrac{\rho_v}{\rho_l}\,\dfrac{1-x}{x}}
+$$
+
+Because vapour is so light, a tiny mass of it fills most of the pipe.
+
+<FormulaExplorer preset="hb/ch042/void" />
+
+<CodeExercise
+  lang="python"
+  title="Void fraction"
+  prompt={`Write void(x, S, rv, rl): void fraction from quality, slip ratio and the vapour and liquid densities.`}
+  starter={`def void(x, S, rv, rl):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = void(*map(float, input().split()))
+print("none" if r is None else f"{r:.3f}")
+`}
+  tests={[
+    {name: '1 % steam at 1 atm', stdin: '0.01 1 0.6 958', equals: '0.942'},
+    {name: '10 % at 70 bar', stdin: '0.1 1 36.5 740', equals: '0.693'},
+    {name: 'with slip 2', stdin: '0.1 2 36.5 740', equals: '0.530'},
+  ]}
+  hint="1 / (1 + S (rv/rl) (1 − x)/x)."
+  solution={`def void(x, S, rv, rl):
+    return 1 / (1 + S * (rv / rl) * (1 - x) / x)
+`}
+/>
+
+## 42.2 Conservation equations
+
+The full **two-fluid** model writes mass, momentum and energy for each phase separately, with exchange terms at the interface: the evaporation rate $\Gamma$ (mass leaves the liquid, joins the vapour), interfacial shear $\tau_i$, interfacial heat flux. Adding the two phases cancels the interface terms and leaves the **mixture** equations, for example continuity:
+
+$$
+\frac{\partial}{\partial t}(\bar\rho A) + \frac{\partial}{\partial z}(GA) = 0
+$$
+
+The mixture momentum equation balances pressure gradient, gravity, wall friction and local losses against the acceleration of the flow. Its momentum flux uses a different "density", weighted by where the momentum is:
+
+$$
+\rho' = \left[\frac{(1-x)^2}{\rho_l(1-\alpha)} + \frac{x^2}{\rho_v\,\alpha}\right]^{-1}
+$$
+
+## 42.3 Closure
+
+The equations have more unknowns than there are equations, so **closure laws** (correlations) are needed.
+
+**Void and velocity: drift flux** (Zuber–Findlay), with total superficial velocity $j = j_v + j_l$, a distribution parameter $C_0$ and a **drift velocity** $V_{gj}$, both from data:
+
+$$
+\alpha = \frac{j_v}{C_0\,j + V_{gj}}
+$$
+
+**Friction:** multiply the liquid-only pressure drop by a **two-phase multiplier** $\phi^2_{lo}$. If both phases share one speed (**homogeneous** model, $S=1$):
+
+$$
+\phi^2_{lo} = 1 + \frac{v_{fg}}{v_f}\,x
+$$
+
+With slip, empirical curves such as **Martinelli–Nelson** are used. Note how the multiplier falls as pressure rises and the two phases become more alike.
+
+<LessonFigure src="/img/handbook/ch042/fig-42-1.png" alt="Family of curves of friction multiplier against steam quality on a logarithmic scale, one for each pressure" caption="Figure 42.1 — Martinelli–Nelson multiplier for steam–water" maxWidth={340} />
+
+Local losses (orifices, spacers) usually use the homogeneous form.
+
+<LessonFigure src="/img/handbook/ch042/fig-42-2.png" alt="An inverted V pipe with numbered pressure taps, and its pressure profile dipping around the bend" caption="Figure 42.2 — Pressure along an elbow: the trace departs from the ideal step near the bend" maxWidth={380} />
+
+### Flooding
+
+Liquid trickling down a pipe against rising vapour is held back by friction at the interface: **countercurrent flow limitation** (CCFL). Wallis, good for **small** pipes:
+
+$$
+\sqrt{j_g^*} + \sqrt{|j_f^*|} = C, \qquad j_k^* = \frac{j_k\,\rho_k^{1/2}}{\left[g D_H(\rho_l-\rho_v)\right]^{1/2}}
+$$
+
+For **large** pipes, where diameter stops mattering, Kutateladze (surface tension replaces diameter):
+
+$$
+\sqrt{K_v} + \sqrt{|K_l|} = 1.79, \qquad K_k = \frac{j_k\,\rho_k^{1/2}}{\left[\sigma g(\rho_l-\rho_v)\right]^{1/4}}
+$$
+
+Push the vapour hard enough and **no liquid gets down at all**, which matters for refilling a hot reactor core.
+
+<LessonFigure src="/img/handbook/ch042/fig-42-3.png" alt="A rising curve in the plane of two fluxes with numbered operating points moving onto it" caption="Figure 42.3 — Flooding locus" maxWidth={300} cloze={[[12.3,68.3,24.5,5.1]]} />
+
+<CodeExercise
+  lang="python"
+  title="How much liquid gets down?"
+  prompt={`Write downflow(jg, C): the largest dimensionless liquid downflow jf* allowed by the Wallis correlation for a given gas jg*. Return 0 if the gas stops all downflow.`}
+  starter={`def downflow(jg, C):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = downflow(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'moderate gas', stdin: '0.25 1', equals: '0.25'},
+    {name: 'little gas', stdin: '0.04 1', equals: '0.64'},
+    {name: 'flooded', stdin: '1.21 1', equals: '0.00'},
+  ]}
+  hint="(C − √jg)², but not below zero before squaring."
+  solution={`def downflow(jg, C):
+    return max(C - jg ** 0.5, 0) ** 2
+`}
+/>
+
+### Critical (choked) flow
+
+A two-phase mixture discharging at its local sonic speed is **choked**: lowering the downstream pressure further gets nothing more out. The limiting mass flux is
+
+$$
+G_c = \left[-\frac{dp}{d(1/\rho')}\right]^{1/2}
+$$
+
+Moody's model takes the slip that minimises kinetic energy, $S = (\rho_l/\rho_v)^{1/3}$, and an **isentropic** expansion (the handbook prints "isotropic"), giving one chart from stagnation pressure and enthalpy. At 1000 psia and 800 Btu/lbm, $G_c \approx 3995$ lbm/s·ft².
+
+<LessonFigure src="/img/handbook/ch042/fig-42-4.png" alt="Dome-shaped chart of maximum mass flux against stagnation enthalpy, with a curve for each stagnation pressure" caption="Figure 42.4 — Maximum steam–water flow rate (Moody model)" maxWidth={500} cloze={[[82.5,9.4,14.8,2.7],[16.5,33.7,20.8,2.9],[77.3,35.3,19.6,2.7]]} />
+
+## 42.4 Two-phase instabilities
+
+### Excursive (Ledinegg) instability
+
+A boiling channel's pressure drop can **fall** as flow increases over some range, giving an S-shaped curve. An operating point there is **unstable** when the system curve's slope is *less than* that of the supply:
+
+$$
+\frac{\partial \Delta p_{system}}{\partial w} < \frac{\partial \Delta p_{ext}}{\partial w}
+$$
+
+:::note
+The handbook prints this with $>$, which is the condition for **stability**. Test it on its own figure: a flat supply (slope 0) against a falling system curve is unstable.
+:::
+
+<LessonFigure src="/img/handbook/ch042/fig-42-5.png" alt="S-shaped pressure drop curve against flow with four supply characteristics crossing its falling part" caption="Figure 42.5 — One S-shaped system, four supplies" maxWidth={330} cloze={[[16.7,26.9,6.4,16.3],[73.6,19.2,8.5,15.7]]} />
+
+A **positive-displacement** pump or a steep centrifugal curve is stable. **Parallel channels** (which hold the same $\Delta p$ on each) and flat pump curves are not: the flow jumps to another of the intersections.
+
+<FormulaExplorer preset="hb/ch042/excursive" />
+
+### Density-wave oscillations
+
+The most important **dynamic** instability. A disturbance in inlet flow travels up the heated channel as a wave of low or high density, and returns delayed as a pressure change. Linearise, Laplace-transform, and apply **Nyquist** to the ratio of two-phase to single-phase pressure-drop perturbations: passing through $-1$ means sustained oscillation.
+
+<LessonFigure src="/img/handbook/ch042/fig-42-6.png" alt="Spiral frequency locus in the complex plane passing close to the point minus one" caption="Figure 42.6 — Nyquist plot for parallel channels under abnormal reactor conditions" maxWidth={260} />
+
+Maps use two dimensionless groups:
+
+$$
+N_{pch} = \frac{q'' P_H L_H\,(\rho_f-\rho_g)}{G A\,h_{fg}\,\rho_g}, \qquad N_{sub} = \frac{(\rho_f-\rho_g)(h_f-h_{in})}{\rho_g\,h_{fg}}
+$$
+
+At a fixed power-to-flow ratio, raising inlet subcooling can take the system **into and out of** oscillation.
+
+<LessonFigure src="/img/handbook/ch042/fig-42-7.png" alt="Map of subcooling number against phase change number with a bulging boundary and lines of constant exit quality" caption="Figure 42.7 — Stability map of a boiling water reactor" maxWidth={330} cloze={[[28.9,37.3,11.4,3.4],[43.9,45.1,16.1,3.4]]} />
+
+<MultipleChoice
+  id="hb042-twophase"
+  title="Two-phase flow"
+  questions={[
+    {
+      prompt: 'At atmospheric pressure, water flowing with only 1 % steam by mass is, by volume, about:',
+      choices: ['1 % steam', '10 % steam', '50 % steam', 'Over 90 % steam'],
+      answer: 3,
+      why: 'Steam is some 1600 times less dense than water.',
+      diagram: 'handbook/ch042/void',
+    },
+    {
+      prompt: 'Vapour superficial velocity is 2 m/s and the void fraction 0.5. The vapour actually moves at:',
+      choices: ['1 m/s', '2 m/s', '4 m/s', '0.5 m/s'],
+      answer: 2,
+      why: 'u = j/α: it has only half the area.',
+      diagram: 'handbook/ch042/superficial',
+    },
+    {
+      prompt: 'Steam rises up a vertical pipe while water drains down. Raise the steam rate enough and:',
+      choices: ['Drainage speeds up', 'Drainage stops', 'Nothing changes', 'The water boils'],
+      answer: 1,
+      why: 'Flooding: interfacial drag holds the liquid back.',
+      diagram: 'handbook/ch042/flooding',
+    },
+    {
+      prompt: 'Which supply protects a boiling channel against excursive instability?',
+      choices: ['A constant pressure difference', 'A flat centrifugal curve', 'A positive-displacement pump', 'Many parallel channels'],
+      answer: 2,
+      why: 'Its near-vertical characteristic fixes the flow.',
+      diagram: 'handbook/ch042/ledinegg',
+    },
+    {
+      prompt: 'As system pressure rises toward critical, the two-phase friction multiplier:',
+      choices: ['Grows without limit', 'Falls toward 1', 'Becomes negative', 'Stays the same'],
+      answer: 1,
+      why: 'Liquid and vapour become alike.',
+      diagram: 'handbook/ch042/pressure',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch042/fig-42-1.png", "caption": "Family of curves of friction multiplier against steam quality on a logarithmic scale, one for each pressure."}, {"src": "/img/handbook/ch042/fig-42-2.png", "caption": "An inverted V pipe with numbered pressure taps, and its pressure profile dipping around the bend."}, {"src": "/img/handbook/ch042/fig-42-3.png", "caption": "A rising curve in the plane of two fluxes with numbered operating points moving onto it."}, {"src": "/img/handbook/ch042/fig-42-4.png", "caption": "Dome-shaped chart of maximum mass flux against stagnation enthalpy, with a curve for each stagnation pressure."}, {"src": "/img/handbook/ch042/fig-42-5.png", "caption": "S-shaped pressure drop curve against flow with four supply characteristics crossing its falling part."}, {"src": "/img/handbook/ch042/fig-42-6.png", "caption": "Spiral frequency locus in the complex plane passing close to the point minus one."}, {"src": "/img/handbook/ch042/fig-42-7.png", "caption": "Map of subcooling number against phase change number with a bulging boundary and lines of constant exit quality."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Void fraction** | Share of volume or area filled by vapour |
+| **Quality** | Share of mass flow that is vapour |
+| **Superficial velocity** | Phase volume flow over the whole area |
+| **Slip ratio** | Vapour speed over liquid speed |
+| **Closure law** | Correlation that completes the equations |
+| **Flooding (CCFL)** | Countercurrent liquid flow limited by the gas |
+| **Critical flow** | Discharge at the local sonic speed |
+| **Density-wave oscillation** | Delayed-feedback flow oscillation in boiling channels |

@@ -1,0 +1,249 @@
+---
+sidebar_position: 1
+title: The First Law of Thermodynamics
+---
+
+> Study notes on Chapter 45 of *The Engineering Handbook* (second edition) — "The First Law of Thermodynamics". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+The first law is **conservation of energy**: every change in a system's energy is accounted for by what crosses its boundary. It can be written for a **system** (a fixed lump of matter) or for a **control volume** (a region that mass flows through).
+
+## 45.1 System analysis
+
+Only two things cross the boundary of a closed system:
+
+- **Work**: can always be identified with a force moving through a displacement.
+- **Heat**: transfer driven by a temperature difference, from hot to cold.
+
+Neither is something a system *has*. Both are **transient**, seen only at the boundary, and **path functions**: they depend on how you got from one state to the other.
+
+### Boundary work
+
+A piston moving slowly enough for forces to stay balanced (a **quasiequilibrium** process) does
+
+$$
+{}_1W_2 = \int_1^2 P\,dV
+$$
+
+the **area under the curve** on a $P$–$V$ diagram. Real processes run at a finite rate, so this is an ideal to compare against.
+
+<LessonFigure src="/img/handbook/ch045/fig-45-1.png" alt="A falling curve of pressure against volume with the area beneath it shaded, above two sketches of a piston" caption="Figure 45.1 — Boundary movement work (after Sonntag et al.)" maxWidth={280} />
+
+<FormulaExplorer preset="hb/ch045/polytropic" />
+
+<CodeExercise
+  lang="python"
+  title="Work of a polytropic process"
+  prompt={`Write work(P1, V1, V2, n): boundary work in kJ for P·Vⁿ = constant, with P1 in kPa and volumes in m³. Handle n = 1.`}
+  starter={`import math
+
+def work(P1, V1, V2, n):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = work(*map(float, input().split()))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'constant pressure', stdin: '200 0.1 0.2 0', equals: '20.00'},
+    {name: 'isothermal ideal gas', stdin: '200 0.1 0.2 1', equals: '13.86'},
+    {name: 'n = 1.4', stdin: '200 0.1 0.2 1.4', equals: '12.11'},
+  ]}
+  hint="n = 1: P1 V1 ln(V2/V1). Otherwise (P2 V2 − P1 V1)/(1 − n)."
+  solution={`import math
+
+def work(P1, V1, V2, n):
+    if abs(n - 1) < 1e-9:
+        return P1 * V1 * math.log(V2 / V1)
+    P2 = P1 * (V1 / V2) ** n
+    return (P2 * V2 - P1 * V1) / (1 - n)
+`}
+/>
+
+### The energy balance
+
+**Sign convention:** heat **into** the system is positive; work done **by** the system is positive.
+
+$$
+E_2 - E_1 = {}_1Q_2 - {}_1W_2, \qquad E = U + KE + PE
+$$
+
+$U$ is **internal energy**, set by the thermodynamic state; kinetic and potential energy depend on motion and position, and are often negligible. At constant pressure with only boundary work,
+
+$$
+{}_1Q_2 = (U_2 + P_2V_2) - (U_1 + P_1V_1) = H_2 - H_1
+$$
+
+where $H = U + PV$ is **enthalpy**.
+
+### Specific heats
+
+Heat to raise unit mass by one degree. At constant volume there is no work, so it equals the change of $u$; at constant pressure it equals the change of $h$:
+
+$$
+C_v = \left(\frac{\partial u}{\partial T}\right)_v, \qquad C_p = \left(\frac{\partial h}{\partial T}\right)_P
+$$
+
+For solids and liquids $u$ and $h$ depend mainly on temperature. For an **ideal gas** ($Pv = RT$) they depend **only** on temperature:
+
+$$
+u_2 - u_1 = \int_1^2 C_{v0}\,dT, \qquad h_2 - h_1 = \int_1^2 C_{p0}\,dT
+$$
+
+Monatomic gases have a constant $C_{p0}/R = 2.5$; larger molecules store energy in more ways, and more of them as they get hotter. Real fluids need an equation of state or property tables.
+
+<LessonFigure src="/img/handbook/ch045/fig-45-2.png" alt="Curves of dimensionless specific heat against temperature: one flat line and several that rise" caption="Figure 45.2 — Ideal-gas specific heats (after Sonntag et al.)" maxWidth={320} />
+
+## 45.2 Control volume analysis
+
+Mass pushing into a region does **flow work** $Pv$ on it. Adding that to $u$ gives $h$, which is why enthalpy appears on every stream:
+
+$$
+\dot Q_{cv} + \sum\dot m_i\left(h_i + ke_i + pe_i\right) = \frac{dE_{cv}}{dt} + \sum\dot m_e\left(h_e + ke_e + pe_e\right) + \dot W_{cv}
+$$
+
+with mass conservation
+
+$$
+\frac{dm_{cv}}{dt} + \sum\dot m_e - \sum\dot m_i = 0
+$$
+
+### The steady-state model
+
+Nothing changes with time (though it varies from place to place), so both $d/dt$ terms vanish. The volume is rigid: work can be shaft or electrical, not boundary work.
+
+| Device | What it does | Usual simplification |
+|---|---|---|
+| Heat exchanger, boiler, condenser | adds or removes heat | constant pressure, no work |
+| Nozzle / diffuser | trades pressure for speed, or back | no work, no heat |
+| Throttle (valve) | drops pressure | **enthalpy unchanged** |
+| Turbine | pressure into shaft power | |
+| Compressor (gas), pump (liquid) | shaft power into pressure | |
+
+<CodeExercise
+  lang="python"
+  title="Turbine power"
+  prompt={`Write power(m, hi, he, vi, ve, Q): shaft power in kW. m in kg/s, enthalpies in kJ/kg, velocities in m/s, Q in kW (negative if lost).`}
+  starter={`def power(m, hi, he, vi, ve, Q):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = power(*map(float, input().split()))
+print("none" if r is None else f"{r:.0f}")
+`}
+  tests={[
+    {name: 'simple', stdin: '1 3000 2500 0 0 0', equals: '500'},
+    {name: 'with kinetic energy and loss', stdin: '2 3400 2600 50 150 -20', equals: '1560'},
+  ]}
+  hint="W = Q + m (hi − he + (vi² − ve²)/2000)."
+  solution={`def power(m, hi, he, vi, ve, Q):
+    return Q + m * (hi - he + (vi ** 2 - ve ** 2) / 2000)
+`}
+/>
+
+<CodeExercise
+  lang="python"
+  title="Nozzle exit speed"
+  prompt={`Write exit_speed(h1, h2, v1): exit velocity in m/s of an adiabatic nozzle. Enthalpies in kJ/kg.`}
+  starter={`def exit_speed(h1, h2, v1):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = exit_speed(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'from rest', stdin: '3000 2900 0', equals: '447.2'},
+    {name: 'moving inlet', stdin: '2800 2750 100', equals: '331.7'},
+  ]}
+  hint="v2² = v1² + 2000 (h1 − h2)."
+  solution={`def exit_speed(h1, h2, v1):
+    return (v1 ** 2 + 2000 * (h1 - h2)) ** 0.5
+`}
+/>
+
+### Coupled devices
+
+**Cogeneration**: steam is expanded part way, some is bled off for heating or a process, and the rest drives a low-pressure turbine. The pumps take very little of the turbines' output.
+
+<LessonFigure src="/img/handbook/ch045/fig-45-3.png" alt="Flow diagram: steam generator, two turbines with a bleed to a heating load, condenser, mixer and two pumps" caption="Figure 45.3 — Cogeneration of steam and power (after Sonntag et al.)" maxWidth={340} cloze={[[42.9,53.0,12.5,4.4],[43.0,57.5,12.3,4.4],[44.8,84.2,8.7,4.4],[63.9,54.1,16.2,4.4],[14.9,15.4,10.1,4.4],[12.4,19.9,15.0,4.4]]} />
+
+**Combined cycle**: a gas turbine (Brayton) runs hot, and its exhaust raises steam for a Rankine cycle. The gas turbine is the **topping** cycle. More power from the same fuel.
+
+<LessonFigure src="/img/handbook/ch045/fig-45-4.png" alt="Two coupled loops, one above the other, sharing a heat exchanger" caption="Figure 45.4 — Combined cycle (after Sonntag et al.)" maxWidth={380} cloze={[[40.3,18.0,9.3,3.6],[38.9,65.0,9.9,3.6],[18.1,28.8,14.2,3.6]]} />
+
+**Refrigerator or heat pump**: compress vapour (1→2), condense it (2→3), throttle it (3→4), evaporate it (4→1). Same machine, different prize: if you want the heat removed from the cold side, $\dot Q_L$, it is a **refrigerator**; if you want the heat delivered, $\dot Q_H$, it is a **heat pump**.
+
+<LessonFigure src="/img/handbook/ch045/fig-45-5.png" alt="A loop of four components with numbered states, heat leaving at the top and entering at the bottom" caption="Figure 45.5 — Vapour-compression cycle (after Sonntag et al.)" maxWidth={380} cloze={[[2.4,36.0,16.6,6.1],[36.1,35.2,17.6,6.1],[35.6,51.1,17.6,6.1],[70.2,20.8,20.0,6.1]]} />
+
+### The transient model
+
+For filling or emptying a vessel, integrate over the process, assuming each port's state stays fixed:
+
+$$
+Q_{cv} + \sum m_i(h_i + ke_i + pe_i) = (E_2 - E_1)_{cv} + \sum m_e(h_e + ke_e + pe_e) + W_{cv}
+$$
+
+$$
+(m_2 - m_1)_{cv} + \sum m_e - \sum m_i = 0
+$$
+
+<MultipleChoice
+  id="hb045-firstlaw"
+  title="The first law"
+  questions={[
+    {
+      prompt: 'Two processes join the same two states by different routes. Which must be equal for both?',
+      choices: ['Work done', 'Heat transferred', 'Change in internal energy', 'Area under the P–V curve'],
+      answer: 2,
+      why: 'U is a property; Q and W depend on the path.',
+      diagram: 'handbook/ch045/paths',
+    },
+    {
+      prompt: 'Across an adiabatic throttling valve, which is essentially unchanged?',
+      choices: ['Pressure', 'Enthalpy', 'Specific volume', 'Velocity head only'],
+      answer: 1,
+      why: 'No heat, no work, negligible kinetic energy change.',
+      diagram: 'handbook/ch045/throttle',
+    },
+    {
+      prompt: 'Heat added to a gas in a freely moving piston at constant pressure equals its change in:',
+      choices: ['Internal energy', 'Enthalpy', 'Volume', 'Temperature'],
+      answer: 1,
+      why: 'Part raises U, part does P ΔV of work.',
+      diagram: 'handbook/ch045/enthalpy',
+    },
+    {
+      prompt: 'In the usual sign convention, a compressor’s work is:',
+      choices: ['Positive', 'Negative', 'Zero', 'Equal to Q'],
+      answer: 1,
+      why: 'Work is done on the fluid.',
+      diagram: 'handbook/ch045/sign',
+    },
+    {
+      prompt: 'In a combined cycle, the steam plant gets its heat from:',
+      choices: ['Its own burner only', 'The gas turbine exhaust', 'The condenser', 'The compressor work'],
+      answer: 1,
+      why: 'Waste heat from the hotter cycle drives the cooler one.',
+      diagram: 'handbook/ch045/combined',
+    },
+  ]}
+/>
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch045/fig-45-1.png", "caption": "A falling curve of pressure against volume with the area beneath it shaded, above two sketches of a piston."}, {"src": "/img/handbook/ch045/fig-45-2.png", "caption": "Curves of dimensionless specific heat against temperature: one flat line and several that rise."}, {"src": "/img/handbook/ch045/fig-45-3.png", "caption": "Flow diagram: steam generator, two turbines with a bleed to a heating load, condenser, mixer and two pumps."}, {"src": "/img/handbook/ch045/fig-45-4.png", "caption": "Two coupled loops, one above the other, sharing a heat exchanger."}, {"src": "/img/handbook/ch045/fig-45-5.png", "caption": "A loop of four components with numbered states, heat leaving at the top and entering at the bottom."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **System / control volume** | Fixed mass / fixed region with flow through it |
+| **Path function** | Depends on the route, like heat and work |
+| **Quasiequilibrium** | Idealised process, always in balance |
+| **Enthalpy** | $U + PV$ |
+| **Flow work** | $Pv$ needed to push mass across a boundary |
+| **Cogeneration** | Power and process heat from one steam source |
+| **Combined cycle** | One engine runs on another's waste heat |

@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Box from '@site/src/components/ui/Box';
 import Stack from '@site/src/components/ui/Stack';
 import Typography from '@site/src/components/ui/Typography';
@@ -77,6 +77,14 @@ export function FormulaExplorerBody({preset, refNote, compact, onInteract, hideF
         </Box>
       ) : null}
 
+      {result?.sketch ? (
+        <img
+          className={styles.sketch}
+          src={`data:image/svg+xml,${encodeURIComponent(result.sketch)}`}
+          alt={`Sketch of ${preset.title}`}
+        />
+      ) : null}
+
       <div className={compact ? styles.layoutCompact : styles.layout}>
         <div className={styles.chartCol}>
           <span className={styles.chartLabel}>Chart</span>
@@ -151,11 +159,25 @@ export function FormulaExplorerBody({preset, refNote, compact, onInteract, hideF
  * Chart on the left; sliders + result chips on the right.
  */
 export default function FormulaExplorer({preset: presetId, compact, onInteract, hideFormula}) {
-  const preset = getPreset(presetId);
+  // "hb/<file>/<name>" lives in formulaExplorer/handbook/<file>.js and is loaded on demand.
+  const lazy = String(presetId).startsWith('hb/');
+  const [loaded, setLoaded] = useState(null);
+  useEffect(() => {
+    if (!lazy) return;
+    const [, file, name] = presetId.split('/');
+    import(`./formulaExplorer/handbook/${file}.js`)
+      .then((m) => setLoaded(m.default[name] || false))
+      .catch(() => setLoaded(false));
+  }, [lazy, presetId]);
+  const preset = lazy ? loaded : getPreset(presetId);
   const handleInteract = useCallback(() => {
     discoverWikiForExplorer(presetId).catch(() => {});
     onInteract?.();
   }, [presetId, onInteract]);
+
+  if (lazy && loaded === null) {
+    return <CEBlock title="Formula explorer" subtitle="Loading…" />;
+  }
 
   if (!preset) {
     return (

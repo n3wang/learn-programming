@@ -1,0 +1,201 @@
+---
+sidebar_position: 7
+title: Vibration Computations and Nomographs
+---
+
+> Study notes on Chapter 18 of *The Engineering Handbook* (second edition) — "Vibration Computations and Nomographs". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+A single linear degree of freedom has a closed-form answer you can plot. Real models do not, so we **simulate**, solve **eigenvalue problems**, and summarise limits on a **nomograph**.
+
+## 18.1 The model for simulation
+
+$$
+M\ddot{\mathbf x} + C\dot{\mathbf x} + K\mathbf x = \mathbf f(t), \qquad \mathbf x(0) = \mathbf x_0,\; \dot{\mathbf x}(0) = \dot{\mathbf x}_0 \tag{18.1}
+$$
+
+Integrators want **first-order** equations. With the **state vector** $\mathbf z = [\mathbf x;\ \dot{\mathbf x}]$:
+
+$$
+\dot{\mathbf z} = A\mathbf z + \mathbf F(t), \qquad A = \begin{bmatrix}0 & I\\ -M^{-1}K & -M^{-1}C\end{bmatrix}, \qquad \mathbf F = \begin{bmatrix}\mathbf 0\\ M^{-1}\mathbf f\end{bmatrix} \tag{18.4}
+$$
+
+The first $n$ entries of $\mathbf z$ are displacements, the last $n$ velocities.
+
+## 18.2 Numerical integration
+
+Replace the derivative by a slope and you get **Euler's** (tangent line) method, for $\dot x = f(x,t)$:
+
+$$
+x_{i+1} = x_i + f(x_i, t_i)\,\Delta t
+$$
+
+A smaller $\Delta t$ is more accurate but slower, and round-off eventually matters. **Runge–Kutta** methods sample the slope at extra points. The classic four-stage formula:
+
+$$
+x_{i+1} = x_i + \frac{\Delta t}{6}(h_1 + 2h_2 + 2h_3 + h_4)
+$$
+
+with $h_1 = f(x_i,t_i)$, $h_2 = f(x_i + \tfrac{\Delta t}{2}h_1,\, t_i + \tfrac{\Delta t}{2})$, $h_3 = f(x_i + \tfrac{\Delta t}{2}h_2,\, t_i + \tfrac{\Delta t}{2})$, $h_4 = f(x_i + \Delta t\,h_3,\, t_i + \Delta t)$. Good codes also **adapt** $\Delta t$ to how fast the solution changes.
+
+<FormulaExplorer preset="hb/ch018/integrators" />
+
+<CodeExercise
+  lang="python"
+  title="One Runge–Kutta step"
+  prompt={`The undamped oscillator x'' = -w² x in state form is x' = v, v' = -w² x. Write rk4(x, v, w, dt) returning (x, v) after one four-stage step.`}
+  starter={`def rk4(x, v, w, dt):
+    def f(x, v):
+        return v, -w * w * x
+    # TODO: four slopes for BOTH x and v
+    return x, v
+`}
+  wrapSuffix={`
+x, v = 1.0, 0.0
+w, dt, n = input().split()
+for _ in range(int(n)):
+    x, v = rk4(x, v, float(w), float(dt))
+print(f"{x:.4f} {v:.4f}")
+`}
+  tests={[
+    {name: 'one small step', stdin: '1 0.1 1', equals: '0.9950 -0.0998'},
+    {name: 'ten steps to t = 1', stdin: '1 0.1 10', equals: '0.5403 -0.8415'},
+    {name: 'faster system', stdin: '2 0.05 20', equals: '-0.4161 -1.8186'},
+  ]}
+  hint="h1 = f(x, v); h2 = f(x + dt/2 h1x, v + dt/2 h1v); and so on."
+  solution={`def rk4(x, v, w, dt):
+    def f(x, v):
+        return v, -w * w * x
+    a1, b1 = f(x, v)
+    a2, b2 = f(x + dt / 2 * a1, v + dt / 2 * b1)
+    a3, b3 = f(x + dt / 2 * a2, v + dt / 2 * b2)
+    a4, b4 = f(x + dt * a3, v + dt * b3)
+    return x + dt / 6 * (a1 + 2 * a2 + 2 * a3 + a4), v + dt / 6 * (b1 + 2 * b2 + 2 * b3 + b4)
+`}
+/>
+
+## 18.3 and 18.4 Simulating with software
+
+The example used throughout is
+
+$$
+M = \begin{bmatrix}9&0\\0&1\end{bmatrix},\quad C = \begin{bmatrix}2.7&-0.3\\-0.3&0.3\end{bmatrix},\quad K = \begin{bmatrix}27&-3\\-3&3\end{bmatrix}
+$$
+
+released from $x_1 = 0.1$ with a $\sin 3t$ force. Its state matrix has third row $[-3,\ 0.333,\ -0.3,\ 0.033]$. *(The handbook prints $+0.3$ there, and its code listing has "2,7" for 2.7.)* In Python the same simulation is `scipy.integrate.solve_ivp` with its default Runge–Kutta 4(5) pair.
+
+<LessonFigure src="/img/handbook/ch018/fig-18-1.png" alt="Displacement histories of the two degrees of freedom, a transient settling to steady oscillation" caption="Figure 18.1 — Simulated response of the two-mass example" maxWidth={520} />
+
+Simulation is still an approximation, with **formula error** (from the method) and **round-off error**. Check results.
+
+## 18.5 Natural frequencies and mode shapes
+
+Put $\mathbf x = \mathbf u e^{j\omega t}$ into the undamped model: $(-\omega^2M + K)\mathbf u = 0$, so $\det = 0$. Software solves this as an algebraic eigenvalue problem, and the choice of form matters:
+
+| Form | Matrix symmetric? | Cost in the example (flops) |
+|---|---|---|
+| Generalized $K\mathbf u = \omega^2M\mathbf u$ | Both are | 417 |
+| $M^{-1}K\mathbf u = \omega^2\mathbf u$ | **No** | 191 |
+| $M^{-1/2}KM^{-1/2}\mathbf v = \omega^2\mathbf v$ | Yes | 208 |
+| Same with the **Cholesky** factor $L^TL = M$ | Yes | **97** |
+| State matrix $A\mathbf z = \lambda\mathbf z$ | No | 2626 |
+
+The **symmetric** forms give real, non-negative eigenvalues and orthogonal eigenvectors, with less round-off. The physical mode shapes are $\mathbf u = M^{-1/2}\mathbf v$; they are orthogonal only **with respect to the mass matrix**. For the example the normalised matrix has eigenvalues 2 and 4, so $\omega = 1.414$ and 2 rad/s.
+
+### Damping
+
+Damping is **proportional** when $CM^{-1}K$ is symmetric, in particular for $C = \alpha M + \beta K$. Then the undamped modes still uncouple the equations:
+
+$$
+P^TP = I,\quad P^T\tilde KP = \text{diag}(\omega_i^2),\quad P^T\tilde CP = \text{diag}(2\zeta_i\omega_i)
+$$
+
+Here $C = 0.1K$, so $\zeta_i = 0.05\,\omega_i$: 0.071 and 0.1 *(worked out here)*. Otherwise the modes are **complex** and come from the state matrix: each eigenvalue $\lambda$ gives $\omega = |\lambda|$ and $\zeta = -\mathrm{Re}(\lambda)/|\lambda|$.
+
+<CodeExercise
+  lang="python"
+  title="Frequency and damping from an eigenvalue"
+  prompt={`A state-matrix eigenvalue is re + j·im. Write modal(re, im) returning (natural frequency in rad/s, damping ratio).`}
+  starter={`import math
+
+def modal(re, im):
+    # TODO: equation (18.17)
+    return 0.0, 0.0
+`}
+  wrapSuffix={`
+w, z = modal(*map(float, input().split()))
+print(f"{w:.3f} {z:.4f}")
+`}
+  tests={[
+    {name: 'undamped', stdin: '0 2', equals: '2.000 0.0000'},
+    {name: 'first mode', stdin: '-0.1 1.410674', equals: '1.414 0.0707'},
+    {name: 'heavy', stdin: '-3 4', equals: '5.000 0.6000'},
+  ]}
+  hint="omega is the modulus of the complex number."
+  solution={`import math
+
+def modal(re, im):
+    w = math.hypot(re, im)
+    return w, -re / w + 0.0
+`}
+/>
+
+## 18.6 Nomographs
+
+For harmonic motion of amplitude $A$: velocity amplitude $\omega A$, acceleration amplitude $\omega^2 A$. Plot **velocity against frequency on log scales** and all three fit on one chart:
+
+- constant **displacement** lines slope **+1**;
+- constant **acceleration** lines slope **−1**.
+
+<LessonFigure src="/img/handbook/ch018/fig-18-2.png" alt="A four-axis log plot with a closed bold boundary marking the acceptable vibration region" caption="Figure 18.2 — A nomograph with acceptance limits" maxWidth={520} />
+
+A closed boundary marks the acceptable region. Here, from 2 to 8 Hz: displacement up to 30 mm, velocity up to 400 mm/s, acceleration up to $10^4$ mm/s². Standards (ISO, military, vendors) often use **rms** values the same way.
+
+<FormulaExplorer preset="hb/ch018/nomograph" />
+
+<MultipleChoice
+  id="hb018-computation"
+  title="Computing vibrations"
+  questions={[
+    {
+      prompt: 'Why is the second-order model rewritten in state-space form?',
+      choices: ['To remove damping', 'Integrators solve first-order equations', 'To make M diagonal', 'To find the static deflection'],
+      answer: 1,
+      why: 'z = [x; ẋ] turns n second-order equations into 2n first-order ones.',
+      diagram: 'handbook/ch018/state',
+    },
+    {
+      prompt: 'On an undamped oscillator with a coarse time step, simple Euler integration:',
+      choices: ['Loses amplitude', 'Gains amplitude', 'Is exact', 'Changes only the phase'],
+      answer: 1,
+      why: 'Each step follows the tangent, which leaves the circle outwards.',
+      diagram: 'handbook/ch018/euler',
+    },
+    {
+      prompt: 'Which eigenvalue formulation is cheapest and keeps symmetry?',
+      choices: ['The state matrix', 'M⁻¹K', 'Cholesky-normalised stiffness', 'The generalized problem'],
+      answer: 2,
+      why: '97 operations in the example, with orthogonal eigenvectors.',
+      diagram: 'handbook/ch018/cholesky',
+    },
+    {
+      prompt: 'On a velocity–frequency log plot, a line of constant displacement has slope:',
+      choices: ['−1', '0', '+1', '+2'],
+      answer: 2,
+      why: 'v = 2πfA grows in proportion to f.',
+      diagram: 'handbook/ch018/slopes',
+    },
+  ]}
+/>
+
+
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **State vector** | Displacements and velocities stacked together |
+| **Euler method** | Step along the current slope |
+| **Runge–Kutta** | Combine several slope estimates per step |
+| **Formula error** | Difference due to the approximate formula |
+| **Proportional damping** | Damping that keeps the undamped modes |
+| **Nomograph** | One chart of displacement, velocity, acceleration and frequency |

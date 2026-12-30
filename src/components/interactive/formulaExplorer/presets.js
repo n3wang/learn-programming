@@ -16,6 +16,9 @@ import {ML_PRESETS} from './mlPresets';
 import {PHYSICS_PRESETS} from './physicsPresets';
 import {CALCULUS_PRESETS} from './calculusPresets';
 import {INVENTORY_PRESETS} from './inventoryPresets';
+import {ELECTRONICS_PRESETS} from './electronicsPresets';
+import {MECHANICS_PRESETS} from './mechanicsPresets';
+import {STATICS_PRESETS} from './staticsPresets';
 
 /**
  * @typedef {{
@@ -810,6 +813,9 @@ export function getPreset(id) {
   return (
     PRESETS[id] ||
     INVENTORY_PRESETS[id] ||
+    ELECTRONICS_PRESETS[id] ||
+    MECHANICS_PRESETS[id] ||
+    STATICS_PRESETS[id] ||
     STATS_PRESETS[id] ||
     ML_PRESETS[id] ||
     PHYSICS_PRESETS[id] ||

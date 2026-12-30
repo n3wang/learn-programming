@@ -1,0 +1,158 @@
+---
+sidebar_position: 5
+title: "3.5 Buses on the Board: UART, I²C, SPI and SerDes"
+sidebar_label: "3.5 On-board buses"
+---
+
+import {openDrain} from '@site/src/data/circuits/appliedElectronics';
+
+These links are ground referenced (all but SerDes) and several check nothing, so they need a solid, low-impedance **common ground** and short runs.
+
+## UART
+
+A **universal asynchronous receiver transmitter** connects transmit to receive in each direction, and nothing else. Each side times itself at a programmed **baud rate**.
+
+<LessonFigure src="/img/applied-electronics/fig-3-29.png" alt="Two devices, two wires" caption="Figure 3.29: Two devices, two wires" maxWidth={400} cloze={[[15.0,18.8,10.5,18.1],[71.1,68.2,11.8,18.1],[15.0,66.3,9.8,18.1],[72.6,20.7,10.1,18.1]]} />
+
+A falling edge (**start**) sets the timing reference, then come the data bits, an optional **parity bit** and a stop level.
+
+<LessonFigure src="/img/applied-electronics/fig-3-30.png" alt="One frame on the wire" caption="Figure 3.30: One frame on the wire" maxWidth={620} cloze={[[0,43.6,12.8,17.5],[84.1,79.1,10.6,16.9],[73.5,30.4,4.9,44.5]]} />
+
+Parity makes the number of ones even (or odd), so it catches an odd number of flipped bits and misses an even number. The book puts the limit at about 1 Mbit/s with one byte per frame. There are many variants and no single standard: use it to talk to existing hardware, not for new designs.
+
+<CodeExercise
+  lang="python"
+  title="Build a UART frame"
+  prompt={`Given a byte value from 0 to 255, print the line levels of one frame as a string: the start bit 0, the eight data bits least significant first, an even-parity bit (so that data plus parity holds an even number of ones), and the stop bit 1.`}
+  starter={`def uart_frame(value):\n    pass\n`}
+  wrapSuffix={`\nimport sys\nprint(uart_frame(int(sys.stdin.read())))\n`}
+  tests={[
+    {name: 'letter U (0x55)', stdin: '85', equals: '01010101001'},
+    {name: 'a single one', stdin: '1', equals: '01000000011'},
+    {name: 'all zeros', stdin: '0', equals: '00000000001'},
+    {name: 'all ones', stdin: '255', equals: '01111111101'},
+  ]}
+  hint="(value >> i) & 1 is bit i. The parity bit is the number of ones modulo 2."
+  solution={`def uart_frame(value):\n    data = [(value >> i) & 1 for i in range(8)]\n    parity = sum(data) % 2\n    return "".join(map(str, [0] + data + [parity, 1]))\n`}
+/>
+
+## I²C
+
+The **inter-integrated circuit** bus (Philips, about 1982) uses two wires, **SCL** for the clock and **SDA** for data, shared by many chips. **SMBus** from Intel is a close relative that is generally compatible.
+
+<LessonFigure src="/img/applied-electronics/fig-3-31.png" alt="Several chips sharing two wires" caption="Figure 3.31: Several chips sharing two wires" maxWidth={620} cloze={[[43.9,15.5,7.9,10.3],[63.3,16.7,9.4,10.8],[1.1,55.9,17.3,10.0],[21.9,52.8,17.8,13.1],[42.1,55.4,17.5,10.4],[61.9,54.6,17.6,11.2],[81.9,56.6,17.7,10.2]]} />
+
+A chip can only pull a wire **down**; **pull-up resistors** bring it back. Whichever device starts a transfer is the manager for that exchange.
+
+<LessonFigure src="/img/applied-electronics/fig-3-32.png" alt="A write transfer, bit by bit" caption="Figure 3.32: A write transfer, bit by bit" maxWidth={720} cloze={[[0,15.8,7.2,23.7],[0,73.8,7.1,22.0],[44.0,11.4,4.5,37.0],[48.6,11.4,4.5,37.0],[88.8,9.1,4.5,37.0]]} />
+
+The manager drops SDA and then SCL to start, sends a 7-bit address and a read/write bit, the addressed chip acknowledges, and data bytes follow, each acknowledged. Seven bits give 128 addresses (a 10-bit option exists). Standard, fast and high-speed modes run at 100 kbit/s, 400 kbit/s and 3.4 Mbit/s. There is no error check.
+
+<CircuitSim title="Why pull-up resistance limits speed" circuit={openDrain}>
+
+A transistor pulls the data wire low 100 000 times a second; a resistor and the wire's capacitance decide how fast it climbs back. Compare the two traces. Lower the right-hand **pull-up** for a crisper edge (and more current), or raise it until the wire never reaches a proper high.
+
+</CircuitSim>
+
+## SPI
+
+The **serial peripheral interface** (Motorola, about 1985) has one manager that picks a subordinate with a dedicated **select** line, so no address travels in the data.
+
+<LessonFigure src="/img/applied-electronics/fig-3-33.png" alt="One controlling chip and two others" caption="Figure 3.33: One controlling chip and two others" maxWidth={520} cloze={[[8.9,2.3,13.7,7.6],[8.9,9.5,13.7,7.6],[8.9,16.6,13.7,7.6],[2.2,30.1,17.9,7.6],[11.5,40.6,9.5,7.6],[11.5,48.2,9.5,7.6],[72.4,2.3,13.7,7.6],[72.4,9.5,12.2,7.6],[72.4,16.6,12.2,7.6],[73.3,24.9,25.2,14.4],[73.6,41.0,6.4,7.6],[72.4,52.2,13.7,7.6],[72.4,59.4,12.2,7.6],[72.4,66.5,12.2,7.6],[73.3,76.4,25.2,9.0],[73.6,89.8,6.4,7.6]]} />
+
+**SCLK** is the clock, **MOSI** carries data from manager to subordinate and **MISO** the other way. A subordinate that is not selected leaves MISO in high impedance.
+
+<LessonFigure src="/img/applied-electronics/fig-3-34.png" alt="A transfer in both directions at once" caption="Figure 3.34: A transfer in both directions at once" maxWidth={620} cloze={[[0.9,8.4,6.2,12.1],[0,33.1,10.5,11.8],[0,59.7,11.2,11.8],[0,82.8,11.2,14.1]]} />
+
+Because lines are driven actively both up and down, SPI is faster than I²C: 10 Mbit/s is common and some parts go much higher. It has no acknowledgment, no error check and no formal standard.
+
+A few parts use a single data wire instead, such as **1-Wire** and **UNI/O**, where saving pins matters most.
+
+## SerDes
+
+A **serializer/deserializer** moves a wide internal data bus between chips at very high speed. The serializer encodes to RLL and drives a differential pair; the deserializer recovers the clock and the data.
+
+<LessonFigure src="/img/applied-electronics/fig-3-35.png" alt="From a wide bus to one pair and back" caption="Figure 3.35: From a wide bus to one pair and back" maxWidth={760} cloze={[[14.9,4.2,13.5,13.3],[71.9,3.8,15.7,10.3],[9.7,31.3,10.5,35.6],[22.0,33.2,8.4,29.9],[72.0,21.8,8.9,18.6],[72.0,52.0,8.9,19.0],[33.8,35.8,8.6,27.3],[84.2,26.4,7.5,35.9]]} />
+
+One pair carries one direction. Use two sets for duplex, or several in parallel for more speed. Rates are mostly below 6 Gbit/s in the book's summary. Vendors each have their own version, and many protocols use a SerDes as their physical layer.
+
+## Side by side
+
+| | UART | I²C | SPI | SerDes |
+|---|---|---|---|---|
+| Signal wires | 2 | 2 | 3 + 1 per device | 1 pair each way |
+| Typical top rate | 1 Mbit/s | 3.4 Mbit/s | 10 Mbit/s and up | a few Gbit/s |
+| Addressing | none | 7 (or 10) bits | select lines | none |
+| Checking | optional parity | acknowledge only | none | left to the protocol |
+| Signalling | push-pull | pull low, resistor high | push-pull | differential |
+| Reach | one board | one board | one board | board, backplane or cable |
+
+<MultipleChoice
+  id="ae3-uart-i2c"
+  title="UART and I²C"
+  questions={[
+    {
+      prompt: 'Two data bits of a UART frame are flipped by noise. What does the parity check report?',
+      choices: ['An error', 'Nothing wrong', 'Which bit flipped', 'A framing error every time'],
+      answer: 1,
+      why: 'An even number of flips leaves the parity unchanged.',
+      diagram: 'applied-electronics/communication/parity-two',
+    },
+    {
+      prompt: 'What makes an idle I²C wire go high?',
+      choices: [
+        'The manager drives it high',
+        'A pull-up resistor',
+        'The subordinate drives it high',
+        'A termination to ground',
+      ],
+      answer: 1,
+      why: 'Devices only pull down, so they can share the wire without fighting.',
+      diagram: 'applied-electronics/communication/i2c-pull',
+    },
+    {
+      type: 'order',
+      prompt: 'Put an I²C write in order.',
+      items: ['Start condition', 'Send the address', 'Send the read/write bit', 'Target acknowledges', 'Send the data byte', 'Data is acknowledged'],
+      why: 'Who and which way come first; every byte is answered.',
+      diagram: 'applied-electronics/communication/i2c-order',
+    },
+  ]}
+/>
+
+<MultipleChoice
+  id="ae3-spi-serdes"
+  title="SPI and SerDes"
+  questions={[
+    {
+      prompt: 'How does an SPI manager choose which chip it is talking to?',
+      choices: ['By sending an address byte', 'By pulling that chip’s select line', 'By changing the clock rate', 'By using a different MOSI wire'],
+      answer: 1,
+      why: 'Each subordinate has its own select line.',
+      diagram: 'applied-electronics/communication/spi-select',
+    },
+    {
+      prompt: 'How many signal wires connect one SPI manager to three subordinates, ground aside?',
+      choices: ['4', '6', '9', '12'],
+      answer: 1,
+      why: 'SCLK, MOSI and MISO are shared; each chip adds one select line.',
+      diagram: 'applied-electronics/communication/spi-wires',
+    },
+    {
+      prompt: 'Why do gigabit SerDes links embed the clock in the data?',
+      choices: [
+        'A separate clock cannot be kept accurately in step at those rates',
+        'It halves the supply voltage',
+        'It removes the need for differential pairs',
+        'Cables have no room for another wire',
+      ],
+      answer: 0,
+      why: 'Recovering timing from the data itself keeps sampling aligned.',
+      diagram: 'applied-electronics/communication/serdes-clock',
+    },
+  ]}
+/>
+
+<FigureMatchGame preset="ae-buses" />
+
+**Next:** [3.6 Cables between boards and computers](./06-cables-between-boards.mdx)

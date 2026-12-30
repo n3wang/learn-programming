@@ -1,0 +1,1 @@
+import{P as e,o as t}from"./circuitjs-CkcF4Tt3.js";var NoiseElm=class extends t{constructor(t,n,r,i,a,o){r===void 0?super(t,n,e.WF_NOISE):(super(t,n,r,i,a,o),this.waveform=e.WF_NOISE)}getDumpClass(){return t}getShortcut(){return 0}};export{NoiseElm};

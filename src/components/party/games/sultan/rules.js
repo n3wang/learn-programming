@@ -21,11 +21,15 @@ import {CHARS, DISTRICT, DISTRICTS, EVENTS, FRAMES, NOBLE_CHARS, basePool, charO
 
 const DRAFT_S = 25;
 // Auction selection: a math round earns coins, then everyone bids at once.
-// Per character a player picks: 2-pick games get twice the problems, coins and time.
+// Per character a player picks: 2-pick games get twice the time.
 const AUCTION_S = 120;
-export const QUIZ_N = 3;
-/** Round 1: 1 problem per pick (+ gift below); later rounds: QUIZ_N per pick. */
-export const quizCount = (s) => (s.round === 1 ? 1 : QUIZ_N) * s.st.picks;
+/** Problems per round: a short first round (+ gift below), then more when each player takes two characters. */
+export const QUIZ_FIRST = 2;
+export const QUIZ_N = 4;
+export const QUIZ_N_DOUBLE = 6;
+/** Right answers it takes to earn 1 coin. A spare one is kept for the next round (`s.quizSpare`). */
+export const QUIZ_PER_COIN = 2;
+export const quizCount = (s) => (s.round === 1 ? QUIZ_FIRST : s.st.picks >= 2 ? QUIZ_N_DOUBLE : QUIZ_N);
 /** Free bid-purse coins on round 1 so players still get a full purse after one solve. */
 const quizGift = (s) => (s.round === 1 && s.st.math !== 'off' ? 2 * s.st.picks : 0);
 const TURN_S = 50;
@@ -33,6 +37,13 @@ const CALL_PAUSE_S = 2;
 const PROMPT_S = 15;
 const PYRRHIC_S = 15;
 const DICE_S = 5;
+/** How long a thrown die tumbles before it rests on its result (the drawing in Dice3D uses this too). */
+export const DICE_ROLL_MS = 1100;
+/** Then it lies still this long, so everyone reads the number before anything happens. */
+export const DICE_READ_MS = 500;
+/** Room for a slow screen to start the tumble, so the reading time is never cut short. */
+const DICE_LAG_MS = 100;
+const DICE_SHOW_MS = DICE_ROLL_MS + DICE_READ_MS + DICE_LAG_MS;
 /** After a duel / date / conquest / extravagance result: pause so the table can read it. */
 const RESULT_SHOW_S = 3;
 const MAX_NUMBER = 13;
@@ -126,7 +137,8 @@ function finishResultShow(s, ctx) {
   s.resultUntil = null;
   s.heldMs = null;
   s.rolls = [];
-  if (after === 'startCalling') return startCalling(s, ctx);
+  // Never restart a round whose characters are already being called.
+  if (after === 'startCalling' && s.phase !== 'call') return startCalling(s, ctx);
   if (after === 'nextConquest') return nextConquest(s, ctx);
   resumeClock(s, ctx, held);
   return undefined;
@@ -141,6 +153,17 @@ function finishResultShow(s, ctx) {
 function beginDice(s, ctx, spec) {
   const [whoA, whoB] = spec.rollers || [];
   if (!whoA) return;
+  const showing = s.resultUntil ? s.afterResult || 'resume' : null;
+  // One throw at a time: another one waits its turn instead of replacing dice still in the air.
+  if (s.dice || (showing && showing !== 'resume')) {
+    s.diceQueue = [...(s.diceQueue || []), spec];
+    return;
+  }
+  // The new dice cover the last result; left running, its clock would hold these ones back.
+  if (showing) {
+    s.resultUntil = null;
+    s.afterResult = null;
+  }
   holdDeadline(s, ctx);
   const sides = {
     a: {who: whoA, launched: false, bonus: 0, face: null, fortune: null},
@@ -155,7 +178,26 @@ function beginDice(s, ctx, spec) {
     revealed: false,
   };
   // Replace the phase clock with the dice window; heldMs keeps the old remainder.
-  s.deadline = s.dice.deadline + duration(ctx, 4);
+  pinDiceClock(s);
+}
+
+/**
+ * While dice are out, the clock is theirs: it runs out when they roll by themselves, then when they
+ * have been read. Called after every move too, since a question asked meanwhile pushes the clock back.
+ */
+export function pinDiceClock(s) {
+  if (s.dice) s.deadline = s.dice.revealed ? s.dice.revealAt + DICE_SHOW_MS : s.dice.deadline;
+}
+
+/** Throw the next waiting dice once the table is free; one whose players or characters are gone is dropped. */
+function startQueuedDice(s, ctx) {
+  while (!s.over && !s.dice && !s.resultUntil && s.diceQueue && s.diceQueue.length) {
+    const spec = s.diceQueue[0];
+    s.diceQueue = s.diceQueue.slice(1);
+    const m = spec.meta || {};
+    const live = spec.rollers.every((p) => s.seats.includes(p)) && (spec.after !== 'marriage' || (ownerOf(s, m.mine) === m.suitor && ownerOf(s, m.other) === m.otherOwner));
+    if (live) beginDice(s, ctx, spec);
+  }
 }
 
 export const diceHasPlayer = (d, id) => Boolean(d && Object.values(d.sides || {}).some((side) => side.who === id));
@@ -246,9 +288,8 @@ function settleDice(s, ctx) {
   for (const key of Object.keys(d.sides)) assignSideFace(s, ctx, d, key);
   d.revealed = true;
   d.revealAt = ctx.now;
-  // Fortune pair needs a beat longer so the host can read both faces.
-  const fortune = Object.values(d.sides).some((side) => side.fortune && side.fortune.faces);
-  s.deadline = d.revealAt + (fortune ? 1800 : 1300);
+  cue(s, 'dice');
+  pinDiceClock(s);
   // Leave faces on state so phones can play the 3D settle, then applyDiceOutcome via tick.
 }
 
@@ -269,9 +310,14 @@ function packDieSide(side, extra = {}) {
 }
 
 function resumeAfterGambleDice(s, ctx) {
+  s.dice = null;
+  // Another result came up meanwhile: it ends first, and gives the clock back itself.
+  if (s.resultUntil) {
+    s.deadline = s.resultUntil;
+    return;
+  }
   const held = s.heldMs || 0;
   s.heldMs = null;
-  s.dice = null;
   resumeClock(s, ctx, held);
 }
 
@@ -1026,11 +1072,38 @@ function startRound(s, ctx) {
 //
 // Instead of picking in turn, everyone gets one shared window (AUCTION_S per
 // pick: 2 min, or 4 min when each player takes two characters): first
-// QUIZ_N problems per pick (+1 gold each; round 1 also gifts coins), then
+// quizCount problems (+1 gold per 2 right; round 1 also gifts coins), then
 // secret bids. Finishing the math early leaves more time to bid. You may bid
 // any amount of your treasure gold. Highest bid wins; ties → crown first,
-// then seat order. Only winners pay; pass / no bid costs 1 coin. Citizens are
+// then seat order. Only winners pay; passing is free. Citizens are
 // not auctioned: they are what you get when you win nothing.
+
+/** Personal rosters: each player starts with this many characters to bid on, and unlocks more every round. */
+export const ROSTER_START = 4;
+export const ROSTER_STEP = 2;
+
+/**
+ * Characters this player may bid on this round. `s.roster[id]` is their own
+ * random record ({from: first auction round, keys}) and only ever grows, so
+ * nobody faces the whole cast at once. Characters missing this round (reserved
+ * or removed) do not count toward the target. A married partner comes along,
+ * since a couple is one lot.
+ */
+function openRoster(s, ctx, id, lots) {
+  if (!s.roster) s.roster = {};
+  const r = s.roster[id] || (s.roster[id] = {from: s.round, keys: []});
+  const target = ROSTER_START + ROSTER_STEP * (s.round - r.from);
+  const missing = target - r.keys.filter((k) => lots.includes(k)).length;
+  const added = missing > 0 ? shuffle(lots.filter((k) => !r.keys.includes(k)), ctx.rng).slice(0, missing) : [];
+  // Unlocked this round, to stand out on the phone (nothing stands out in the first round: all are new).
+  r.fresh = r.keys.length ? added : [];
+  r.keys = [...r.keys, ...added];
+  const open = new Set(r.keys.flatMap((k) => (lots.includes(k) ? takeMarriageGroup(s, k, lots) : [])));
+  return lots.filter((k) => open.has(k));
+}
+
+/** The lots this player sees and may bid on (all of them in auctions saved before rosters). */
+export const lotsFor = (s, id) => (s.auction && s.auction.open && s.auction.open[id]) || (s.auction && s.auction.lots) || [];
 
 const isCitizen = (k) => /^citizen/.test(k);
 const newQuiz = (s, ctx) => (s.st.math === 'off' ? [] : Array.from({length: quizCount(s)}, () => ({...makeQuestion(s.st.mathPools, ctx.rng), state: null})));
@@ -1043,8 +1116,10 @@ function startQuiz(s, ctx, pool) {
     earned[id] = gift;
     if (gift > 0) gainGold(s, id, gift);
   }
+  const lots = shuffle(pool.filter((k) => !isCitizen(k)), ctx.rng);
   s.auction = {
-    lots: shuffle(pool.filter((k) => !isCitizen(k)), ctx.rng),
+    lots,
+    open: Object.fromEntries(activeSeats(s).map((id) => [id, openRoster(s, ctx, id, lots)])),
     citizens: pool.filter(isCitizen),
     quiz: Object.fromEntries(activeSeats(s).map((id) => [id, newQuiz(s, ctx)])),
     earned,
@@ -1061,7 +1136,7 @@ function startQuiz(s, ctx, pool) {
 /** Math problems this player has not answered yet (0 once done, or outside the auction). */
 export const quizLeft = (s, id) => (s.phase === 'auction' && s.auction.quiz[id] ? s.auction.quiz[id].filter((q) => !q.state).length : 0);
 
-/** One try per problem: right earns 1 gold into your treasure (and the round counter). */
+/** One try per problem: every QUIZ_PER_COIN right ones earn 1 gold into your treasure (and the round counter). */
 export function answerQuiz(s, ctx, id, index, value) {
   const q = s.phase === 'auction' && s.auction.quiz[id] && s.auction.quiz[id][index];
   if (!q || q.state) return false;
@@ -1069,8 +1144,13 @@ export function answerQuiz(s, ctx, id, index, value) {
   q.state = checkAnswer(q, value) ? 'ok' : 'wrong';
   tallyMath(s, id, q.state === 'ok', 'quiz', {lines: q.lines, given: q.given, a: q.a});
   if (q.state === 'ok') {
-    s.auction.earned[id] = (s.auction.earned[id] || 0) + 1;
-    gainGold(s, id, 1);
+    if (!s.quizSpare) s.quizSpare = {};
+    s.quizSpare[id] = (s.quizSpare[id] || 0) + 1;
+    if (s.quizSpare[id] >= QUIZ_PER_COIN) {
+      s.quizSpare[id] = 0;
+      s.auction.earned[id] = (s.auction.earned[id] || 0) + 1;
+      gainGold(s, id, 1);
+    }
   } else pushMathMiss(s, id, q, value);
   return true;
 }
@@ -1098,12 +1178,13 @@ export const canBid = (s, id) => s.phase === 'auction' && s.seats.includes(id) &
 
 /** Clean a bid message into {key: amount}, or null if it breaks a rule. */
 export function cleanBids(s, id, raw) {
+  const lots = lotsFor(s, id);
   for (const [key, v] of Object.entries(raw || {})) {
     const n = Math.floor(Number(v) || 0);
     if (n <= 0) continue;
-    if (!marriageLotPrimary(s, key, s.auction.lots)) return null;
+    if (!marriageLotPrimary(s, key, lots)) return null;
   }
-  const bids = collapseCoupleBids(s, raw, s.auction.lots);
+  const bids = collapseCoupleBids(s, raw, lots);
   if (Object.values(bids).reduce((a, b) => a + b, 0) > bidCap(s, id)) return null;
   return bids;
 }
@@ -1134,6 +1215,7 @@ export function joinLate(s, ctx, id) {
   s.hold[id] = [];
   if (s.phase === 'auction' && s.auction) {
     s.auction.quiz[id] = newQuiz(s, ctx);
+    if (s.auction.open) s.auction.open[id] = openRoster(s, ctx, id, s.auction.lots);
     const gift = quizGift(s);
     s.auction.earned[id] = gift;
     if (gift > 0) gainGold(s, id, gift);
@@ -1162,7 +1244,7 @@ function resolveAuction(s, ctx) {
   // All bids on each lot (for the phone’s short reveal animation).
   const lotBids = {};
   for (const {id, key, n} of entries) (lotBids[key] ||= []).push({id, n});
-  for (const {key, n} of entries) if (n > 0) notePick(s, key);
+  for (const {id, key, n} of entries) if (n > 0) notePick(s, id, key);
   const revealLots = [];
   const awarded = new Set();
   for (const {id, key, n} of entries) {
@@ -1210,26 +1292,21 @@ function resolveAuction(s, ctx) {
         : [key],
     });
   }
-  // Sitting out (no bid / empty bid / deadline with nothing pressed) costs 1 coin.
-  const PASS_FEE = 1;
-  for (const id of activeSeats(s)) {
-    const bidMap = a.bids[id];
-    const offered = Object.values(bidMap || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
-    if (offered > 0) continue;
-    paid[id] = Math.max(paid[id] || 0, PASS_FEE);
-  }
-  // Winners (and pass fee) pay from treasure; losers keep what they did not spend.
+  // Only winners pay, from treasure (sitting out is free); losers keep what they did not spend.
   for (const id of s.seats) {
     s.gold[id] = Math.max(0, (s.gold[id] || 0) - paid[id]);
   }
-  // Nothing won (or a pick to spare): first a random leftover character,
+  // Nothing won (or a pick to spare): first a random leftover character
+  // (one from their own roster if any is left),
   // handed out from the crown going right; once those run out, a Citizen
   // (there are always more Citizens).
   for (const id of order) {
     while (left[id] > 0 && lots.length) {
       const open = lots.filter((key) => marriagePickCost(s, takeMarriageGroup(s, key, lots)) <= left[id]);
       if (!open.length) break;
-      const key = open[Math.floor(ctx.rng() * open.length)];
+      const known = open.filter((key) => lotsFor(s, id).includes(key));
+      const from = known.length ? known : open;
+      const key = from[Math.floor(ctx.rng() * from.length)];
       const take = takeMarriageGroup(s, key, lots);
       const cost = marriagePickCost(s, take);
       lots = lots.filter((k) => !take.includes(k));
@@ -1266,10 +1343,11 @@ function resolveAuction(s, ctx) {
   return afterDraft(s, ctx);
 }
 
-/** End-screen tally: how often a character was chosen (a bid on it, or a draft pick). */
-function notePick(s, key) {
+/** End-screen tally, per seat: how often a player chose a character (a bid on it, or a draft pick). */
+function notePick(s, id, key) {
   if (!s.charPicks) s.charPicks = {};
-  s.charPicks[key] = (s.charPicks[key] || 0) + 1;
+  const mine = s.charPicks[id] || (s.charPicks[id] = {});
+  mine[key] = (mine[key] || 0) + 1;
 }
 
 function giveCard(s, id, key) {
@@ -1302,7 +1380,7 @@ export function draftPick(s, ctx, id, key) {
   const d = s.draft;
   const take = takeMarriageGroup(s, key, d.available);
   d.available = d.available.filter((k) => !take.includes(k));
-  notePick(s, key);
+  notePick(s, id, key);
   for (const k of take) giveCard(s, id, k);
   // In 1-pick games spouses come free; in 2-pick games a couple/trio uses up to both picks.
   d.picked[id] += marriagePickCost(s, take);
@@ -1329,6 +1407,8 @@ function tryStartPendingPyrrhic(s, ctx) {
     release();
     return false;
   }
+  // The auction is over: leave its phase, or bids changed during the duel would run it again.
+  s.phase = 'pyrrhic';
   cue(s, 'pyrrhic');
   return targetPlayer(s, ctx, {kind: 'pyrrhic', actor: p.a, target: p.b});
 }
@@ -1627,13 +1707,14 @@ function commandsRoundEnd(s) {
 }
 
 /** True during math/auction when this seat may queue a Pyrrhic challenge early (tier checked when cards are dealt). */
+/** A duel (or any roll or question) is still under way, its result screen included: no new challenge until it is over. */
+export const duelBusy = (s) => Boolean(s.prompt || s.duel || s.pendingPyrrhic || s.dice || s.resultUntil);
+
 export function canChallengeEarly(s, id) {
   const ev = commandFor(s, id, 'pyrrhic');
   return (
     s.phase === 'auction' &&
-    !s.prompt &&
-    !s.duel &&
-    !s.pendingPyrrhic &&
+    !duelBusy(s) &&
     !isOut(s, id) &&
     Boolean(ev) &&
     !ev.done &&
@@ -1645,7 +1726,7 @@ export function canChallengeEarly(s, id) {
 /** Pyrrhic: during auction/math (queued until characters are dealt) or in the pre-turn window. */
 export function challenge(s, ctx, id, target) {
   const ev = commandFor(s, id, 'pyrrhic');
-  if (!ev || s.prompt || s.duel || s.pendingPyrrhic) return false;
+  if (!ev || duelBusy(s)) return false;
   if (target === id || !s.seats.includes(target) || isOut(s, target)) return false;
   if (s.phase === 'auction') {
     if (!canChallengeEarly(s, id)) return false;
@@ -1950,6 +2031,7 @@ export function answer(s, ctx, id, msg) {
       if (msg.yes) {
         s.priestUsed = true;
         s.revealed.priest = true;
+        noteAgent(s, id, 'priest');
         cue(s, 'shield');
         log(s, {kind: 'shield', actor: id, target: p.eff.actor});
         if (p.eff.kind === 'pyrrhic') return startCalling(s, ctx) || true;
@@ -2073,6 +2155,15 @@ function startCalling(s, ctx) {
 
 const cardsWithNumber = (s, num) => crownOrder(s).flatMap((id) => s.hold[id].filter((k) => numberOf(k) === num));
 
+const AGENTS_KEPT = 3;
+/** Last characters each player showed, newest first ([{key, round}]). Only revealed ones: this list is public. */
+function noteAgent(s, id, key) {
+  if (!s.agents) s.agents = {};
+  const list = s.agents[id] || [];
+  if (list.some((a) => a.key === key && a.round === s.round)) return;
+  s.agents[id] = [{key, round: s.round}, ...list].slice(0, AGENTS_KEPT);
+}
+
 /**
  * Call the next number. Every character with that number acts in parallel on
  * one shared `turnS` clock; `callNext` runs again only when all are done
@@ -2085,12 +2176,17 @@ function callNext(s, ctx) {
   s.calling = num;
   const cards = cardsWithNumber(s, num);
   s.turn = {num, cards, step: {}, built: {}, uses: {}, drawn: {}, done: {}, again: {}, smithy: {}, lab: {}, dated: {}, stealFrom: {}};
-  cue(s, `call_${num}`);
+  // `cards`: who was called, so the host plays the right character's sound.
+  cue(s, `call_${num}`, {cards, round: s.round});
   for (const key of cards) {
     s.revealed[key] = true;
     const id = ownerOf(s, key);
+    noteAgent(s, id, key);
     // The Weaver shows itself beside its owner's first called character.
-    if (s.hold[id].includes('weaver')) s.revealed.weaver = true;
+    if (s.hold[id].includes('weaver')) {
+      s.revealed.weaver = true;
+      noteAgent(s, id, 'weaver');
+    }
     if (s.silenced.includes(num)) {
       s.turn.done[key] = true;
       log(s, {kind: 'silenced', actor: id, card: key});
@@ -2739,9 +2835,11 @@ function endRound(s, ctx) {
 export function timeout(s, ctx) {
   if (!s.st) return false; // a game saved by the old 8-role edition
   // Arena result still on screen — wait, then resume the held clock / next phase.
-  if (s.resultUntil) {
+  // (Dice in the air go first: a command used meanwhile must not hold them up.)
+  if (s.resultUntil && !s.dice) {
     if (ctx.now < s.resultUntil) return false;
     finishResultShow(s, ctx);
+    startQueuedDice(s, ctx);
     return true;
   }
   if (s.dice) {
@@ -2749,11 +2847,9 @@ export function timeout(s, ctx) {
       if (ctx.now < s.dice.deadline) return false;
       return forceLaunchRemaining(s, ctx);
     }
-    {
-      const fortune = Object.values(s.dice.sides || {}).some((side) => side.fortune && side.fortune.faces);
-      if (ctx.now < (s.dice.revealAt || 0) + (fortune ? 1700 : 1200)) return false;
-    }
+    if (ctx.now < (s.dice.revealAt || 0) + DICE_SHOW_MS) return false;
     applyDiceOutcome(s, ctx);
+    startQueuedDice(s, ctx);
     return true;
   }
   if (s.prompt) {
@@ -2776,7 +2872,7 @@ export function timeout(s, ctx) {
     }
     return true;
   }
-  // Unanswered problems earn nothing; no bid by the deadline = pass (1-coin fee).
+  // Unanswered problems earn nothing; no bid by the deadline = pass (free).
   if (s.phase === 'auction') {
     resolveAuction(s, ctx);
     return true;

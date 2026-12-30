@@ -1,0 +1,244 @@
+---
+sidebar_position: 3
+title: "Machine Elements: Fasteners, Clutches and Brakes"
+---
+
+> Study notes on Chapter 22 of *The Engineering Handbook* (second edition) — "Machine Elements". The chapter's introduction also announces gears, roller bearings and shafts, but the text in this edition stops after clutches and brakes.
+
+## 22.1 Threaded fasteners
+
+A **bolted joint** can be taken apart and still resists tension and shear. Turning the nut until the bolt is near its elastic limit stretches it; that tension is the **preload**, which keeps the parts squeezed even with no external load.
+
+- Hold the head and turn the **nut**, so the shank is not twisted by thread friction.
+- The first thread takes nearly all the load until yielding spreads it over about three threads, so **do not reuse nuts**.
+- A **cap screw** threads into one of the members. A **stud** is threaded at both ends and stays in the lower part; dismantle it at the nut.
+- The **grip** is the total clamped thickness.
+
+### Bolt stiffness
+
+The threaded part and the plain shank are two springs in series:
+
+$$
+\frac{1}{k_b} = \frac{1}{k_T} + \frac{1}{k_d}, \qquad k_T = \frac{A_tE}{L_T},\; k_d = \frac{A_dE}{L_d} \quad\Rightarrow\quad k_b = \frac{A_tA_dE}{A_tL_d + A_dL_T} \tag{22.3}
+$$
+
+$A_t$ is the **tensile-stress area** and $L_T$ the threaded length in the grip; $A_d$ the full-diameter area and $L_d$ the shank length.
+
+### Member stiffness
+
+The clamped parts are springs in series too: $1/k_m = \sum 1/k_i$. A soft **gasket** dominates the sum. Without one, the squeezed region is roughly a cone (30° is a good assumption), or use the finite-element fit of Wideman and others:
+
+$$
+k_m = EdA\,e^{B d/L}
+$$
+
+| Material | $E$ (GPa) | $A$ | $B$ |
+|---|---|---|---|
+| Steel | 206.8 | 0.78715 | 0.63816 |
+| Aluminium | 71.0 | 0.79670 | 0.63816 |
+| Copper | 118.6 | 0.79568 | 0.63553 |
+| Grey cast iron | 100.0 | 0.77871 | 0.61616 |
+
+For 50 mm of steel and a 20 mm bolt this gives about **4.20 GN/m**. *(The handbook prints 4.187, with $A$ and $B$ mistyped in the substitution.)* The fit assumes the hole is several diameters from the edge, no slip, moderate shear and friction, and reasonably smooth faces.
+
+### Who carries an external load?
+
+Both stretch the same amount, so an external load $P$ splits by stiffness:
+
+$$
+F_b = F_i + \frac{k_b}{k_b+k_m}P, \qquad F_m = \frac{k_m}{k_b+k_m}P - F_i \qquad (F_m < 0) \tag{22.9–22.10}
+$$
+
+This holds **only while the members stay in compression**. Once $F_m$ reaches zero the joint separates and the bolt takes all of $P$. Good joints have **stiff members and a more compliant bolt**, so the bolt sees little fluctuating stress.
+
+<FormulaExplorer preset="hb/ch022/joint" />
+
+<CodeExercise
+  lang="python"
+  title="Loads in a preloaded joint"
+  prompt={`Write joint(kb, km, Fi, P) returning (bolt load, member load). Member load is negative in compression. If the joint separates, return (P, 0).`}
+  starter={`def joint(kb, km, Fi, P):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = joint(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.1f} {r[1]:.1f}")
+`}
+  tests={[
+    {name: 'stiff members', stdin: '1 3 20 8', equals: '22.0 -14.0'},
+    {name: 'stiffer still', stdin: '1 4 30 10', equals: '32.0 -22.0'},
+    {name: 'separated', stdin: '1 3 6 12', equals: '12.0 0.0'},
+  ]}
+  hint="Work out Fm first; if it is not negative the joint has opened."
+  solution={`def joint(kb, km, Fi, P):
+    C = kb / (kb + km)
+    Fm = (1 - C) * P - Fi
+    if Fm >= 0:
+        return P, 0.0
+    return Fi + C * P, Fm
+`}
+/>
+
+### Getting the preload right
+
+If both ends are accessible, measure the stretch $\delta = F_iL_b/AE$. Otherwise use a torque wrench, an impact wrench set to stall, or **turn of the nut**: from **snug tight** (a few impacts, or a full effort on an ordinary wrench) turn a calculated fraction, about 30° for a well-fitting 1 in UNC bolt to reach proof strength.
+
+The torque for a preload $F_i$:
+
+$$
+T = \frac{F_id_m}{2}\left(\frac{L + \pi\mu d_m\sec\alpha}{\pi d_m - \mu L\sec\alpha}\right) + \frac{F_i\mu_cd_c}{2} \tag{22.12}
+$$
+
+With lead $L$, half thread angle $\alpha$ and typical friction $\mu = \mu_c = 0.15$ on a 60° thread this is close to
+
+$$
+T \approx 0.21\,d\,F_i
+$$
+
+<CodeExercise
+  lang="python"
+  title="Wrench torque"
+  prompt={`Write torque_nm(preload_N, d_mm) using the short rule, answer in N·m.`}
+  starter={`def torque_nm(preload_N, d_mm):
+    # TODO
+    return 0.0
+`}
+  wrapSuffix={`
+print(f"{torque_nm(*map(float, input().split())):.1f}")
+`}
+  tests={[
+    {name: 'M12, 20 kN', stdin: '20000 12', equals: '50.4'},
+    {name: 'M20, 50 kN', stdin: '50000 20', equals: '210.0'},
+  ]}
+  hint="d in metres."
+  solution={`def torque_nm(preload_N, d_mm):
+    return 0.21 * d_mm / 1000 * preload_N
+`}
+/>
+
+## 22.2 Clutches and brakes
+
+A **clutch** brings an output shaft smoothly up to the input speed; a **brake** brings a shaft to rest. Both slip while doing it and turn kinetic energy into heat. Capacity is limited by the **friction material** and by **how fast the heat can leave**.
+
+Temperature rise per operation:
+
+$$
+\Delta T = \frac{E}{Cm}
+$$
+
+with energy $E$ (J), specific heat $C$ (J/(kg·°C)) and mass $m$ (kg). Treat it as a guide to what matters, not a prediction.
+
+A friction material should have a high, steady $\mu$; resist moisture and heat and conduct well; be resilient; and resist wear, scoring and galling. Choices include woven cotton, moulded linings, **sintered metal** and **cermet** pads for heavy duty (asbestos is being phased out). Running **wet** in oil lowers $\mu$ but removes more heat and permits more pressure.
+
+### Rim types
+
+Shoes expand inside a drum or contract onto it. They can be **self-energizing** (friction helps apply the shoe), which lowers the effort but makes the brake sensitive: a 30 % fall in $\mu$ can change the pedal force by 50 %. If the friction moment exceeds the normal moment the shoe is **self-locking**. Rim clutches may be expanding-ring, **centrifugal** (torque grows with the square of speed), magnetic, hydraulic or pneumatic.
+
+### Disk clutches and brakes
+
+Disks avoid centrifugal effects, pack a lot of area into a small space, shed heat well and are not self-energizing. With maximum pressure $p$ between diameters $D_1$ and $D_2$, using the **uniform wear** model:
+
+$$
+F_a = 0.5\,\pi pD_1(D_2 - D_1), \qquad T = 0.5\,\mu F_aD_m \tag{22.13–22.14}
+$$
+
+$$
+D_m = 0.5(D_2+D_1) \;\;\text{(uniform wear)}, \qquad D_m = \frac{2(D_2^3 - D_1^3)}{3(D_2^2 - D_1^2)} \;\;\text{(uniform pressure)} \tag{22.15}
+$$
+
+New rigid disks wear fastest outside, where the sliding speed is higher, until the pressure redistributes to give uniform wear, highest at the inner diameter. Springs can instead hold the pressure uniform; then $F_a = \pi p(D_2^2 - D_1^2)/4$ (standard result, not printed in the chapter).
+
+The **floating caliper** brake uses one hydraulic piston; the caliper slides so both pads press equally.
+
+<FormulaExplorer preset="hb/ch022/clutch" />
+
+<CodeExercise
+  lang="python"
+  title="Disk clutch torque (uniform wear)"
+  prompt={`Write disk(mu, p_MPa, D1_mm, D2_mm) returning (axial force in N, torque in N·m) for one friction surface.`}
+  starter={`import math
+
+def disk(mu, p_MPa, D1_mm, D2_mm):
+    # TODO: equations (22.13) to (22.15)
+    return 0.0, 0.0
+`}
+  wrapSuffix={`
+F, T = disk(*map(float, input().split()))
+print(f"{F:.1f} {T:.1f}")
+`}
+  tests={[
+    {name: '100 to 200 mm', stdin: '0.3 1 100 200', equals: '15708.0 353.4'},
+    {name: 'narrow ring', stdin: '0.4 0.5 150 200', equals: '5890.5 206.2'},
+  ]}
+  hint="MPa × mm² gives newtons; divide N·mm by 1000."
+  solution={`import math
+
+def disk(mu, p_MPa, D1_mm, D2_mm):
+    F = 0.5 * math.pi * p_MPa * D1_mm * (D2_mm - D1_mm)
+    T = 0.5 * mu * F * 0.5 * (D1_mm + D2_mm)
+    return F, T / 1000
+`}
+/>
+
+### Cone clutches
+
+A cup, a sliding cone and a spring. With face width $b$, mean diameter $D_m$ and half cone angle $\alpha$:
+
+$$
+F_a = \pi D_mpb\sin\alpha, \qquad T = \frac{\mu F_aD_m}{2\sin\alpha}
+$$
+
+The wedge multiplies torque. Below about $8^\circ$ it is hard to release; $10$–$15^\circ$ is a good compromise ($12.5^\circ$ recommended for leather or cork facings).
+
+### Positive-contact clutches
+
+Jaws or teeth: no slip and no heat, but they engage with shock and cannot be engaged at high speed.
+
+**Fail-safe** means a failed element does not cause an accident; a **dead-man** control stops the machine if the operator is incapacitated.
+
+<MultipleChoice
+  id="hb022-elements"
+  title="Fasteners, clutches, brakes"
+  questions={[
+    {
+      prompt: 'To reduce the fluctuating stress in a bolt, make:',
+      choices: ['The members compliant', 'The members stiff relative to the bolt', 'The preload zero', 'The bolt as thick and short as possible'],
+      answer: 1,
+      why: 'The bolt’s share is kb/(kb + km).',
+      diagram: 'handbook/ch022/share',
+    },
+    {
+      prompt: 'The external load is large enough to open the joint. The bolt now carries:',
+      choices: ['Only the preload', 'Its stiffness share of P', 'All of P', 'Nothing'],
+      answer: 2,
+      why: 'With the members unloaded there is no other path.',
+      diagram: 'handbook/ch022/open',
+    },
+    {
+      prompt: 'After rigid clutch disks have run in (uniform wear), pressure is highest at:',
+      choices: ['The outer diameter', 'The mean diameter', 'The inner diameter', 'Nowhere: it is uniform'],
+      answer: 2,
+      why: 'Wear goes with pressure × speed, and speed is lowest inside.',
+      diagram: 'handbook/ch022/pressure',
+    },
+    {
+      prompt: 'A cone clutch with a very small cone angle will:',
+      choices: ['Slip at once', 'Be hard to disengage', 'Transmit less torque', 'Run cooler'],
+      answer: 1,
+      why: 'The wedge grips so strongly that release takes a large force.',
+      diagram: 'handbook/ch022/cone',
+    },
+  ]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Preload** | Bolt tension left after tightening |
+| **Grip** | Total thickness clamped |
+| **Snug tight** | Starting point for turn-of-the-nut |
+| **Proof strength** | Stress at which permanent set begins |
+| **Self-energizing** | Friction helps apply the brake |
+| **Self-locking** | Friction alone holds the brake on |

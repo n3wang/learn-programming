@@ -1,0 +1,161 @@
+---
+sidebar_position: 5
+title: "2.5 Picking a Controller"
+sidebar_label: "2.5 Picking a controller"
+---
+
+With the peripherals listed and the data streams understood, list what the controller must have inside, then choose a supplier and a part.
+
+<LessonFigure src="/img/applied-electronics/fig-2-31.png" alt="Matching the cores inside a controller to the outside world" caption="Figure 2.31: Matching the cores inside a controller to the outside world" maxWidth={700} cloze={[[33.8,0.9,25.3,5.4],[36.8,26.6,17.7,5.3],[65.7,47.7,17.9,5.0],[37.5,66.6,16.4,5.3],[35.5,72.2,20.1,5.4],[67.0,82.4,15.5,5.1],[35.0,20.3,20.7,6.5]]} />
+
+## Internal features to check
+
+**Pins (GPIO).** Count them, then check: which can raise interrupts; how much current they source and sink; voltage limits and tolerance of outside signals; open-drain, pull-up, drive-strength and tri-state options; what to do with unused pins; and which internal functions can be routed to each.
+
+**Communication.** UART, I²C, SPI, CAN, USB, Ethernet, PCIe, JTAG and more. Some need special hardware inside or outside, all need a driver: check that the vendor supplies one.
+
+**Analog.** ADC bits and rate (differential inputs reject noise better), programmable-gain inputs, DACs (often **PWM** or sigma-delta) and comparators with hysteresis or a programmable reference.
+
+**Time.** A 32.768 kHz real-time clock; an internal oscillator, which is often inaccurate, a **PLL** to multiply it, and support for a **crystal** when accuracy matters; **timer/counters** for delays, waveforms and periodic jobs.
+
+**Memory.** Program memory is **flash**, which survives power-off but tolerates a limited number of rewrites: check if you expect more than about a thousand. Start with the largest option and shrink later. RAM is usually under 1 MB; large arrays point to an MPU or external memory.
+
+**Robustness.** Clean **power-on** and **brown-out** reset, operating temperature (often −10 to 85 °C; specialised parts from −55 up to 225 °C), and radiation-hardened parts for space and defence.
+
+**Watchdog.** A counter that healthy software keeps clearing. If the program hangs, the counter runs out and resets the system or runs a recovery routine.
+
+**Power.** Faster clocks draw more current. Supply voltages run from 5 V in older processes down to 0.7 V, with **level shifters** between different ones. **Sleep modes** matter on battery power.
+
+<MultipleChoice
+  id="ae2-features"
+  title="Internal features"
+  questions={[
+    {
+      prompt: 'What makes a watchdog timer reset the system?',
+      choices: [
+        'The software clearing it too often',
+        'The software failing to clear it in time',
+        'A change in supply voltage',
+        'Every interrupt',
+      ],
+      answer: 1,
+      why: 'Silence is the alarm: a hung program stops clearing the counter.',
+      diagram: 'applied-electronics/architecture/watchdog',
+    },
+    {
+      prompt: 'Why add an external crystal to an MCU that already has an internal oscillator?',
+      choices: ['To save pins', 'For an accurate clock frequency', 'To lower the supply voltage', 'To add program memory'],
+      answer: 1,
+      why: 'Internal oscillators can be well off their nominal value, which matters for timing and serial links.',
+      diagram: 'applied-electronics/architecture/crystal',
+    },
+    {
+      prompt: 'A product stores a setting every second in the flash of its MCU. What must you check?',
+      choices: [
+        'The rated number of rewrites of the memory',
+        'The number of GPIO pins',
+        'The package type',
+        'Nothing, flash never wears',
+      ],
+      answer: 0,
+      why: 'One write a second is more than 86,000 a day, far beyond what some flash tolerates.',
+      diagram: 'applied-electronics/architecture/flash-wear',
+    },
+  ]}
+/>
+
+## Package
+
+The same chip is often sold in several packages. Smaller ones need a microscope to work on, but have shorter connections and less inductance.
+
+<LessonFigure src="/img/applied-electronics/fig-2-32.png" alt="Four 48-pin packages drawn to scale" caption="Figure 2.32: Four 48-pin packages drawn to scale" maxWidth={520} cloze={[[20.0,78.4,8.8,8.5],[52.5,80.0,9.0,8.5],[86.8,29.0,7.2,8.1],[86.8,79.6,9.2,9.4]]} />
+
+| Package | Notes |
+|---|---|
+| **DIP** (dual in-line) | Through-hole, 2.54 mm pin spacing, much inductance. Not for modern designs. |
+| **QFP** (quad flat pack) | Surface mount with visible leads. Common for external clocks under 300 MHz, up to 256 pins. |
+| **QFN** (quad flat no-lead) | Contacts around the edge, no protruding leads. Over 1 GHz, up to 400 pins. |
+| **BGA** (ball grid array) | Contacts in a grid underneath, towards 4,000 pins. High frequency and small products. |
+
+## Beyond the chip
+
+Support often matters more than one specification:
+
+- a good, free development environment (**IDE**) and clear documentation;
+- a **scalable family** of parts, so you can move up or down without redesign;
+- working software libraries and drivers;
+- an active user community;
+- **evaluation boards**, so code starts weeks before your own board exists;
+- price and reliable supply. A newer 32-bit part can cost less than an old 8-bit one, so check real volume prices.
+
+## Choosing
+
+1. A rare **special function** narrows the field at once. Sometimes an external chip is easier, though one chip saves space, money and power.
+2. **Several controllers:** use the same MCU everywhere to share tools and code. If the manager needs a screen, keyboard and full operating system, use an MPU board there, linked over CAN or RS-485.
+3. **General case:** pick the **vendor and product line first**, then the part.
+4. Leave **spare** pins, memory and speed. Features always grow. Trim cost in the second generation, moving down within the same family.
+
+<CodeExercise
+  lang="python"
+  title="The cheapest part that leaves headroom"
+  prompt={`Input: the first line is the number of pins and KB of flash the design needs today. Each following line is a candidate: name, pins, flash KB, price. A part fits only if it offers at least 25 percent more pins and at least 25 percent more flash than needed today. Print the name of the cheapest part that fits, or "none".`}
+  starter={`def choose(pins, flash, parts):\n    # parts: list of (name, pins, flash_kb, price)\n    pass\n`}
+  wrapSuffix={`\nimport sys\nlines = [l.split() for l in sys.stdin.read().split("\\n") if l.strip()]\npins, flash = map(float, lines[0])\nparts = [(n, float(p), float(f), float(c)) for n, p, f, c in lines[1:]]\nprint(choose(pins, flash, parts))\n`}
+  tests={[
+    {name: 'skip the tight fit', stdin: '24 100\nA 28 128 1.10\nB 32 128 1.40\nC 48 256 2.00', equals: 'B'},
+    {name: 'exact headroom counts', stdin: '40 64\nA 50 80 3.00\nB 64 128 3.50', equals: 'A'},
+    {name: 'nothing is big enough', stdin: '100 512\nA 100 1024 4.00', equals: 'none'},
+  ]}
+  hint="Filter with p >= 1.25 * pins and f >= 1.25 * flash, then take the minimum by price."
+  solution={`def choose(pins, flash, parts):\n    fits = [x for x in parts if x[1] >= 1.25 * pins and x[2] >= 1.25 * flash]\n    return min(fits, key=lambda x: x[3])[0] if fits else "none"\n`}
+/>
+
+<MultipleChoice
+  id="ae2-choosing"
+  title="Choosing the part"
+  questions={[
+    {
+      type: 'order',
+      prompt: 'Put the selection process in order.',
+      items: [
+        'List everything to drive and sense',
+        'Work out data rates and processing needs',
+        'List the internal features required',
+        'Pick a vendor and product line',
+        'Pick a part with spare capacity',
+      ],
+      why: 'Each step feeds the next. Choosing a part first means discovering the missing pin after the board is made.',
+      diagram: 'applied-electronics/architecture/select-order',
+    },
+    {
+      prompt: 'Which package is the best choice for a new, small, very high-frequency product?',
+      choices: ['DIP', 'BGA', 'A leaded through-hole part', 'Any, the package makes no difference'],
+      answer: 1,
+      why: 'Short connections under the chip mean little inductance and a small footprint.',
+      diagram: 'applied-electronics/architecture/packages',
+    },
+    {
+      prompt: 'A system has five motor controllers and one manager with no screen. What does the book suggest?',
+      choices: [
+        'Six different MCUs, each the cheapest possible',
+        'The same MCU in all locations',
+        'Six single-board computers',
+        'One FPGA per motor',
+      ],
+      answer: 1,
+      why: 'Shared tools and support code save far more than the last few cents of parts.',
+      diagram: 'applied-electronics/architecture/same-mcu',
+    },
+  ]}
+/>
+
+## Chapter summary
+
+- Keep analog paths short; convert early and process in numbers.
+- Converters set the limit: bits, rate and power trade off.
+- Choose hardware logic or software by speed, volume and how settled the design is.
+- One controller, several independent ones, or a manager with local ones.
+- List peripherals and data streams before picking a part; keep shared buses lightly loaded.
+- Choose the vendor and family first, then a part with room to grow.
+
+**Back to:** [2.1 A mostly digital design](./01-mostly-digital-design.mdx)

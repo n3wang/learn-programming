@@ -1,0 +1,531 @@
+---
+sidebar_position: 10
+title: "10. Modern C++ II: Initialization, nullptr, Enums & override"
+---
+
+# 10. Modern C++ II: Initialization, nullptr, Enums & override
+
+> **Inspired by:** Scott Meyers, *Effective Modern C++* (Chapter 3 "Moving to Modern C++", Items 7–12). The explanations, examples and exercises are our own. All code compiles as C++14.
+
+**Color key** — <Hl c="blue">type / data</Hl> · <Hl c="orange">pointer / reference</Hl> · <Hl c="green">safe / fast</Hl> · <Hl c="red">pitfall / undefined behavior</Hl> · <Hl c="purple">technique</Hl>
+
+C++11 added a pile of small syntax upgrades. Each one replaces an old habit that was error-prone. This lesson covers six of them: **braces for initialization**, **`nullptr`**, **`using` aliases**, **scoped enums**, **`= delete`** and **`override`**.
+
+---
+
+## Item 7 — `()` or `{}` when creating objects
+
+C++11 has four ways to initialize: `int a = 0;`, `int b(0);`, `int c{0};`, `int d = {0};`. The braced form is the only one that works **everywhere**: in-class member defaults, containers, and `unique_ptr`'s arguments.
+
+<LessonFigure src="/img/cpp-intermediate/paren-vs-brace.svg" alt="vector a(10,20) has ten elements, vector b{10,20} has two" caption="Same two numbers, different meaning" maxWidth={720} />
+
+<PracticeTable>
+
+| Braces give you | What it means |
+| --- | --- |
+| <Hl c="green">no narrowing</Hl> | `int x{3.7};` is an **error**; `int x(3.7);` silently truncates |
+| <Hl c="green">no vexing parse</Hl> | `Timer t{};` makes an object; `Timer t();` **declares a function** named `t` |
+| <Hl c="red">`initializer_list` first</Hl> | if a constructor takes `initializer_list`, braces **prefer it**, even when another constructor fits better |
+| empty braces | `Widget w{};` means "default constructor" (or value-initialize), **not** an empty list |
+
+</PracticeTable>
+
+The hijack is the real cost. Add an `initializer_list` constructor to a class and existing `{a, b}` calls may silently change meaning. For library authors this makes the choice part of the public API (`make_unique` uses parentheses inside for exactly this reason). Pick **one** style per codebase, and use the other where you need its meaning.
+
+---
+
+## Item 8 — Prefer `nullptr` to `0` and `NULL`
+
+`0` and `NULL` are **integers**. `nullptr` has its own type, `std::nullptr_t`, which converts to any pointer but never to an integer.
+
+```cpp
+void f(int);   void f(void*);
+f(0);          // calls f(int): you meant "no pointer"
+f(nullptr);    // calls f(void*)
+```
+
+In templates the difference is bigger: `0` and `NULL` deduce as `int` / `long`, so they don't convert to a pointer parameter when forwarded. `nullptr` does. Using it also makes code that mixes `auto` results and `0` comparisons read clearly.
+
+---
+
+## Item 9 — Prefer alias declarations to `typedef`
+
+`using` reads left to right and handles function pointers far better:
+
+```cpp
+typedef void (*FP)(int, const string&);     // the name hides in the middle
+using FP = void (*)(int, const string&);    // "FP is a pointer to…"
+```
+
+The real gain is **alias templates**. A `typedef` cannot be a template, so you wrap it in a struct and every use needs `typename … ::type`:
+
+```cpp
+template <typename T> using Table = map<string, vector<T>>;    // Table<int>
+template <typename T> struct OldTable { typedef map<string, vector<T>> type; };   // OldTable<int>::type
+```
+
+C++14's `std::remove_const_t<T>`, `std::decay_t<T>` and friends are exactly such alias templates over the C++11 `::type` traits.
+
+---
+
+## Item 10 — Prefer scoped enums
+
+| | `enum Color { red, green };` | <Hl c="green">`enum class Color { red, green };`</Hl> |
+| --- | --- | --- |
+| Names leak into the surrounding scope | yes: `red` now means something everywhere | <Hl c="green">no:</Hl> write `Color::red` |
+| Implicit conversion to `int` | yes (and to `double`!) | <Hl c="green">never:</Hl> use `static_cast` |
+| Underlying type | compiler's choice, unless you write `: type` | `int` unless you write `: type` |
+| Forward declaration | only with an explicit underlying type | always (`enum class Color;`) |
+
+Scoped enums need a conversion when you really want the number (array index, serialization). Write it **once**:
+
+```cpp
+template <typename E>
+constexpr auto toUType(E e) noexcept { return static_cast<std::underlying_type_t<E>>(e); }
+```
+
+---
+
+## Item 11 — Prefer deleted functions to private undefined ones
+
+Before C++11, "don't copy this" meant declaring the copy constructor `private` and never defining it. Friends and members could still call it, and the error appeared at **link** time. Now write the intent:
+
+```cpp
+Widget(const Widget&) = delete;
+```
+
+Deleted functions are **public** (so the message says "deleted", not "private"), checked at compile time, and work for **any** function, including overloads and template instantiations:
+
+```cpp
+bool isLucky(int n);
+bool isLucky(char) = delete;      // no implicit char → int
+bool isLucky(double) = delete;    // no silent truncation
+```
+
+A deleted function still **takes part in overload resolution**; if it wins, the call is an error. That is exactly why it can block the conversions.
+
+---
+
+## Item 12 — Declare overriding functions `override`
+
+A derived function overrides a virtual one only if the **entire signature matches**: name, parameter types, `const`, ref-qualifier, return type. Miss one detail and you get a brand-new function that **hides** the base version, with no error.
+
+<Hl c="green">`override`</Hl> turns that silent bug into a compile error.
+
+**Reference qualifiers** (`&` and `&&` after the parameter list) let one name behave differently on lvalue and rvalue objects, handy to avoid copying from temporaries:
+
+```cpp
+vector<string>& get() &   { return lines; }              // object has a name: give a reference
+vector<string>  get() &&  { return std::move(lines); }   // temporary: hand the contents over
+```
+
+---
+
+## Exercises
+
+<CodeExercise
+  title="Pick the constructor you mean"
+  heading="Exercise: Pick the constructor you mean"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Widget has three constructors: a default one, (int, bool), and one taking initializer_list<long double>.
+
+whichCtor() must build a Widget from the arguments 10 and true using the (int, bool) constructor. With braces, Widget{10, true} is hijacked by the initializer_list constructor; use parentheses instead.
+
+main then builds Widget e{} to show that empty braces call the default constructor.`}
+  sampleLog={`int,bool
+default`}
+  starter={`string whichCtor() {
+    Widget w{10, true};             // TODO: you want the (int, bool) constructor
+    return w.which;
+}
+`}
+  wrapPrefix={`#include <initializer_list>
+#include <iostream>
+#include <string>
+using namespace std;
+
+struct Widget {
+    string which;
+    Widget() : which("default") {}
+    Widget(int, bool) : which("int,bool") {}
+    Widget(initializer_list<long double>) : which("list") {}
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << whichCtor() << endl;
+    Widget e{};
+    cout << e.which << endl;
+    return 0;
+}
+`}
+  hint="Widget w(10, true);"
+  solution={`string whichCtor() {
+    Widget w(10, true);
+    return w.which;
+}
+`}
+  sourceChecks={[{name: 'parentheses', pattern: 'Widget\\s+w\\s*\\(\\s*10\\s*,\\s*true\\s*\\)', must: true, hint: 'Widget w(10, true);'}]}
+  tests={[{"name": "parens pick the ctor", "equals": "int,bool\ndefault"}]}
+/>
+
+<CodeExercise
+  title="nullptr picks the pointer overload"
+  heading="Exercise: nullptr picks the pointer overload"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`tag() has an int overload and a char* overload. noneTag() means "no string at all", so it should call the pointer version. But the literal 0 is an int, so tag(0) picks the wrong overload.
+
+Fix noneTag() with nullptr.`}
+  sampleLog={`int
+pointer`}
+  starter={`string tag(int)   { return "int"; }
+string tag(char*) { return "pointer"; }
+
+string noneTag() {
+    return tag(0);                   // TODO: we mean "no pointer"
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+using namespace std;
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << tag(7) << endl;
+    cout << noneTag() << endl;
+    return 0;
+}
+`}
+  hint="return tag(nullptr);"
+  solution={`string tag(int)   { return "int"; }
+string tag(char*) { return "pointer"; }
+
+string noneTag() {
+    return tag(nullptr);
+}
+`}
+  sourceChecks={[{name: 'nullptr', pattern: 'tag\\s*\\(\\s*nullptr\\s*\\)', must: true, hint: 'tag(nullptr)'}]}
+  tests={[{"name": "pointer overload", "equals": "int\npointer"}]}
+/>
+
+<CodeExercise
+  title="Alias declarations and alias templates"
+  heading="Exercise: Alias declarations and alias templates"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Write the aliases with using (no typedef):
+
+1. Handler: pointer to a function taking an int and returning void.
+2. Table<T>: an ALIAS TEMPLATE for std::map<std::string, std::vector<T>>.
+
+Then fill in run(): call printInt through a Handler with 42, and build a Table<int> with "odds" = 1,3,5 and "evens" = 2,4. Print each entry as key:count, one per line (a map is sorted, so "evens" comes first).`}
+  sampleLog={`42
+evens:2
+odds:3`}
+  starter={`// TODO: the Handler alias (a function pointer type)
+// TODO: the Table alias template
+
+void run() {
+    // TODO
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+using namespace std;
+
+void printInt(int x) { cout << x << endl; }
+
+`}
+  wrapSuffix={`
+int main() {
+    run();
+    return 0;
+}
+`}
+  hint="using Handler = void (*)(int);   and   template <typename T> using Table = map<string, vector<T>>;"
+  solution={`using Handler = void (*)(int);
+
+template <typename T>
+using Table = map<string, vector<T>>;
+
+void run() {
+    Handler h = &printInt;
+    h(42);
+    Table<int> t;
+    t["odds"] = {1, 3, 5};
+    t["evens"] = {2, 4};
+    for (const auto& kv : t) {
+        cout << kv.first << ":" << kv.second.size() << endl;
+    }
+}
+`}
+  sourceChecks={[{name: 'using Handler', pattern: 'using\\s+Handler\\s*=', must: true, hint: 'using Handler = void (*)(int);'}, {name: 'alias template', pattern: 'template\\s*<\\s*typename\\s+T\\s*>\\s*using\\s+Table', must: true, hint: 'template <typename T> using Table = ...;'}, {name: 'no typedef', pattern: '\\btypedef\\b', must: false, hint: 'use using'}]}
+  tests={[{"name": "handler and table", "equals": "42\nevens:2\nodds:3"}]}
+/>
+
+<CodeExercise
+  title="One conversion for scoped enums"
+  heading="Exercise: One conversion for scoped enums"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`A scoped enum never converts to an integer by itself. Write toUType(e), a constexpr function template that returns the enumerator's value as the enum's UNDERLYING type: static_cast<std::underlying_type_t<E>>(e).
+
+Level has the values 1, 5 and 10. main prints toUType(Level::High) and toUType(Level::Mid) + 1.`}
+  sampleLog={`10 6`}
+  starter={`template <typename E>
+constexpr auto toUType(E e) noexcept {
+    return 0;                         // TODO
+}
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <type_traits>
+using namespace std;
+
+enum class Level { Low = 1, Mid = 5, High = 10 };
+
+`}
+  wrapSuffix={`
+int main() {
+    cout << toUType(Level::High) << " " << toUType(Level::Mid) + 1 << endl;
+    return 0;
+}
+`}
+  hint="return static_cast<std::underlying_type_t<E>>(e);"
+  solution={`template <typename E>
+constexpr auto toUType(E e) noexcept {
+    return static_cast<std::underlying_type_t<E>>(e);
+}
+`}
+  sourceChecks={[{name: 'underlying_type', pattern: 'underlying_type', must: true, hint: 'std::underlying_type_t<E>'}]}
+  tests={[{"name": "values", "equals": "10 6"}]}
+/>
+
+<CodeExercise
+  title="Delete the overloads you don't want"
+  heading="Exercise: Delete the overloads you don't want"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`isLucky(int) answers whether a number is 7. As written, isLucky('a'), isLucky(true) and isLucky(3.5) all compile, by converting silently to int.
+
+Delete the overloads for char, bool and double with = delete. The probe code in main asks the compiler (with a SFINAE test) which argument types can still be passed, and prints 1 or 0.`}
+  sampleLog={`lucky
+int:1 char:0 bool:0 double:0`}
+  starter={`bool isLucky(int number) { return number == 7; }
+// TODO: reject char, bool and double
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <type_traits>
+#include <utility>
+using namespace std;
+
+`}
+  wrapSuffix={`
+template <typename T>
+auto probe(int) -> decltype(isLucky(std::declval<T>()), std::true_type());
+template <typename T>
+std::false_type probe(...);
+template <typename T>
+constexpr bool callable() { return decltype(probe<T>(0))::value; }
+
+int main() {
+    cout << (isLucky(7) ? "lucky" : "unlucky") << endl;
+    cout << "int:" << callable<int>() << " char:" << callable<char>()
+         << " bool:" << callable<bool>() << " double:" << callable<double>() << endl;
+    return 0;
+}
+`}
+  hint="bool isLucky(char) = delete;  bool isLucky(bool) = delete;  bool isLucky(double) = delete;"
+  solution={`bool isLucky(int number) { return number == 7; }
+bool isLucky(char) = delete;
+bool isLucky(bool) = delete;
+bool isLucky(double) = delete;
+`}
+  sourceChecks={[{name: 'deleted overloads', pattern: '=\\s*delete', must: true, hint: 'bool isLucky(char) = delete;'}]}
+  tests={[{"name": "probe", "equals": "lucky\nint:1 char:0 bool:0 double:0"}]}
+/>
+
+<CodeExercise
+  title="override catches a missing const"
+  heading="Exercise: override catches a missing const"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Base::name() is a const virtual function. Derived::name() forgot the const, so it is a DIFFERENT function that hides the base one. Calling through a Base& still gives "Base".
+
+Make Derived::name() a real override: const and the override keyword. If you had written override at the start, the compiler would have rejected the mistake.`}
+  sampleLog={`Derived`}
+  starter={`struct Derived : Base {
+    string name() { return "Derived"; }       // TODO: const + override
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+using namespace std;
+
+struct Base {
+    virtual ~Base() = default;
+    virtual string name() const { return "Base"; }
+};
+
+`}
+  wrapSuffix={`
+int main() {
+    Derived d;
+    Base& b = d;
+    cout << b.name() << endl;
+    return 0;
+}
+`}
+  hint={`string name() const override { return "Derived"; }`}
+  solution={`struct Derived : Base {
+    string name() const override { return "Derived"; }
+};
+`}
+  sourceChecks={[{name: 'const override', pattern: '\\)\\s*const\\s+override', must: true, hint: 'name() const override'}]}
+  tests={[{"name": "dynamic dispatch", "equals": "Derived"}]}
+/>
+
+<CodeExercise
+  title="Reference-qualified member functions"
+  heading="Exercise: Reference-qualified member functions"
+  lang="c++"
+  filename="main.cpp"
+  prompt={`Doc::get() should behave differently depending on the object it is called on:
+
+• on a named Doc (an lvalue): return a reference to the lines, so callers can edit them in place
+• on a temporary or std::move(doc) (an rvalue): return the lines BY VALUE, moved out, instead of copying them
+
+Give the two overloads the qualifiers & and &&. main checks that the moved-from Doc is empty afterwards.`}
+  sampleLog={`4
+4 0
+2`}
+  starter={`class Doc {
+    vector<string> lines;
+public:
+    void add(const string& s) { lines.push_back(s); }
+    vector<string>& get() { return lines; }      // TODO: & only, then add a && overload
+};
+`}
+  wrapPrefix={`#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+using namespace std;
+
+`}
+  wrapSuffix={`
+Doc makeDoc() {
+    Doc d;
+    d.add("one");
+    d.add("two");
+    return d;
+}
+
+int main() {
+    Doc d = makeDoc();
+    d.add("three");
+    d.get().push_back("four");
+    cout << d.get().size() << endl;
+    vector<string> taken = std::move(d).get();
+    cout << taken.size() << " " << d.get().size() << endl;
+    vector<string> fromTemp = makeDoc().get();
+    cout << fromTemp.size() << endl;
+    return 0;
+}
+`}
+  hint="vector<string>& get() & { return lines; }   and   vector<string> get() && { return std::move(lines); }"
+  solution={`class Doc {
+    vector<string> lines;
+public:
+    void add(const string& s) { lines.push_back(s); }
+    vector<string>& get() & { return lines; }
+    vector<string> get() && { return std::move(lines); }
+};
+`}
+  sourceChecks={[{name: 'lvalue-qualified', pattern: 'get\\s*\\(\\s*\\)\\s*&\\s*\\{', must: true, hint: 'vector<string>& get() & { ... }'}, {name: 'rvalue-qualified', pattern: 'get\\s*\\(\\s*\\)\\s*&&\\s*\\{', must: true, hint: 'vector<string> get() && { ... }'}]}
+  tests={[{"name": "edit in place, then move out", "equals": "4\n4 0\n2"}]}
+/>
+
+---
+
+## Check yourself
+
+<MultipleChoice
+  id="cpp-int-10-syntax"
+  title="Modern syntax check"
+  questions={[
+    {
+      diagram: 'cpp/lesson-10-modern-syntax/brace-initlist',
+      prompt: 'std::vector<int> v{10, 20};   How many elements does v have?',
+      choices: ['10, all equal to 20', '20, all equal to 10', '2: the values 10 and 20', 'It does not compile'],
+      answer: 2,
+      why: 'Braces prefer the initializer_list constructor. v(10, 20) with parentheses would give ten elements of 20.',
+    },
+    {
+      diagram: 'cpp/lesson-10-modern-syntax/vexing-parse',
+      prompt: 'What does the line  Timer t();  do inside a function?',
+      choices: ['Creates a Timer with the default constructor', 'Declares a function t that returns a Timer', 'Creates a null Timer', 'Does not compile'],
+      answer: 1,
+      why: 'Anything that can be parsed as a declaration is one. Write Timer t; or Timer t{}; to get an object.',
+    },
+    {
+      diagram: 'cpp/lesson-10-modern-syntax/narrowing',
+      prompt: 'int x{3.7};   int y(3.7);   Which statement is true?',
+      choices: ['Both truncate to 3', 'x is a compile error (narrowing); y truncates silently', 'y is a compile error; x truncates', 'Both are errors'],
+      answer: 1,
+      why: 'Brace initialization forbids narrowing conversions, so it catches lossy conversions that parentheses allow.',
+    },
+    {
+      diagram: 'cpp/lesson-10-modern-syntax/nullptr-overload',
+      prompt: 'void f(int); void f(void*);   Which is called by f(0) and by f(nullptr)?',
+      choices: ['f(void*) both times', 'f(int) for 0, f(void*) for nullptr', 'f(int) both times', 'f(0) is ambiguous'],
+      answer: 1,
+      why: '0 is an int. nullptr has type std::nullptr_t, which converts to pointers but not to integers.',
+    },
+    {
+      diagram: 'cpp/lesson-10-modern-syntax/alias-template',
+      prompt: 'Why can an alias declaration do something typedef cannot?',
+      choices: ['It is faster', 'It can be a template: template<typename T> using Table = std::map<std::string, std::vector<T>>;', 'It can name function pointers', 'It creates a new type'],
+      answer: 1,
+      why: 'A typedef must be wrapped in a struct, and users then write typename Table<T>::type inside templates. Alias templates are used directly.',
+    },
+    {
+      diagram: 'cpp/lesson-10-modern-syntax/scoped-enum',
+      prompt: 'enum class Color { red };   int n = Color::red;   What happens?',
+      choices: ['n is 0', 'It does not compile: a scoped enum has no implicit conversion', 'n is 1', 'Undefined behavior'],
+      answer: 1,
+      why: 'Use static_cast<int>(Color::red), or a small toUType helper. Names are also scoped: plain red does not exist.',
+    },
+    {
+      diagram: 'cpp/lesson-10-modern-syntax/deleted-vs-private',
+      prompt: 'Why is  Widget(const Widget&) = delete;  better than a private, undefined copy constructor?',
+      choices: ['It is shorter only', 'The misuse is rejected at compile time (even inside members and friends) with a clear "deleted" message, and it works for non-members too', 'It makes the class final', 'It allows move only'],
+      answer: 1,
+      why: 'Private + undefined fails at link time for members and friends, and cannot be used to disable free functions or template instantiations.',
+    },
+    {
+      diagram: 'cpp/lesson-10-modern-syntax/override-const',
+      prompt: 'Base has  virtual void f() const;  Derived declares  void f() override;  What happens?',
+      choices: ['It overrides', 'Compile error: nothing in Base matches, so it does not override', 'It hides silently', 'It becomes pure virtual'],
+      answer: 1,
+      why: 'override says "this must match a base virtual function". Without it, the missing const would create an unrelated function.',
+    },
+  ]}
+/>
+
+## Summary
+
+- <Hl c="purple">Braces</Hl>: no narrowing, no vexing parse, but `initializer_list` constructors win. Use parentheses when you mean a count.
+- Use <Hl c="purple">`nullptr`</Hl>, never `0` / `NULL`, for pointers.
+- <Hl c="purple">`using`</Hl> beats `typedef`, and only it can be a template.
+- <Hl c="purple">`enum class`</Hl> keeps names and numbers apart. Convert in one place.
+- <Hl c="purple">`= delete`</Hl> says "not allowed" to the compiler. <Hl c="purple">`override`</Hl> says "this must match a base function".
+
+Next: [11. Modern C++ III: noexcept, constexpr & Special Members](./lesson-11-modern-functions).

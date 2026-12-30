@@ -1,0 +1,192 @@
+---
+sidebar_position: 1
+title: Structural Loads
+---
+
+> Study notes on Chapter 25 of *The Engineering Handbook* (second edition) — "Loads". Values are the handbook's (from ASCE 7-93 and AASHTO 1989); design with the current code.
+
+A structure must carry its load combinations without collapse, with a margin, and stay **serviceable** (deflection, cracking, vibration).
+
+| Kind | Includes |
+|---|---|
+| **Dead** | Weight of structure and permanent fittings |
+| **Live** | People, contents, traffic, movable partitions, snow |
+| Usually treated separately | Wind, earthquake, water pressure, blast, temperature |
+
+Codes allow a reduction when maxima are unlikely to coincide, for example a factor 0.75 on dead + live + wind or earthquake in working stress design.
+
+## 25.1 Dead loads
+
+Easy to compute once sizes are known; in preliminary design they must be estimated. Also check **construction stages**, such as a cantilevering bridge, where forces can peak.
+
+| Material | Weight | Material | Weight |
+|---|---|---|---|
+| Steel | 490 lb/ft³ | Aluminium | 165 lb/ft³ |
+| Normal concrete | 150 lb/ft³ | Lightweight concrete | 90–110 lb/ft³ |
+| Brick | 120 lb/ft³ | Timber | 35–40 lb/ft³ |
+| Roofing | 5–10 lb/ft² | Tile | 10–15 lb/ft² |
+
+## 25.2 Live loads
+
+Live loads vary more than dead loads, so they carry larger safety margins, and they are **placed** to give the largest effect in the member being designed.
+
+| Occupancy | lb/ft² | Occupancy | lb/ft² |
+|---|---|---|---|
+| Offices | 50 | Theatres, fixed seats | 60 |
+| Garages | 50 | Theatres, movable seats | 100 |
+| Library reading rooms | 60 | Corridors, lobbies, stairs | 100 |
+| Restaurants | 100 | Stadium bleachers | 100 |
+
+Offices add 20 lb/ft² for movable partitions. Floors are also checked for a concentrated load, typically 2000 lb on 2.5 ft².
+
+### Live load reduction
+
+A large area is unlikely to be fully loaded at once. When the **influence area** $A$ exceeds 400 ft²:
+
+$$
+\frac{L}{L_0} = 0.25 + \frac{15}{\sqrt A} \tag{25.1}
+$$
+
+not below **0.5** for members carrying one floor, **0.4** for columns carrying several. The influence area is **4 × tributary area** for a column and **2 ×** for a beam. No reduction for garages or places of public assembly.
+
+<FormulaExplorer preset="hb/ch025/reduction" />
+
+<CodeExercise
+  lang="python"
+  title="Reduced live load"
+  prompt={`Write factor(tributary_ft2, member, floors) where member is 'column' or 'beam'.`}
+  starter={`import math
+
+def factor(tributary_ft2, member, floors):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+a, m, n = input().split()
+r = factor(float(a), m, int(n))
+print("none" if r is None else f"{r:.2f}")
+`}
+  tests={[
+    {name: 'small area', stdin: '80 column 1', equals: '1.00'},
+    {name: 'interior column', stdin: '225 column 1', equals: '0.75'},
+    {name: 'one-floor floor limit', stdin: '1600 column 1', equals: '0.50'},
+    {name: 'many floors', stdin: '2500 column 6', equals: '0.40'},
+    {name: 'beam', stdin: '450 beam 1', equals: '0.75'},
+  ]}
+  hint="Influence area first; if it is 400 or less there is no reduction."
+  solution={`import math
+
+def factor(tributary_ft2, member, floors):
+    A = tributary_ft2 * (4 if member == 'column' else 2)
+    if A <= 400:
+        return 1.0
+    low = 0.4 if member == 'column' and floors > 1 else 0.5
+    return max(low, 0.25 + 15 / math.sqrt(A))
+`}
+/>
+
+### Bridge live loads
+
+Short bridges are governed by the position of the heaviest **truck**, long ones by a **lane load**. In the **H20-44** truck (20 tons, adopted 1944) 8000 lb is on the front axle and 32 000 lb on the rear. **HS** trucks are semitrailers. *(The handbook gives their split as 10, 40 and 40 %, which does not total 100; the standard HS20 axles are 8, 32 and 32 kip.)* The lane load for H10-44 is 320 lb/ft plus one 9000 lb load; HS20-44 doubles both.
+
+## 25.3 Impact loads
+
+Moving loads add dynamic effect. AASHTO, with span $L$ in feet:
+
+$$
+I = \frac{50}{L + 125} \le 0.3 \tag{25.2}
+$$
+
+Elevator loads are often increased 100 %, machinery 20–50 %, and crane runways 25 % vertical, 20 % lateral, 10 % longitudinal.
+
+## 25.4 Snow loads
+
+Code maps give the ground snow load $p_g$ for a 50-year recurrence: up to 50 psf in many areas, far more in some. An inch of settled snow weighs about 0.5–0.7 psf. Flat roof:
+
+$$
+p_f = 0.7\,C_eC_tI\,p_g \tag{25.3}
+$$
+
+| Factor | Values |
+|---|---|
+| Exposure $C_e$ | 0.8 windy open, 0.9 some shelter, 1.0 no removal, 1.1 little wind, 1.2 forest; at least 1.0 on roofs over 400 ft |
+| Thermal $C_t$ | 1.0 heated, 1.1 just above freezing, 1.2 unheated |
+| Importance $I$ | 0.8–1.2 by occupancy |
+
+Sloping roof:
+
+$$
+p_s = C_s\,p_f \tag{25.4}
+$$
+
+For warm roofs $C_s = 1$ up to about 30°, falling linearly to **0 at 70°**. Check unbalanced (drifted) snow too.
+
+<CodeExercise
+  lang="python"
+  title="Roof snow load"
+  prompt={`Warm roof. Write roof_snow(pg, Ce, Ct, I, slope_deg) in psf.`}
+  starter={`def roof_snow(pg, Ce, Ct, I, slope_deg):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = roof_snow(*map(float, input().split()))
+print("none" if r is None else f"{r:.1f}")
+`}
+  tests={[
+    {name: 'flat', stdin: '40 0.9 1 1 0', equals: '25.2'},
+    {name: 'pitched', stdin: '40 0.9 1 1 50', equals: '12.6'},
+    {name: 'steep', stdin: '60 1 1 1.2 75', equals: '0.0'},
+    {name: 'gentle', stdin: '50 1 1 1 20', equals: '35.0'},
+  ]}
+  hint="Clamp Cs between 0 and 1."
+  solution={`def roof_snow(pg, Ce, Ct, I, slope_deg):
+    Cs = max(0.0, min(1.0, (70 - slope_deg) / 40))
+    return Cs * 0.7 * Ce * Ct * I * pg
+`}
+/>
+
+<MultipleChoice
+  id="hb025-loads"
+  title="Loads"
+  questions={[
+    {
+      prompt: 'An interior column has a tributary area of 300 ft². Its influence area is:',
+      choices: ['300 ft²', '600 ft²', '1200 ft²', '75 ft²'],
+      answer: 2,
+      why: 'Columns: four times the tributary area, the four surrounding panels.',
+      diagram: 'handbook/ch025/influence',
+    },
+    {
+      prompt: 'Which floor may NOT take a live load reduction?',
+      choices: ['An open office', 'A parking garage', 'A library stack aisle above an office', 'A large apartment floor'],
+      answer: 1,
+      why: 'Garages and assembly areas can fill completely.',
+      diagram: 'handbook/ch025/garage',
+    },
+    {
+      prompt: 'Impact factor is largest for:',
+      choices: ['A long span', 'A short span', 'A heavy deck', 'It is constant'],
+      answer: 1,
+      why: '50/(L + 125), capped at 0.3.',
+      diagram: 'handbook/ch025/impact',
+    },
+    {
+      prompt: 'On a warm roof pitched at 75°, the code snow load is:',
+      choices: ['The full flat value', 'Half', 'A quarter', 'Zero'],
+      answer: 3,
+      why: 'Cs reaches zero at 70°.',
+      diagram: 'handbook/ch025/slope',
+    },
+  ]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Dead load** | Permanent gravity load |
+| **Live load** | Occupancy and movable objects |
+| **Influence area** | Floor area whose load affects a member |
+| **Impact factor** | Fractional increase for moving loads |
+| **Serviceability** | Limits on behaviour in use |
