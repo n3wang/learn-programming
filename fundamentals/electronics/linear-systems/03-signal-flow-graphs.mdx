@@ -1,0 +1,219 @@
+---
+sidebar_position: 3
+title: Signal Flow Analysis
+---
+
+> Study notes on Chapter 100 of *The Engineering Handbook* (second edition) — "Signal Flow Analysis". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+A **signal flow graph** is the compact alternative to a block diagram: **nodes are variables**, and **branches are operators** on them.
+
+<LessonFigure src="/img/handbook/ch100/fig-100-1.png" alt="A block with an arrow in and out beside two dots joined by a labelled arrow" caption="Figure 100.1 — Block and branch" maxWidth={340} cloze={[[14.4,76.4,24.2,16.5],[62.6,76.4,31.0,16.5]]} />
+
+## 100.2 Feedback
+
+As a rule, **negative** feedback stabilises and **positive** feedback destabilises, the principle of oscillators (with enough phase lag, a negative loop can oscillate too). For $E = U - GX_2$ and $X_2 = H E$:
+
+$$
+X_2 = \frac{H}{1 + GH}\, U = H_{eq}\, U
+$$
+
+<LessonFigure src="/img/handbook/ch100/fig-100-2.png" alt="A feedback block diagram beside the graph of the same system with a loop between two nodes" caption="Figure 100.2 — The feedback loop in both notations" maxWidth={420} cloze={[[80.7,61.3,10.1,10.4]]} />
+
+Graphs may contain **loops**, including **self-loops** on one node:
+
+$$
+X_1 = U - G_1 X_2, \qquad X_2 = H_1 X_1 + G_2 X_2, \qquad Y = H_2 X_2
+$$
+
+<LessonFigure src="/img/handbook/ch100/fig-100-4.png" alt="A graph from input to output with a loop between two nodes and a second loop from one node back to itself" caption="Figure 100.4 — Two loops, one a self-loop" maxWidth={320} cloze={[[53.9,3.3,12.1,9.9],[40.0,85.2,16.6,10.7]]} />
+
+A self-loop of gain $G$ is removed by dividing every **incoming** branch by $1 - G$.
+
+The same graph works in time: a branch $H(s)$ becomes **convolution** with $h(t)$. So $H = s$ is the derivative operator and a constant stays a constant.
+
+## 100.3 Reduction
+
+**Mason's theorem:**
+
+$$
+H_{eq} = \frac{\sum_i P_i \Delta_i}{\Delta}, \qquad \Delta = 1 - \sum L_j + \sum{}' L_k L_l - \sum{}' L_m L_n L_o + \dots
+$$
+
+$L$ are loop gains; the primed sums take only **nontouching** loops (no node in common). $P_i$ are forward paths and $\Delta_i$ is $\Delta$ without the loops touching path $i$.
+
+For the graph above the loops $-G_1H_1$ and $G_2$ touch, so
+
+$$
+H_{eq} = \frac{H_1 H_2}{1 - G_2 + G_1 H_1}
+$$
+
+<FormulaExplorer preset="hb/ch100/mason" />
+
+The same result comes from **Cramer's rule** on the linear equations, or from **eliminating nodes** one at a time: clear the self-loop, then add a branch for every path that ran through the removed node.
+
+<LessonFigure src="/img/handbook/ch100/fig-100-7.png" alt="A graph with one node removed, the remaining node carrying its own loop" caption="Figure 100.7 — After removing one node" maxWidth={420} cloze={[[35.6,80.5,23.5,15.6]]} />
+
+:::warning
+The handbook has several slips here. In the matrix (100.8) the entries $H_1$ and $H_2$ should be $-H_1$ and $-H_2$. In the node elimination and its figure, the path to the output is written $H_2G_1/(1-G_2)$; it is $H_1H_2/(1-G_2)$.
+:::
+
+<CodeExercise
+  lang="python"
+  title="Equivalent gain"
+  prompt={`Write heq(H1, H2, G1, G2) for the two loop graph above, at one frequency.`}
+  starter={`def heq(H1, H2, G1, G2):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = heq(*map(float, input().split()))
+print("none" if r is None else f"{r:.3f}")
+`}
+  tests={[
+    {name: 'one loop', stdin: '1 1 1 0', equals: '0.500'},
+    {name: 'both loops', stdin: '2 3 0.5 0.5', equals: '4.000'},
+    {name: 'high gain', stdin: '10 1 1 0', equals: '0.909'},
+  ]}
+  hint="The determinant is 1 - G2 + G1*H1."
+  solution={`def heq(H1, H2, G1, G2):
+    return H1 * H2 / (1 - G2 + G1 * H1)
+`}
+/>
+
+## 100.4 Realizing a transfer function
+
+Take $H_1 = s + a_1$, $H_2 = a_2$, $G_1 = s + b_1$, $G_2 = s + b_2$. Then
+
+$$
+H_{eq} = \frac{a_2 s + a_1 a_2}{s^2 + (a_1 + b_1 - 1)s + (a_1 b_1 - b_2 + 1)}
+$$
+
+The **order** is the degree of the denominator, and equals the number of **states**. Divide by $s^2$, place one integrator per state, then make every feedback loop pass through one common node (so all loops touch and $\Delta = 1 - \sum L$), and every forward path through it too:
+
+<LessonFigure src="/img/handbook/ch100/fig-100-9.png" alt="A row of nodes joined by two integrators, with dashed feedback branches above and dotted forward branches below" caption="Figure 100.9 — Graph of the second order function" maxWidth={480} cloze={[[37.4,3.6,20.6,7.1],[57.3,27.7,17.3,7.1]]} />
+
+The graph is not unique: the loops can share the other node, or the function can be split into **partial fractions** and built as parallel loops.
+
+<CodeExercise
+  lang="python"
+  title="Denominator of the realization"
+  prompt={`Write den(a1, a2, b1, b2) returning (c1, c0) of the denominator s² + c1 s + c0 above.`}
+  starter={`def den(a1, a2, b1, b2):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = den(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.0f} {r[1]:.0f}")
+`}
+  tests={[
+    {name: 'general', stdin: '2 3 4 5', equals: '5 4'},
+    {name: 'ones', stdin: '1 1 1 1', equals: '1 1'},
+    {name: 'no b2', stdin: '3 2 2 0', equals: '4 7'},
+  ]}
+  hint="c1 = a1 + b1 - 1 and c0 = a1 b1 - b2 + 1."
+  solution={`def den(a1, a2, b1, b2):
+    return a1 + b1 - 1, a1 * b1 - b2 + 1
+`}
+/>
+
+## 100.5 Initial conditions
+
+For $\ddot x + a_1 \dot x + a_2 x = 0$, with $x_1 = x$ and $x_2 = \dot x$:
+
+$$
+\frac{d}{dt}\begin{pmatrix} x_1 \\ x_2 \end{pmatrix} = \begin{pmatrix} 0 & 1 \\ -a_2 & -a_1 \end{pmatrix} \begin{pmatrix} x_1 \\ x_2 \end{pmatrix}
+$$
+
+a case of $\dot{\mathbf{x}} = A\mathbf{x} + B\mathbf{u}$, $\mathbf{y} = C\mathbf{x} + D\mathbf{u}$. Transforming,
+
+$$
+\begin{aligned}
+sX_1 - X_2 &= x_1(0) \\
+a_2 X_1 + (s + a_1) X_2 &= x_2(0)
+\end{aligned}
+$$
+
+so each initial value enters the graph as an extra **source node**:
+
+<LessonFigure src="/img/handbook/ch100/fig-100-10.png" alt="A graph with two integrators and two extra source nodes for the starting values" caption="Figure 100.10 — Initial values as sources" maxWidth={320} cloze={[[40.8,56.5,8.2,7.1],[69.3,70.2,8.7,7.5]]} />
+
+:::warning
+The handbook writes the first equation as $sX_1 + X_2 = x_1(0)$, and the figure draws the matching branch with gain −1. Both should have the opposite sign.
+:::
+
+<FormulaExplorer preset="hb/ch100/initial" />
+
+## 100.6 Controllability and observability
+
+A state is **controllable** if the inputs can change it, and **observable** if the outputs depend on it. Formal tests use the matrices $A, B, C, D$.
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch100/fig-100-1.png", "caption": "A block with an arrow in and out beside two dots joined by a labelled arrow."}, {"src": "/img/handbook/ch100/fig-100-2.png", "caption": "A feedback block diagram beside the graph of the same system with a loop between two nodes."}, {"src": "/img/handbook/ch100/fig-100-4.png", "caption": "A graph from input to output with a loop between two nodes and a second loop from one node back to itself."}, {"src": "/img/handbook/ch100/fig-100-7.png", "caption": "A graph with one node removed, the remaining node carrying its own loop."}, {"src": "/img/handbook/ch100/fig-100-9.png", "caption": "A row of nodes joined by two integrators, with dashed feedback branches above and dotted forward branches below."}, {"src": "/img/handbook/ch100/fig-100-10.png", "caption": "A graph with two integrators and two extra source nodes for the starting values."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Node** | A variable |
+| **Branch** | An operator from one variable to another |
+| **Self-loop** | A branch from a node to itself |
+| **Nontouching loops** | Loops with no node in common |
+| **Order** | Degree of the denominator, number of states |
+
+<MultipleChoice
+  id="hb100-signal-flow"
+  title="Signal flow graphs"
+  questions={[
+    {
+      prompt: 'In a signal flow graph the nodes represent:',
+      choices: ['Transfer functions', 'Variables', 'Integrators only', 'Feedback gains'],
+      answer: 1,
+      why: 'Operators live on the branches.',
+      diagram: 'handbook/ch100/nodes',
+    },
+    {
+      prompt: 'A self-loop of gain G is removed by dividing incoming gains by:',
+      choices: ['G', '1 + G', '1 − G', 'G²'],
+      answer: 2,
+      why: 'x = u + Gx gives x = u/(1 − G).',
+      diagram: 'handbook/ch100/selfloop',
+    },
+    {
+      prompt: 'Two loops are nontouching if they:',
+      choices: ['Share no node', 'Share no branch but may share nodes', 'Have equal gain', 'Are both negative'],
+      answer: 0,
+      why: 'Only then does their product enter Δ.',
+      diagram: 'handbook/ch100/touching',
+    },
+    {
+      prompt: 'In the time domain, a branch H(s) acts on its node by:',
+      choices: ['Multiplying by h(t)', 'Convolving with h(t)', 'Adding h(t)', 'Differentiating always'],
+      answer: 1,
+      why: 'Multiplication in s is convolution in t.',
+      diagram: 'handbook/ch100/convolve',
+    },
+    {
+      prompt: 'A third order transfer function needs how many states?',
+      choices: ['1', '2', '3', '6'],
+      answer: 2,
+      why: 'Order equals the number of integrators.',
+      diagram: 'handbook/ch100/order',
+    },
+    {
+      prompt: 'Initial conditions appear in a transformed graph as:',
+      choices: ['Extra source nodes', 'Extra loops', 'Larger gains', 'They vanish'],
+      answer: 0,
+      why: 'x(0) is added at the integrator output.',
+      diagram: 'handbook/ch100/initial',
+    },
+    {
+      prompt: 'A state that affects no output is:',
+      choices: ['Uncontrollable', 'Unobservable', 'Unstable', 'Marginal'],
+      answer: 1,
+      why: 'Nothing measured depends on it.',
+      diagram: 'handbook/ch100/observe',
+    },
+  ]}
+/>

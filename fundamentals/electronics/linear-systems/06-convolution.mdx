@@ -1,0 +1,251 @@
+---
+sidebar_position: 6
+title: The Convolution Integral
+---
+
+> Study notes on Chapter 103 of *The Engineering Handbook* (second edition) — "The Convolution Integral". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+**Convolution** combines two signals into a third. It is how a linear time-invariant system turns an input into an output.
+
+## 103.1 Fundamentals
+
+### Continuous time
+
+$$
+y(t) = x(t) * h(t) = \int_{-\infty}^{\infty} x(\tau)\, h(t - \tau)\, d\tau = \int_{-\infty}^{\infty} x(t - \lambda)\, h(\lambda)\, d\lambda
+$$
+
+Four steps, in the variable $\tau$: **fold** $h$, **shift** it by $t$, **multiply** by $x$, **integrate**. Repeat for every $t$.
+
+**Example.** $x = e^{-\alpha t}$ and $h = e^{-\beta t}$ for $t \ge 0$, zero before, with $\alpha \ne \beta$. The signals limit the integral to $0 \dots t$:
+
+$$
+y(t) = \int_0^t e^{-\alpha \tau} e^{-\beta(t-\tau)}\, d\tau = \frac{e^{-\beta t} - e^{-\alpha t}}{\alpha - \beta}
+$$
+
+<LessonFigure src="/img/handbook/ch103/fig-103-1.png" alt="Four stacked plots of a decaying exponential and a reversed one sliding to the right, with their product" caption="Figure 103.1 — The folded signal slides over the input" maxWidth={480} />
+
+The legends have lost the minus sign: read $h(t - \tau)$.
+
+<LessonFigure src="/img/handbook/ch103/fig-103-2.png" alt="A curve rising quickly from zero to a peak and decaying slowly" caption="Figure 103.2 — The resulting output" maxWidth={400} />
+
+:::warning
+Both figure captions say $\alpha = 2$ and $\beta = 2$, which the example forbids. The curves are drawn for $\alpha = 2$, $\beta = 1$.
+:::
+
+<FormulaExplorer preset="hb/ch103/slide" />
+
+### Signals and systems
+
+The **impulse response** $h$ is the response to a unit impulse at time zero, and it describes an LTI system completely.
+
+- **Linear:** superposition holds. **Time invariant:** a delayed input gives the same output, delayed.
+- **Causal:** no response before the input, so $h(t) = 0$ for $t < 0$.
+- **Stable:** every bounded input gives a bounded output, meaning $h$ is **absolutely integrable**.
+
+### Discrete time
+
+$$
+y(n) = \sum_{k=-\infty}^{\infty} x(k)\, h(n-k) = \sum_{j=-\infty}^{\infty} x(n-j)\, h(j)
+$$
+
+**Example.** $x = 1, 1, 1$ at $n = 0, 1, 2$ and $h = 1, 2, 3$ at $n = 1, 2, 3$:
+
+| $n$ | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| $y(n)$ | 1 | 3 | 6 | 5 | 3 |
+
+:::warning
+The handbook's Table 103.1 lists these values at $n = 0 \dots 4$. With $h$ starting at $n = 1$, as defined, they belong at $n = 1 \dots 5$.
+:::
+
+<FormulaExplorer preset="hb/ch103/discrete" />
+
+<CodeExercise
+  lang="python"
+  title="Convolve two sequences"
+  prompt={`Write conv(x, h) returning the full convolution of two lists.`}
+  starter={`def conv(x, h):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+x = [float(v) for v in input().split()]
+h = [float(v) for v in input().split()]
+r = conv(x, h)
+print("none" if r is None else " ".join(f"{v:g}" for v in r))
+`}
+  tests={[
+    {name: 'handbook example', stdin: '1 1 1\n1 2 3', equals: '1 3 6 5 3'},
+    {name: 'delay by one', stdin: '4 5 6\n0 1', equals: '0 4 5 6'},
+    {name: 'difference', stdin: '1 4 9\n1 -1', equals: '1 3 5 -9'},
+  ]}
+  hint="The result has len(x) + len(h) - 1 entries; add x[i]*h[j] at i + j."
+  solution={`def conv(x, h):
+    y = [0.0] * (len(x) + len(h) - 1)
+    for i, a in enumerate(x):
+        for j, b in enumerate(h):
+            y[i + j] += a * b
+    return y
+`}
+/>
+
+<CodeExercise
+  lang="python"
+  title="Two exponentials, any rates"
+  prompt={`Write y(a, b, t) for the example above, including the equal rate case (t·e^(−at)) and t < 0.`}
+  starter={`import math
+
+def y(a, b, t):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = y(*map(float, input().split()))
+print("none" if r is None else f"{r:.4f}")
+`}
+  tests={[
+    {name: 'as plotted', stdin: '2 1 1', equals: '0.2325'},
+    {name: 'equal rates', stdin: '2 2 0.5', equals: '0.1839'},
+    {name: 'before zero', stdin: '2 1 -1', equals: '0.0000'},
+  ]}
+  hint="Test t < 0 first, then a == b."
+  solution={`import math
+
+def y(a, b, t):
+    if t < 0:
+        return 0.0
+    if a == b:
+        return t * math.exp(-a * t)
+    return (math.exp(-b * t) - math.exp(-a * t)) / (a - b)
+`}
+/>
+
+## 103.2 Properties
+
+| Property | Statement |
+|---|---|
+| **Commutative** | $x * h = h * x$ |
+| **Scaling** | $x * (a h) = a\,(x * h)$ |
+| **Associative** | $x * (y * z) = (x * y) * z$ |
+| **Distributive** | $x * (y + z) = x * y + x * z$ |
+| **Duration** | $T_1 + T_2$; for sequences $N_1 + N_2 - 1$ |
+| **Shift** | $x(t) * \delta(t - \tau) = x(t - \tau)$ |
+| **Transforms** | Fourier, Laplace and $z$ turn $*$ into a product |
+| **Complex exponential** | $x = e^{j\omega t}$ gives $H(j\omega)\, e^{j\omega t}$ |
+
+with $H(j\omega) = \int h(t)\, e^{-j\omega t}\, dt$. **Correlation** is closely related: $\int x(\lambda)\, y(\lambda - t)\, d\lambda = x(t) * y(-t)$.
+
+:::warning
+The handbook's Table 103.2 prints $y(t + \lambda)$ in the correlation row, and $e^{+j\omega t}$ in the definition of $H(j\omega)$. The signs are as written here.
+:::
+
+## 103.3 Applications
+
+**Filtering.** Magnitudes multiply and phases add:
+
+$$
+|Y(f)| = |H(f)|\,|X(f)|, \qquad \angle Y = \angle H + \angle X
+$$
+
+(the handbook prints the phases multiplied). $|H|$ is the **amplitude response**, $\angle H$ the **phase response**.
+
+**Spectral analysis** uses filters that pass the components of interest. For random signals, average the transforms of several segments to reduce the variance.
+
+**Matched filtering** maximises the peak signal to rms noise ratio. The impulse response is the signal **reversed in time**, $h_m(t) = s(t_0 - t)$, with $t_0$ large enough to make it causal. With $t_0 = T$, the output at $T$ is the signal **energy** $E = \int_0^T s^2\, d\tau$, and
+
+$$
+SNR_{out} = \frac{2E}{N_0}
+$$
+
+where $N_0$ is the one-sided noise spectral density. Only the energy matters, not the pulse shape.
+
+## 103.4 Two dimensions
+
+For images:
+
+$$
+y(m,n) = \sum_j \sum_k x(j,k)\, h(m-j,\, n-k)
+$$
+
+If $h = \delta(m-1, n-1) + \delta(m-2, n-1)$, the output is two **shifted copies** added:
+
+$$
+x = \begin{bmatrix} 2&2&1&0&0 \\ 2&1&0&0&0 \\ 1&0&0&0&0 \\ 0&0&0&0&0 \\ 0&0&0&0&0 \end{bmatrix}
+\quad
+y = \begin{bmatrix} 0&0&0&0&0 \\ 0&2&2&1&0 \\ 0&4&3&1&0 \\ 0&3&1&0&0 \\ 0&1&0&0&0 \end{bmatrix}
+$$
+
+## 103.5 Time-varying systems
+
+If the system changes with time, the response depends on **when** the impulse arrived:
+
+$$
+y(t) = \int_{-\infty}^{\infty} x(\tau)\, h(t, \tau)\, d\tau
+$$
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Folding** | Reversing one signal in time |
+| **Impulse response** | Output for a unit impulse |
+| **Matched filter** | Impulse response is the reversed signal |
+| **Causal** | No output before input |
+| **BIBO stable** | Bounded input, bounded output |
+
+<MultipleChoice
+  id="hb103-convolution"
+  title="Convolution"
+  questions={[
+    {
+      prompt: 'Which is NOT one of the steps of convolution?',
+      choices: ['Folding', 'Shifting', 'Differentiating', 'Multiplying'],
+      answer: 2,
+      why: 'Fold, shift, multiply, integrate.',
+      diagram: 'handbook/ch103/steps',
+    },
+    {
+      prompt: 'Sequences of length 4 and 6 convolve to length:',
+      choices: ['6', '9', '10', '24'],
+      answer: 1,
+      why: 'N₁ + N₂ − 1.',
+      diagram: 'handbook/ch103/length',
+    },
+    {
+      prompt: 'x(t) * δ(t − 3) equals:',
+      choices: ['x(3)', 'x(t − 3)', 'x(t + 3)', '3x(t)'],
+      answer: 1,
+      why: 'The shifted impulse delays the signal.',
+      diagram: 'handbook/ch103/shift',
+    },
+    {
+      prompt: 'Convolution in time becomes what in frequency?',
+      choices: ['Addition', 'Multiplication', 'Another convolution', 'Division'],
+      answer: 1,
+      why: 'Y = H·X.',
+      diagram: 'handbook/ch103/product',
+    },
+    {
+      prompt: 'The matched filter for s(t) has impulse response:',
+      choices: ['s(t)', 's(t₀ − t)', 'the derivative of s', 'an ideal low pass'],
+      answer: 1,
+      why: 'The signal reversed and delayed.',
+      diagram: 'handbook/ch103/matched',
+    },
+    {
+      prompt: 'An LTI system is stable if h(t) is:',
+      choices: ['Zero for t < 0', 'Absolutely integrable', 'Periodic', 'Positive'],
+      answer: 1,
+      why: 'Then bounded inputs stay bounded.',
+      diagram: 'handbook/ch103/stable',
+    },
+    {
+      prompt: 'A causal LTI system has:',
+      choices: ['h(t) = 0 for t < 0', 'h(t) = 0 for t > 0', 'h(t) = h(−t)', 'h(0) = 1'],
+      answer: 0,
+      why: 'No reply before the question.',
+      diagram: 'handbook/ch103/causal',
+    },
+  ]}
+/>

@@ -184,6 +184,16 @@ The sections from Statics onwards are study notes on *The Engineering Handbook* 
 - [Hydrology](./water-resources/02-hydrology.mdx)
 - [Sedimentation](./water-resources/03-sedimentation.mdx)
 
+### Linear Systems and Models
+
+- [Transfer Functions and Laplace Transforms](./linear-systems/01-transfer-functions-and-laplace.mdx)
+- [Block Diagrams](./linear-systems/02-block-diagrams.mdx)
+- [Signal Flow Analysis](./linear-systems/03-signal-flow-graphs.mdx)
+- [Linear State-Space Models](./linear-systems/04-state-space-models.mdx)
+- [Frequency Response](./linear-systems/05-frequency-response.mdx)
+- [The Convolution Integral](./linear-systems/06-convolution.mdx)
+- [Stability Analysis](./linear-systems/07-stability.mdx)
+
 ## Planned Topics
 
 ### Circuit Theory Basics

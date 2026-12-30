@@ -1,0 +1,245 @@
+---
+sidebar_position: 4
+title: Linear State-Space Models
+---
+
+A **state-space model** describes a system with first order differential equations in a **state vector** $x$, driven by an **input** $u$.
+
+## 101.1 State-space models
+
+$$
+\dot x = f(x, u), \qquad y = g(x, u)
+$$
+
+The second equation is the **output equation**: an algebraic recipe for what you measure.
+
+The dimension of $x$ is, loosely, the number of **initial conditions** needed to predict the motion. A point mass in three dimensions, $m\ddot y = F$, needs position and velocity: **six** states.
+
+Higher order equations can always be rewritten this way, so one numerical integrator serves them all. Partial differential equations and time delays fit only after discretisation, and would need infinitely many states in the limit.
+
+## 101.2 Linearization
+
+Take a reference input $\bar U(t)$ and its solution $\bar X(t)$. Write the true signals as reference plus small deviations, expand by Taylor and keep the **first order** terms:
+
+$$
+\dot x = A x + B u, \qquad y = C x + D u
+$$
+
+with the **Jacobians** evaluated on the reference:
+
+$$
+\begin{aligned}
+A_{ij} &= \partial f_i/\partial X_j, & B_{ij} &= \partial f_i/\partial U_j \\
+C_{ij} &= \partial g_i/\partial X_j, & D_{ij} &= \partial g_i/\partial U_j
+\end{aligned}
+$$
+
+About a constant **equilibrium** the matrices are constant. One input and one output is **SISO**; several is **MIMO**.
+
+<FormulaExplorer preset="hb/ch101/linearize" />
+
+## 101.3 Representations
+
+A model is **not unique**: a change of coordinates changes the matrices.
+
+| Form | $A$ looks like |
+|---|---|
+| **Decoupled** | diagonal: each state evolves alone |
+| **Block diagonal** | square blocks along the diagonal |
+| **Companion** | ones above the diagonal, coefficients in the last row |
+
+A companion system with $B = [0 \dots 0\ 1]^T$, $C = [1\ 0 \dots 0]$ and $D = 0$ is the single equation
+
+$$
+y^{(n)} + a_n y^{(n-1)} + \dots + a_2 \dot y + a_1 y = u
+$$
+
+An **input-output model** is such an equation in $y$ and $u$ alone.
+
+## 101.4 Transforming between representations
+
+### Controllability and observability
+
+**Controllable:** some input drives the state from any start to any target in finite time. **Observable:** the initial state can be found from the input and output histories. Kalman's tests ask for full rank $n$ of
+
+$$
+P = [B,\ AB,\ \dots,\ A^{n-1}B], \qquad Q = \begin{bmatrix} C \\ CA \\ \vdots \\ CA^{n-1} \end{bmatrix}
+$$
+
+With one input (one output), $P$ ($Q$) is square: its determinant must be nonzero.
+
+<FormulaExplorer preset="hb/ch101/controllability" />
+
+<CodeExercise
+  lang="python"
+  title="Kalman determinant"
+  prompt={`For two states and one input, write det_p(a11, a12, a21, a22, b1, b2) returning det [B, AB].`}
+  starter={`def det_p(a11, a12, a21, a22, b1, b2):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = det_p(*map(float, input().split()))
+print("none" if r is None else f"{r + 0.0:.0f}")
+`}
+  tests={[
+    {name: 'double integrator', stdin: '0 1 0 0 0 1', equals: '-1'},
+    {name: 'twin modes', stdin: '2 0 0 2 1 1', equals: '0'},
+    {name: 'distinct modes', stdin: '-1 0 0 -2 1 1', equals: '-1'},
+  ]}
+  hint="Form AB first, then b1*(AB)2 - b2*(AB)1."
+  solution={`def det_p(a11, a12, a21, a22, b1, b2):
+    v1 = a11 * b1 + a12 * b2
+    v2 = a21 * b1 + a22 * b2
+    return b1 * v2 - b2 * v1
+`}
+/>
+
+### Change of coordinates
+
+For any nonsingular $M$, setting $z = M^{-1}x$ gives
+
+$$
+\hat A = M^{-1} A M, \qquad \hat B = M^{-1} B, \qquad \hat C = C M
+$$
+
+The eigenvalues and the input-output behaviour do not change.
+
+### Diagonalization
+
+**Eigenvalues** and **eigenvectors** satisfy $A\xi_i = \lambda_i \xi_i$, with $\det(\lambda I - A) = 0$. If the $n$ eigenvectors are independent (guaranteed by distinct eigenvalues), the **modal matrix** $M = [\xi_1 \dots \xi_n]$ gives a diagonal $\hat A$. For distinct eigenvalues the tests become visual:
+
+- controllable if $\hat B$ has **no zero row**;
+- observable if $\hat C$ has **no zero column**.
+
+### Jordan form
+
+Without enough eigenvectors, add **generalized eigenvectors**, each solving $(A - \lambda I)\xi_i = \xi_{i-1}$. Then $J = M^{-1}AM$ has $\lambda$ on the diagonal and ones just above it. Alternatively, perturb $A$ slightly so the eigenvalues separate, then take the limit.
+
+### To companion form
+
+Possible, and unique, exactly when the system is **controllable**. Take $\rho^T$ as the last row of $P^{-1}$:
+
+$$
+M^{-1} = \begin{bmatrix} \rho^T \\ \rho^T A \\ \vdots \\ \rho^T A^{n-1} \end{bmatrix}
+$$
+
+### To input-output form
+
+Possible for a SISO system when it is **observable**: differentiate $y$ repeatedly, solve the first $n$ equations for $x$ and substitute into the next.
+
+### From a transfer matrix
+
+$$
+G(s) = C(sI - A)^{-1}B + D
+$$
+
+To go backwards, find the eigenvalues from the common denominator, choose a diagonal $\hat A$, then match powers of $s$ to fix $\hat B$, $\hat C$ and $D$, leaving no zero row or column.
+
+**Example:** $\ddot y + 3\dot y + 2y = u_1 + 3u_2 + \dot u_2$ has $\lambda = -1, -2$ and
+
+$$
+\hat A = \begin{bmatrix} -1 & 0 \\ 0 & -2 \end{bmatrix}, \quad \hat B = \begin{bmatrix} 1 & 2 \\ -1 & -1 \end{bmatrix}, \quad \hat C = [1\ \ 1]
+$$
+
+With eigenvectors $[1, -1]^T$ and $[1, -2]^T$ it becomes a companion form:
+
+$$
+A = \begin{bmatrix} 0 & 1 \\ -2 & -3 \end{bmatrix}, \quad B = \begin{bmatrix} 0 & 1 \\ 1 & 0 \end{bmatrix}, \quad C = [1\ \ 0]
+$$
+
+:::warning
+The handbook's list of solved products gives $\hat c_1 \hat b_{11} = -1$. It is $+1$, as the matrix $\hat B$ printed just below it uses.
+:::
+
+<CodeExercise
+  lang="python"
+  title="State space to transfer function"
+  prompt={`Write tf(a11, a12, a21, a22, b1, b2, c1, c2) returning (n1, n0, d1, d0) where G = (n1 s + n0)/(s² + d1 s + d0).`}
+  starter={`def tf(a11, a12, a21, a22, b1, b2, c1, c2):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = tf(*map(float, input().split()))
+print("none" if r is None else " ".join(f"{v + 0.0:.0f}" for v in r))
+`}
+  tests={[
+    {name: 'first input', stdin: '0 1 -2 -3 0 1 1 0', equals: '0 1 3 2'},
+    {name: 'second input', stdin: '0 1 -2 -3 1 0 1 0', equals: '1 3 3 2'},
+    {name: 'diagonal form', stdin: '-1 0 0 -2 1 -1 1 1', equals: '0 1 3 2'},
+  ]}
+  hint="adj(sI - A) = [[s - a22, a12], [a21, s - a11]]."
+  solution={`def tf(a11, a12, a21, a22, b1, b2, c1, c2):
+    n1 = c1 * b1 + c2 * b2
+    n0 = c1 * (a12 * b2 - a22 * b1) + c2 * (a21 * b1 - a11 * b2)
+    return n1, n0, -(a11 + a22), a11 * a22 - a12 * a21
+`}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **State** | Smallest set of variables that, with the input, predicts the future |
+| **State space** | The space whose points are the possible states |
+| **Controllability** | Any state can be reached |
+| **Observability** | The initial state can be inferred |
+| **Modal matrix** | Eigenvectors as columns |
+| **Cause and effect** | No input derivative of higher order than the output's |
+
+<MultipleChoice
+  id="hb101-state-space"
+  title="State-space models"
+  questions={[
+    {
+      prompt: 'A point mass moving in three dimensions needs how many states?',
+      choices: ['3', '4', '6', '9'],
+      answer: 2,
+      why: 'Three positions and three velocities.',
+      diagram: 'handbook/ch101/mass',
+    },
+    {
+      prompt: 'Linearization keeps which terms of the Taylor expansion?',
+      choices: ['Zeroth order only', 'First order in the deviations', 'Second order', 'All of them'],
+      answer: 1,
+      why: 'The reference cancels and the slopes remain.',
+      diagram: 'handbook/ch101/tangent',
+    },
+    {
+      prompt: 'A diagonal A matrix means the states are:',
+      choices: ['Unstable', 'Decoupled', 'Uncontrollable', 'Complex'],
+      answer: 1,
+      why: 'Each depends only on itself and the input.',
+      diagram: 'handbook/ch101/diagonal',
+    },
+    {
+      prompt: 'The controllability matrix is built from:',
+      choices: ['C, CA, …', 'B, AB, …', 'A, A², …', 'D, CB, …'],
+      answer: 1,
+      why: 'How far the input reaches through A.',
+      diagram: 'handbook/ch101/ctrb',
+    },
+    {
+      prompt: 'In diagonal form a zero column in Ĉ means that mode is:',
+      choices: ['Uncontrollable', 'Unobservable', 'Unstable', 'Repeated'],
+      answer: 1,
+      why: 'The output never sees it.',
+      diagram: 'handbook/ch101/column',
+    },
+    {
+      prompt: 'Too few independent eigenvectors leads to:',
+      choices: ['Jordan form', 'Diagonal form', 'No model', 'Zero A'],
+      answer: 0,
+      why: 'Generalized eigenvectors fill the gap.',
+      diagram: 'handbook/ch101/jordan',
+    },
+    {
+      prompt: 'Under z = M⁻¹x the eigenvalues:',
+      choices: ['Double', 'Change sign', 'Stay the same', 'Become zero'],
+      answer: 2,
+      why: 'Only the coordinates changed.',
+      diagram: 'handbook/ch101/similar',
+    },
+  ]}
+/>

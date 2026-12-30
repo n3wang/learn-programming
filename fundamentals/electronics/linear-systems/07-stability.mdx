@@ -1,0 +1,213 @@
+---
+sidebar_position: 7
+title: Stability Analysis
+---
+
+> Study notes on Chapter 104 of *The Engineering Handbook* (second edition) — "Stability Analysis". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+**Stability** is about whether a system's two response components stay well behaved.
+
+## 104.1 Response components
+
+The **zero-state** response is caused by the input, with zero initial conditions. The **zero-input** response is caused by the initial conditions, with no input. Together they make the total response.
+
+<LessonFigure src="/img/handbook/ch104/fig-104-1.png" alt="Three copies of a system block, fed by an input only, by initial conditions only, and by both" caption="Figure 104.1 — The two components and their sum" maxWidth={360} cloze={[[6.7,24.8,30.0,4.8],[6.7,59.5,30.0,4.8]]} />
+
+With $\dot x = Ax + Br$, $y = Cx$ and $\Phi(s) = (sI - A)^{-1}$:
+
+| Response | Laplace | Time |
+|---|---|---|
+| Zero state | $H(s)R(s)$, where $H = C\Phi B$ | $\int_0^t h(\tau)\, r(t - \tau)\, d\tau$ |
+| Impulse | $C\Phi(s)B$ | $C\phi(t)B$ |
+| Zero input | $C\Phi(s)x_0$ | $C\phi(t)x_0$ |
+
+The last two rows have the same shape, which ties the two kinds of stability together.
+
+## 104.2 Internal and external stability
+
+| Type | Meaning | Test |
+|---|---|---|
+| **Asymptotic** (internal) | zero-input response $\to 0$ for every $x_0$ | all **eigenvalues of $A$** in the left half plane (LHP) |
+| **BIBO** (external) | every bounded input gives a bounded output | all **poles of $H(s)$** in the LHP, so $\int \lvert h \rvert\, dt < \infty$ |
+
+The two differ when a right half plane (RHP) pole is **cancelled** by a zero, hiding a growing internal signal.
+
+<LessonFigure src="/img/handbook/ch104/fig-104-2.png" alt="A block diagram and its integrator form where an unstable first block is followed by a block that cancels its pole" caption="Figure 104.2 — Stable outside, unstable inside" maxWidth={420} />
+
+Here $H = \dfrac{1}{s-2} \cdot \dfrac{s-2}{s+3} = \dfrac{1}{s+3}$, so $y = e^{-3t}$, but the state $x_2 = e^{2t}$ runs away. The eigenvalues of
+
+$$
+A = \begin{bmatrix} -3 & 1 \\ 0 & 2 \end{bmatrix}
+$$
+
+reveal it. Think of an aircraft with a faulty part that happens not to affect velocity in the present flight condition. Move the zero and the velocity diverges.
+
+<FormulaExplorer preset="hb/ch104/hidden" />
+
+:::warning
+The handbook's example moves the zero to $-1$ and writes $H = (s-1)/[(s-2)(s+3)]$. A zero at $-1$ gives $(s+1)$. The pole at $+2$ survives either way.
+:::
+
+Asymptotic stability **always** implies BIBO stability. The reverse holds only if no RHP pole is cancelled, as here:
+
+<LessonFigure src="/img/handbook/ch104/fig-104-3.png" alt="The same two block arrangement with both poles in the left half plane" caption="Figure 104.3 — Stable both ways" maxWidth={420} />
+
+With real parts all negative, one pole, a complex pair and a repeated pole all give decaying impulse responses:
+
+<LessonFigure src="/img/handbook/ch104/fig-104-4.png" alt="Three pole plots beside their impulse responses, all dying away" caption="Figure 104.4 — Stable poles and their responses" maxWidth={420} cloze={[[5.5,74.1,7.8,5.6]]} />
+
+## 104.3 Unstable and marginally stable
+
+| Class | Poles (or eigenvalues) | Behaviour |
+|---|---|---|
+| **Unstable** | any in the RHP, or **repeated** on the imaginary axis | grows without bound |
+| **Marginally stable** | **single** ones on the imaginary axis, the rest in the LHP | zero-input response bounded but not dying; some bounded inputs give unbounded output |
+
+:::warning
+For eigenvalues of $A$, "repeated on the axis" is unstable only when there are too few eigenvectors. $A = 0$ has a repeated zero eigenvalue, yet its states simply stay put.
+:::
+
+<LessonFigure src="/img/handbook/ch104/fig-104-5.png" alt="Five pole plots with growing impulse responses: exponential, growing oscillation, ramp, growing sinusoid and another exponential" caption="Figure 104.5 — Unstable poles and their responses" maxWidth={640} cloze={[[56.0,35.8,4.5,5.2],[5.5,78.9,4.3,5.3]]} />
+
+Panel (a) also shows a cross at the origin, which the response $Ke^{at}$ does not include.
+
+A marginal system has a bounded impulse response:
+
+<LessonFigure src="/img/handbook/ch104/fig-104-6.png" alt="A pole at the origin giving a constant, and a pair on the imaginary axis giving a steady sinusoid" caption="Figure 104.6 — Marginally stable responses" maxWidth={380} />
+
+But a **step** into $1/s$ gives a ramp, and a sinusoid at the pole frequency into an axis pair gives an oscillation that grows without limit: the input's poles land on the system's.
+
+<FormulaExplorer preset="hb/ch104/poles" />
+
+<CodeExercise
+  lang="python"
+  title="Classify the poles"
+  prompt={`Write classify(poles) for a list of complex transfer function poles (repeats appear twice). Return 'stable', 'marginal' or 'unstable'.`}
+  starter={`def classify(poles):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+v = [float(a) for a in input().split()]
+r = classify([complex(v[i], v[i + 1]) for i in range(0, len(v), 2)])
+print("none" if r is None else r)
+`}
+  tests={[
+    {name: 'all left', stdin: '-1 0 -2 3 -2 -3', equals: 'stable'},
+    {name: 'integrator', stdin: '0 0 -1 0', equals: 'marginal'},
+    {name: 'double axis pair', stdin: '0 2 0 -2 0 2 0 -2', equals: 'unstable'},
+    {name: 'one on the right', stdin: '0.1 0 -5 0', equals: 'unstable'},
+  ]}
+  hint="Check the right half plane first, then repeats on the axis."
+  solution={`def classify(poles):
+    axis = [p for p in poles if p.real == 0]
+    if any(p.real > 0 for p in poles) or len(set(axis)) < len(axis):
+        return "unstable"
+    return "marginal" if axis else "stable"
+`}
+/>
+
+<CodeExercise
+  lang="python"
+  title="Find the hidden mode"
+  prompt={`For A = [[a, 1], [0, d]], B = [0, 1], C = [c1, c2], write check(a, d, c1, c2) returning (asymptotic, bibo) as booleans. Assume a != d and C not zero.`}
+  starter={`def check(a, d, c1, c2):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = check(*map(float, input().split()))
+print("none" if r is None else " ".join("yes" if v else "no" for v in r))
+`}
+  tests={[
+    {name: 'cancelled RHP pole', stdin: '-3 2 -5 1', equals: 'no yes'},
+    {name: 'stable both', stdin: '-3 -2 -1 1', equals: 'yes yes'},
+    {name: 'visible RHP pole', stdin: '-3 2 1 1', equals: 'no no'},
+  ]}
+  hint="H = (c1 + c2 (s - a)) / ((s - a)(s - d)). A pole cancels if the numerator vanishes there."
+  solution={`def check(a, d, c1, c2):
+    asym = a < 0 and d < 0
+    poles = [p for p in (a, d) if c1 + c2 * (p - a) != 0]
+    return asym, all(p < 0 for p in poles)
+`}
+/>
+
+## 104.4 Structural integrity
+
+A BIBO stable system can still respond **too much**. Repeated LHP poles give a $t\,e^{-at}$ hump that may exceed what the structure stands, pushing it into nonlinear behaviour, before dying away. Winds on the Tacoma Narrows bridge, or earthquakes under a building, supply an input with poles near the structure's own. The cure is to **reinforce**, moving the poles of $H$ away from those of $R$.
+
+:::note
+The handbook dates the Tacoma Narrows collapse to 1939; it was 1940, and is usually put down to aeroelastic flutter.
+:::
+
+RHP eigenvalues should always worry a designer: use feedback or redesign to move them left. If marginal stability is unavoidable, make sure no expected input can excite it.
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch104/fig-104-1.png", "caption": "Three copies of a system block, fed by an input only, by initial conditions only, and by both."}, {"src": "/img/handbook/ch104/fig-104-2.png", "caption": "A block diagram and its integrator form where an unstable first block is followed by a block that cancels its pole."}, {"src": "/img/handbook/ch104/fig-104-3.png", "caption": "The same two block arrangement with both poles in the left half plane."}, {"src": "/img/handbook/ch104/fig-104-4.png", "caption": "Three pole plots beside their impulse responses, all dying away."}, {"src": "/img/handbook/ch104/fig-104-5.png", "caption": "Five pole plots with growing impulse responses: exponential, growing oscillation, ramp, growing sinusoid and another exponential."}, {"src": "/img/handbook/ch104/fig-104-6.png", "caption": "A pole at the origin giving a constant, and a pair on the imaginary axis giving a steady sinusoid."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Zero input** | Response with the input set to zero |
+| **Zero state** | Response with zero initial state |
+| **Internal stability** | Judged on all the states |
+| **External stability** | Judged on input and output only |
+| **Marginally stable** | Bounded for some bounded inputs, not all |
+
+<MultipleChoice
+  id="hb104-stability"
+  title="Stability"
+  questions={[
+    {
+      prompt: 'The zero-input response is caused by:',
+      choices: ['The input', 'The initial conditions', 'Noise', 'The output'],
+      answer: 1,
+      why: 'Stored energy released with no drive.',
+      diagram: 'handbook/ch104/zeroinput',
+    },
+    {
+      prompt: 'Asymptotic stability requires:',
+      choices: ['All eigenvalues of A in the LHP', 'All zeros in the LHP', 'A symmetric A', 'At least one LHP pole'],
+      answer: 0,
+      why: 'Every mode must decay.',
+      diagram: 'handbook/ch104/lhp',
+    },
+    {
+      prompt: 'BIBO stable but asymptotically unstable happens when:',
+      choices: ['Poles are repeated', 'A RHP pole is cancelled by a zero', 'The input is a step', 'D is zero'],
+      answer: 1,
+      why: 'The mode is hidden from the output.',
+      diagram: 'handbook/ch104/cancel',
+    },
+    {
+      prompt: 'A double pole at the origin is:',
+      choices: ['Stable', 'Marginally stable', 'Unstable', 'BIBO stable'],
+      answer: 2,
+      why: 'The impulse response is a ramp.',
+      diagram: 'handbook/ch104/ramp',
+    },
+    {
+      prompt: 'A single pole at the origin is:',
+      choices: ['Asymptotically stable', 'Marginally stable', 'Unstable', 'Not physical'],
+      answer: 1,
+      why: 'Impulse gives a constant, step gives a ramp.',
+      diagram: 'handbook/ch104/integrator',
+    },
+    {
+      prompt: 'Undamped poles at ±jb are driven by sin(bt). The output:',
+      choices: ['Stays constant', 'Decays', 'Grows without bound', 'Is zero'],
+      answer: 2,
+      why: 'The poles double up.',
+      diagram: 'handbook/ch104/resonate',
+    },
+    {
+      prompt: 'Asymptotic stability implies BIBO stability:',
+      choices: ['Always', 'Never', 'Only without zeros', 'Only for first order'],
+      answer: 0,
+      why: 'Poles are among the eigenvalues.',
+      diagram: 'handbook/ch104/implies',
+    },
+  ]}
+/>

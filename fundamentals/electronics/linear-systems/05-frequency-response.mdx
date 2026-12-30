@@ -1,0 +1,224 @@
+---
+sidebar_position: 5
+title: Frequency Response
+---
+
+> Study notes on Chapter 102 of *The Engineering Handbook* (second edition) — "Frequency Response". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+The **frequency response** of a stable linear system is how the **gain** and **phase** between a steady sinusoidal input and the steady sinusoidal output vary with frequency. It can be computed from $H(s)$ or measured.
+
+Put $s = j\omega$. For $x = X\cos(\omega t + \theta_x)$ the output is $Y\cos(\omega t + \theta_y)$ with
+
+$$
+Y = |H(j\omega)|\, X, \qquad \theta_y = \theta_x + \angle H(j\omega)
+$$
+
+Since $H(j\omega)$ is complex, one curve is not enough:
+
+| Display | What it plots |
+|---|---|
+| **Linear plots** | magnitude and angle against $f$ or $\omega$ |
+| **Bode diagram** | gain in **decibels** and angle against **log** frequency |
+| **Nyquist plot** | imaginary part against real part, $\omega$ as parameter |
+| **Nichols chart** | magnitude against phase |
+
+The idea is not only electrical. A truck suspension has a frequency response, and so does photographic film, in cycles per millimetre:
+
+<LessonFigure src="/img/handbook/ch102/fig-102-2.png" alt="Three gain curves against frequency in hertz, two with sharp peaks at low frequency" caption="Figure 102.2 — Measured response of a truck cab and suspension" maxWidth={420} />
+
+## 102.1 Plotting
+
+### Linear plots
+
+For $H(s) = \dfrac{160000}{s^2 + 220s + 160000}$:
+
+$$
+\begin{aligned}
+|H(j\omega)| &= \frac{160000}{\sqrt{(160000 - \omega^2)^2 + (220\omega)^2}} \\
+\angle H(j\omega) &= -\tan^{-1}\frac{220\,\omega}{160000 - \omega^2}
+\end{aligned}
+$$
+
+(take the angle in the correct quadrant: it runs on to −180°).
+
+<LessonFigure src="/img/handbook/ch102/fig-102-4.png" alt="A magnitude curve with one peak and a phase curve falling towards −180 degrees" caption="Figure 102.4 — Linear plots of the example" maxWidth={640} />
+
+The peak near 400 rad/s is **resonance**, found in lightly damped systems of second or higher order. Organ pipes use it. Shimmying steering, the Tacoma Narrows bridge and a hotel walkway collapse show its dangers, so keep excitation away from natural frequencies.
+
+### Bode diagrams
+
+$$
+H_{dB} = 20 \log_{10} |H(j\omega)|
+$$
+
+First normalise every factor to a DC gain of one:
+
+$$
+K\frac{s + \omega_z}{s(s + \omega_p)} = \frac{K\omega_z}{\omega_p} \cdot \frac{s/\omega_z + 1}{s\,(s/\omega_p + 1)}
+$$
+
+Then **add** the contributions of the factors: a constant, $s$ (zero or pole at the origin), $(s\tau + 1)$ for a real root, and $(s/\omega_n)^2 + 2\zeta(s/\omega_n) + 1$ for a complex pair with damping ratio $\zeta$. Each is well approximated by **straight lines**, except a quadratic with small $\zeta$.
+
+<LessonFigure src="/img/handbook/ch102/fig-102-5.png" alt="Gain and phase curves of a single pole and a single zero with dotted straight-line approximations" caption="Figure 102.5 — One pole (1) and one zero (2)" maxWidth={640} />
+
+The lines change slope at **breakpoints**, where they err most: **3 dB** for each pole or zero. A **decade** is a factor of ten in frequency.
+
+<FormulaExplorer preset="hb/ch102/bode" />
+
+**Example.** A zero at the origin, two real poles and a constant:
+
+$$
+A(s) = \frac{10^4 s}{(s + 100)(s + 1000)} = 0.1\, \frac{s}{(s/100 + 1)(s/1000 + 1)}
+$$
+
+<LessonFigure src="/img/handbook/ch102/fig-102-7.png" alt="Gain and phase plots with four numbered straight-line parts and their sum beside the exact curve" caption="Figure 102.7 — The parts add up to the whole" maxWidth={640} cloze={[[11.8,77.2,11.1,3.5],[64.3,75.7,11.2,3.7]]} />
+
+**Example.** A resonant quadratic with $\zeta = 0.35$, where the straight lines need correcting near $\omega = 100$:
+
+$$
+G(s) = \frac{1000(s + 500)}{s^2 + 70s + 10000} = \frac{50\,(s/500 + 1)}{(s/100)^2 + 2(0.35)(s/100) + 1}
+$$
+
+<LessonFigure src="/img/handbook/ch102/fig-102-6.png" alt="A gain curve with a small bump before falling, and a phase curve that dips and then recovers" caption="Figure 102.6 — Exact curves of the resonant example" maxWidth={640} />
+
+:::warning
+The handbook prints the denominator as $s^2 + 70s + 1000$; it must be $10000$. It also swaps the two figure references: the first example is drawn in Figure 102.7 and the second in Figure 102.6.
+:::
+
+<CodeExercise
+  lang="python"
+  title="A pole, exact and approximate"
+  prompt={`Write pole(w, wp) returning (exact dB, straight-line dB) for 1/(s/wp + 1).`}
+  starter={`import math
+
+def pole(w, wp):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = pole(*map(float, input().split()))
+print("none" if r is None else f"{r[0] + 0.0:.2f} {r[1] + 0.0:.2f}")
+`}
+  tests={[
+    {name: 'at the breakpoint', stdin: '100 100', equals: '-3.01 0.00'},
+    {name: 'a decade above', stdin: '1000 100', equals: '-20.04 -20.00'},
+    {name: 'a decade below', stdin: '10 100', equals: '-0.04 0.00'},
+  ]}
+  hint="The line is 0 dB up to wp, then -20 log10(w/wp)."
+  solution={`import math
+
+def pole(w, wp):
+    exact = -10 * math.log10(1 + (w / wp) ** 2)
+    line = 0.0 if w <= wp else -20 * math.log10(w / wp)
+    return exact, line
+`}
+/>
+
+<CodeExercise
+  lang="python"
+  title="Where it resonates"
+  prompt={`For a second order low pass with damping below 0.707, write peak(wn, z) returning (peak frequency, peak gain).`}
+  starter={`import math
+
+def peak(wn, z):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = peak(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.1f} {r[1]:.2f}")
+`}
+  tests={[
+    {name: 'linear plot example', stdin: '400 0.275', equals: '368.5 1.89'},
+    {name: 'light damping', stdin: '100 0.05', equals: '99.7 10.01'},
+    {name: 'heavier', stdin: '10 0.5', equals: '7.1 1.15'},
+  ]}
+  hint="wn*sqrt(1 - 2z^2) and 1/(2z*sqrt(1 - z^2))."
+  solution={`import math
+
+def peak(wn, z):
+    return wn * math.sqrt(1 - 2 * z * z), 1 / (2 * z * math.sqrt(1 - z * z))
+`}
+/>
+
+## 102.2 Comparing the methods
+
+$$
+T(s) = \frac{10^7}{(s + 100)(s + 200)(s + 300)}
+$$
+
+Linear, Bode and Nyquist plots of $T$ carry the same information. The Nyquist curve shows at a glance where the response is purely imaginary or purely negative:
+
+<LessonFigure src="/img/handbook/ch102/fig-102-10.png" alt="A polar curve starting on the positive real axis, sweeping below it and ending at the origin" caption="Figure 102.10 — Nyquist plot of the third order example" maxWidth={440} cloze={[[31.7,10.4,8.0,4.0],[82.0,10.4,7.5,4.0]]} />
+
+<FormulaExplorer preset="hb/ch102/nyquist" />
+
+<FigureMatchGame
+  figures={[{"src": "/img/handbook/ch102/fig-102-2.png", "caption": "Three gain curves against frequency in hertz, two with sharp peaks at low frequency."}, {"src": "/img/handbook/ch102/fig-102-4.png", "caption": "A magnitude curve with one peak and a phase curve falling towards −180 degrees."}, {"src": "/img/handbook/ch102/fig-102-5.png", "caption": "Gain and phase curves of a single pole and a single zero with dotted straight-line approximations."}, {"src": "/img/handbook/ch102/fig-102-7.png", "caption": "Gain and phase plots with four numbered straight-line parts and their sum beside the exact curve."}, {"src": "/img/handbook/ch102/fig-102-6.png", "caption": "A gain curve with a small bump before falling, and a phase curve that dips and then recovers."}, {"src": "/img/handbook/ch102/fig-102-10.png", "caption": "A polar curve starting on the positive real axis, sweeping below it and ending at the origin."}]}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Decibel** | $20\log_{10}(V_1/V_2)$ for voltages |
+| **Decade** | Factor of ten in frequency |
+| **Breakpoint** | Where a straight-line Bode curve changes slope |
+| **Damping ratio** | Damping relative to critical damping |
+| **Resonance** | Enhanced response near a natural frequency |
+
+<MultipleChoice
+  id="hb102-frequency-response"
+  title="Frequency response"
+  questions={[
+    {
+      prompt: 'A stable linear system driven by a sinusoid settles to an output with:',
+      choices: ['Twice the frequency', 'The same frequency', 'No fixed frequency', 'The natural frequency'],
+      answer: 1,
+      why: 'Only gain and phase change.',
+      diagram: 'handbook/ch102/same',
+    },
+    {
+      prompt: 'A voltage gain of 10 is:',
+      choices: ['10 dB', '20 dB', '40 dB', '100 dB'],
+      answer: 1,
+      why: '20 log₁₀ 10.',
+      diagram: 'handbook/ch102/decibel',
+    },
+    {
+      prompt: 'At a single real pole breakpoint the straight line is wrong by:',
+      choices: ['0 dB', '1 dB', '3 dB', '20 dB'],
+      answer: 2,
+      why: 'The exact gain is 1/√2.',
+      diagram: 'handbook/ch102/corner',
+    },
+    {
+      prompt: 'Far above one pole the gain falls by:',
+      choices: ['3 dB per decade', '6 dB per decade', '20 dB per decade', '40 dB per decade'],
+      answer: 2,
+      why: 'Ten times the frequency, a tenth the gain.',
+      diagram: 'handbook/ch102/slope',
+    },
+    {
+      prompt: 'Straight-line Bode curves are poor for:',
+      choices: ['A constant', 'A zero at the origin', 'A quadratic with small damping', 'A real pole far away'],
+      answer: 2,
+      why: 'The resonant peak is missed.',
+      diagram: 'handbook/ch102/peak',
+    },
+    {
+      prompt: 'A Nyquist plot has as its axes:',
+      choices: ['dB and log ω', 'Real and imaginary parts', 'Magnitude and time', 'Phase and log ω'],
+      answer: 1,
+      why: 'Frequency runs along the curve.',
+      diagram: 'handbook/ch102/nyquist',
+    },
+    {
+      prompt: 'A zero at the origin contributes a phase of:',
+      choices: ['−90°', '0°', '+90°', '180°'],
+      answer: 2,
+      why: 'jω points up.',
+      diagram: 'handbook/ch102/origin',
+    },
+  ]}
+/>

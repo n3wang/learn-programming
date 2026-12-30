@@ -1,0 +1,217 @@
+---
+sidebar_position: 1
+title: Transfer Functions and Laplace Transforms
+---
+
+> Study notes on Chapter 98 of *The Engineering Handbook* (second edition) — "Transfer Functions and Laplace Transforms". Figures are reproduced from the handbook. Click a **?** on a figure to check a label from memory.
+
+A system is known by its behavior: its **step response** and its **impulse response**. For a linear system the step response is the integral of the impulse response.
+
+## 98.1 Transfer functions
+
+Write $p$ for $d/dt$. A spring $k$ and a damper $b$ side by side link a driven point $x_1$ to a mass $m$ at $x_2$:
+
+<LessonFigure src="/img/handbook/ch098/fig-98-1.png" alt="Schematic of a damper and a spring in parallel joining a moving input point to a mass, with the two displacements marked" caption="Figure 98.1 — A mass driven through a spring and damper" maxWidth={300} />
+
+Spring force $k(x_1 - x_2)$, damper force $b(px_1 - px_2)$, and their sum accelerates the mass. Eliminating the forces:
+
+$$
+(mp^2 + bp + k)\,x_2 = (bp + k)\,x_1
+$$
+
+The **transfer function** is the ratio of output to input in the **zero state** (no stored energy):
+
+$$
+G(p) = \left.\frac{y_2}{y_1}\right|_{ZS} = \frac{bp + k}{mp^2 + bp + k}
+$$
+
+It describes the operations, not the variables: the same $G$ links the velocities.
+
+## 98.2 The Laplace transform
+
+$$
+F(s) = \int_{0^-}^{\infty} f(t)\, e^{-st}\, dt, \qquad s = \sigma + j\omega
+$$
+
+The lower limit $0^-$ catches an impulse at $t = 0$. The transform is one to one for $t \ge 0$, and turns linear differential equations into **algebra**.
+
+A decaying exponential gives a single **pole**: $e^{-\alpha t} \to \dfrac{1}{s + \alpha}$ (for $\sigma > -\alpha$). The unit impulse gives $1$.
+
+| $f(t)$, $t \ge 0$ | $F(s)$ |
+|---|---|
+| impulse $\delta(t)$ | $1$ |
+| step | $1/s$ |
+| $t^n$ | $n!/s^{n+1}$ |
+| $e^{-\alpha t}$ | $\dfrac{1}{s+\alpha}$ |
+| $t^n e^{-\alpha t}$ | $\dfrac{n!}{(s+\alpha)^{n+1}}$ |
+| $\sin \omega t$ | $\dfrac{\omega}{s^2+\omega^2}$ |
+| $\cos \omega t$ | $\dfrac{s}{s^2+\omega^2}$ |
+| $e^{-\alpha t}\sin \omega t$ | $\dfrac{\omega}{(s+\alpha)^2+\omega^2}$ |
+| $e^{-\alpha t}\cos \omega t$ | $\dfrac{s+\alpha}{(s+\alpha)^2+\omega^2}$ |
+
+<FormulaExplorer preset="hb/ch098/pole" />
+
+## 98.3 Properties
+
+| Property | In time | In $s$ |
+|---|---|---|
+| Linearity | $a f_1 + b f_2$ | $aF_1 + bF_2$ |
+| Derivative | $\dot f$ | $sF(s) - f(0^-)$ |
+| Second derivative | $\ddot f$ | $s^2F - s f(0^-) - \dot f(0^-)$ |
+| Integral | $\int_0^t f$ | $F/s$ |
+| Convolution | $\int_0^t f_1(\lambda) f_2(t-\lambda)\, d\lambda$ | $F_1 F_2$ |
+| Exponential decay | $e^{-\alpha t} f(t)$ | $F(s+\alpha)$ |
+| Delay | $f(t-t_0)\,u(t-t_0)$ | $e^{-st_0}F(s)$ |
+| Times $t$ | $t f(t)$ | $-dF/ds$ |
+| Divide by $t$ | $f(t)/t$ | $\int_s^\infty F$ |
+| Time scaling | $f(at)$ | $F(s/a)/a$ |
+
+Three features come straight from $F(s)$, without inverting:
+
+$$
+f(0^+) = \lim_{s\to\infty} sF(s), \quad f(\infty) = \lim_{s\to 0} sF(s), \quad \int_0^\infty f\,dt = \lim_{s\to 0} F(s)
+$$
+
+:::warning
+The **final value** rule needs the limit to exist in time: every pole of $sF(s)$ in the left half plane. For a pure sinusoid it returns 0 although the signal never settles.
+:::
+
+To invert, split the ratio of polynomials into **partial fractions** and look each one up.
+
+<CodeExercise
+  lang="python"
+  title="Partial fractions"
+  prompt={`F(s) = (s + c) / ((s + a)(s + b)) with a ≠ b gives f(t) = A e^(-at) + B e^(-bt). Write residues(c, a, b) returning (A, B).`}
+  starter={`def residues(c, a, b):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = residues(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.1f} {r[1]:.1f}")
+`}
+  tests={[
+    {name: 'two real poles', stdin: '3 1 2', equals: '2.0 -1.0'},
+    {name: 'zero at origin', stdin: '0 1 3', equals: '-0.5 1.5'},
+    {name: 'zero beyond poles', stdin: '5 2 4', equals: '1.5 -0.5'},
+  ]}
+  hint="Cover up one factor and evaluate the rest at its pole: A = (c - a)/(b - a)."
+  solution={`def residues(c, a, b):
+    return (c - a) / (b - a), (c - b) / (a - b)
+`}
+/>
+
+## 98.4 Solving a system equation
+
+Transform each term. The derivative property brings in the **prior values** at $0^-$, so there is no need to work out conditions just after switching:
+
+$$
+m\left[s^2V_2 - s v_2(0^-) - \dot v_2(0^-)\right] + b\left[sV_2 - v_2(0^-)\right] + kV_2 = b\left[sV_1 - v_1(0^-)\right] + kV_1
+$$
+
+Take $m = 2$ kg, $b = 4$ N·s/m, $k = 10$ N/m, a constant input velocity of 1 m/s from $t = 0$, $v_2(0^-) = -1$ m/s and the other prior values zero:
+
+$$
+V_2(s) = \frac{1}{s} - \frac{2s+2}{(s+1)^2 + 2^2}
+$$
+
+$$
+v_2(t) = 1 - 2e^{-t}\cos 2t
+$$
+
+:::warning
+The handbook prints "k = N/m" with the number missing. The answer it quotes corresponds to **k = 10 N/m**.
+:::
+
+With all prior values zero, $Y_2(s) = G(s)\,Y_1(s)$. Since an impulse transforms to 1, **$G(s)$ is the transform of the impulse response**: one function, two readings.
+
+<FormulaExplorer preset="hb/ch098/step" />
+
+<CodeExercise
+  lang="python"
+  title="Natural frequency and damping"
+  prompt={`For the denominator m s² + b s + k, write second_order(m, b, k) returning (wn, zeta).`}
+  starter={`def second_order(m, b, k):
+    # TODO
+    return None
+`}
+  wrapSuffix={`
+r = second_order(*map(float, input().split()))
+print("none" if r is None else f"{r[0]:.3f} {r[1]:.3f}")
+`}
+  tests={[
+    {name: 'the example', stdin: '2 4 10', equals: '2.236 0.447'},
+    {name: 'critical', stdin: '1 2 1', equals: '1.000 1.000'},
+    {name: 'overdamped', stdin: '1 10 4', equals: '2.000 2.500'},
+  ]}
+  hint="wn = sqrt(k/m) and zeta = b / (2 sqrt(k m))."
+  solution={`def second_order(m, b, k):
+    return (k / m) ** 0.5, b / (2 * (k * m) ** 0.5)
+`}
+/>
+
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **Transfer function** | Output over input with no stored energy |
+| **Pole** | Value of s where the transform blows up; sets the natural behavior |
+| **Zero state** | No energy stored at the start |
+| **State** | A variable and its first n−1 derivatives |
+| **Time invariant** | Constant coefficients |
+
+<MultipleChoice
+  id="hb098-laplace"
+  title="Transfer functions and Laplace"
+  questions={[
+    {
+      prompt: 'A transfer function is defined with the system:',
+      choices: ['At steady state', 'In the zero state', 'At resonance', 'Saturated'],
+      answer: 1,
+      why: 'No stored energy, so output depends on input alone.',
+      diagram: 'handbook/ch098/box',
+    },
+    {
+      prompt: 'The Laplace transform of exp(−3t) is:',
+      choices: ['1/(s − 3)', '3/s', '1/(s + 3)', 's + 3'],
+      answer: 2,
+      why: 'One pole at s = −3.',
+      diagram: 'handbook/ch098/decay',
+    },
+    {
+      prompt: 'The transform of the derivative of f is:',
+      choices: ['F(s)/s', 'sF(s) − f(0⁻)', 'F(s + 1)', '−dF/ds'],
+      answer: 1,
+      why: 'The prior value comes along automatically.',
+      diagram: 'handbook/ch098/derivative',
+    },
+    {
+      prompt: 'The transfer function is the transform of the:',
+      choices: ['Step response', 'Impulse response', 'Input', 'Ramp response'],
+      answer: 1,
+      why: 'The impulse transforms to 1.',
+      diagram: 'handbook/ch098/impulse',
+    },
+    {
+      prompt: 'Delaying a signal by t₀ multiplies its transform by:',
+      choices: ['t₀', 'exp(−s·t₀)', '1/(s + t₀)', 'exp(t₀)'],
+      answer: 1,
+      why: 'The delay property.',
+      diagram: 'handbook/ch098/delay',
+    },
+    {
+      prompt: 'F(s) = 5/(s(s + 2)). The final value of f(t) is:',
+      choices: ['0', '2.5', '5', 'Infinite'],
+      answer: 1,
+      why: 'sF(s) = 5/(s + 2) → 2.5.',
+      diagram: 'handbook/ch098/final',
+    },
+    {
+      prompt: 'Poles at −1 ± 2j give a natural response that:',
+      choices: ['Grows', 'Oscillates and decays', 'Decays without oscillating', 'Oscillates steadily'],
+      answer: 1,
+      why: 'Real part sets decay, imaginary part the frequency.',
+      diagram: 'handbook/ch098/pair',
+    },
+  ]}
+/>
