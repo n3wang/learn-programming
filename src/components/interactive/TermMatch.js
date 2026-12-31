@@ -98,7 +98,7 @@ function Group({items, label, onNext, isLast}) {
         <div className={styles.bar} style={{width: `${(solved.length / items.length) * 100}%`}} />
       </div>
       <div className={styles.columns}>
-        <div className={styles.column}>{items.map((c) => cell('left', c, c.term, true))}</div>
+        <div className={styles.column}>{items.map((c) => cell('left', c, c.term, c.formula || !c.anyCase))}</div>
         <div className={styles.column}>{right.map((c) => cell('right', c, c.definition, false))}</div>
       </div>
       <div className={styles.actions}>
@@ -135,7 +135,7 @@ export default function TermMatch({category, pairs = PAIRS, title}) {
   return (
     <div className={styles.box}>
       <p className={styles.title}>Match them · {heading}</p>
-      <p className={styles.hint}>Pick a command on the left, then what it does on the right.</p>
+      <p className={styles.hint}>{deck?.matchHint || 'Pick a command on the left, then what it does on the right.'}</p>
       <Group
         key={`${round}-${index}`}
         items={items}
@@ -145,8 +145,8 @@ export default function TermMatch({category, pairs = PAIRS, title}) {
       />
       {deck ? (
         <p className={styles.footer}>
-          These {cards.length} terms are also in the <b>{deck.title}</b> deck (notes panel → Decks), where you can
-          practise them with write, choice or complete.
+          These {cards.length} {cards.some((c) => c.formula) ? 'terms and formulas' : 'terms'} are also in the{' '}
+          <b>{deck.title}</b> deck (notes panel → Decks), where you can practise them with write, choice or complete.
         </p>
       ) : null}
     </div>

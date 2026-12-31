@@ -67,6 +67,10 @@ Answers are plain strings. Nothing is auto-graded: a player reveals the answer a
 | `image` | no | Small icon/picture URL shown with the card. Filled by `scripts/fill_card_icons.py`; clients hide it if it fails to load |
 | `imageQuery` | no | Search words for the icon script when the term alone is ambiguous (e.g. `"cargo ship loading"` for FOB) |
 | `translations` | no | `{ "<locale>": { "term", "definition", "example"?, "prompt"?, "answer"? } }` — any omitted field falls back to English |
+| `formula` | no | `true`: the term is a formula typed in plain ASCII. `complete` ignores all spaces; no Shift-hover card; left out of `<KeyTerms>` |
+| `anyCase` | no | `true`: `complete` ignores capitals (prose terms) |
+
+The `eh-*.json` decks (Engineering Handbook lessons) are the source of each lesson’s Key terms table: edit the card, not the page.
 
 ### Two card shapes, one format
 

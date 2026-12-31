@@ -140,11 +140,19 @@ function normTerm(text) {
   return String(text || '').trim().replace(/\s+/g, ' ');
 }
 
+/** How `complete` compares a card: `formula` cards ignore every space, `anyCase` cards ignore capitals. */
+function cardNorm(card) {
+  return (text) => {
+    const out = card?.formula ? String(text || '').replace(/\s+/g, '') : normTerm(text);
+    return card?.anyCase ? out.toLowerCase() : out;
+  };
+}
+
 /**
  * One blank per character of the term (spaces stay gaps). Typed characters fill the blanks in order;
  * after a wrong check, right letters turn green and wrong ones red. Letters given as hints are marked.
  */
-function HangmanSlots({target, typed, checked, hinted}) {
+function HangmanSlots({target, typed, checked, hinted, anyCase}) {
   const typedChars = [...typed.replace(/\s+/g, '')];
   let k = -1;
   const words = [];
@@ -163,7 +171,8 @@ function HangmanSlots({target, typed, checked, hinted}) {
     if (hinted.has(k)) {
       cls = `${styles.slot} ${styles.slotHint}`;
     } else if (checked && got) {
-      cls = `${styles.slot} ${got === ch ? styles.slotOk : styles.slotBad}`;
+      const same = anyCase ? got.toLowerCase() === ch.toLowerCase() : got === ch;
+      cls = `${styles.slot} ${same ? styles.slotOk : styles.slotBad}`;
     } else if (got) {
       cls = `${styles.slot} ${styles.slotFilled}`;
     }
@@ -864,7 +873,8 @@ function Practice({
   if (card && !translate) {
     expected = card.prompt ? card.answer || shown.term : asksTerm ? shown.term : shown.definition;
   }
-  const completeTargets = card && complete ? [expected, ...(card.aliases || [])].map(normTerm) : [];
+  const norm = cardNorm(card);
+  const completeTargets = card && complete ? [expected, ...(card.aliases || [])].map(norm) : [];
 
   function finishComplete(solved) {
     setCompleteSolved(solved);
@@ -877,7 +887,7 @@ function Practice({
     if (revealed) {
       return;
     }
-    if (completeTargets.includes(normTerm(attempt))) {
+    if (completeTargets.includes(norm(attempt))) {
       finishComplete(true);
       return;
     }
@@ -898,7 +908,7 @@ function Practice({
       if (/\s/.test(chars[i])) {
         continue;
       }
-      if (typedChars[k] !== chars[i]) {
+      if (norm(typedChars[k]) !== norm(chars[i])) {
         cut = i;
         break;
       }
@@ -916,7 +926,7 @@ function Practice({
     setHinted(nextHinted);
     setAttempt(next);
     setCompleteChecked(false);
-    if (normTerm(next) === normTerm(expected)) {
+    if (norm(next) === norm(expected)) {
       finishComplete(false);
       return;
     }
@@ -1177,6 +1187,7 @@ function Practice({
                     typed={revealed && !completeSolved ? expected : attempt}
                     checked={completeChecked || (revealed && completeSolved)}
                     hinted={hinted}
+                    anyCase={card.anyCase}
                   />
                   <input
                     ref={inputRef}

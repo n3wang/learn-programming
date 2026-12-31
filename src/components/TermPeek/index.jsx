@@ -20,6 +20,9 @@ function buildPatterns() {
   const rows = [];
   const seen = new Set();
   CARDS.forEach((card) => {
+    if (card.formula) {
+      return; // formulas are for typing practice, not for spotting in prose
+    }
     const names = [card.term, card.translations?.['zh-Hans']?.term, ...(card.aliases || [])].filter(Boolean);
     names.forEach((name) => {
       answerVariants(name).forEach((variant) => {

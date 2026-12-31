@@ -68,6 +68,7 @@ export const lazySimulators = {
   SimilarTriangleSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/g9b/SimilarTriangleSimulator.js')),
   HomothetySimulator: lazyMdxComponent(() => import('@site/src/components/interactive/g9b/HomothetySimulator.js')),
   TermMatch: lazyMdxComponent(() => import('@site/src/components/interactive/TermMatch.js')),
+  KeyTerms: lazyMdxComponent(() => import('@site/src/components/interactive/KeyTerms.js')),
   TrigRatioSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/g9b/TrigRatioSimulator.js')),
   ShadowSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/g9b/ShadowSimulator.js')),
   CubeViewsSimulator: lazyMdxComponent(() => import('@site/src/components/interactive/g9b/CubeViewsSimulator.js')),

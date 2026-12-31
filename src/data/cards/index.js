@@ -20,6 +20,24 @@ import chineseSongs from './decks/chinese-songs.json';
 import hsk5a from './decks/hsk-5a.json';
 import hsk5b from './decks/hsk-5b.json';
 import linuxRedhat from './decks/linux-redhat.json';
+import ehStatics from './decks/eh-statics.json';
+import ehMechanicsOfMaterials from './decks/eh-mechanics-of-materials.json';
+import ehDynamicsAndVibrations from './decks/eh-dynamics-and-vibrations.json';
+import ehKinematicsAndMechanisms from './decks/eh-kinematics-and-mechanisms.json';
+import ehStructures from './decks/eh-structures.json';
+import ehFluidMechanics from './decks/eh-fluid-mechanics.json';
+import ehThermodynamicsAndHeatTransfer from './decks/eh-thermodynamics-and-heat-transfer.json';
+import ehSeparationProcesses from './decks/eh-separation-processes.json';
+import ehFuelsAndEnergyConversion from './decks/eh-fuels-and-energy-conversion.json';
+import ehKineticsAndReactionEngineering from './decks/eh-kinetics-and-reaction-engineering.json';
+import ehGeotechnical from './decks/eh-geotechnical.json';
+import ehTransportation from './decks/eh-transportation.json';
+import ehCoastalAndOceanEngineering from './decks/eh-coastal-and-ocean-engineering.json';
+import ehEnvironmentalSystems from './decks/eh-environmental-systems.json';
+import ehWaterResources from './decks/eh-water-resources.json';
+import ehLinearSystems from './decks/eh-linear-systems.json';
+import ehCircuits from './decks/eh-circuits.json';
+import ehElectronicDevices from './decks/eh-electronic-devices.json';
 
 export const CARD_SCHEMA = 'l0l-cards/1';
 
@@ -38,6 +56,24 @@ const DECK_FILES = [
   hsk5a,
   hsk5b,
   linuxRedhat,
+  ehStatics,
+  ehMechanicsOfMaterials,
+  ehDynamicsAndVibrations,
+  ehKinematicsAndMechanisms,
+  ehStructures,
+  ehFluidMechanics,
+  ehThermodynamicsAndHeatTransfer,
+  ehSeparationProcesses,
+  ehFuelsAndEnergyConversion,
+  ehKineticsAndReactionEngineering,
+  ehGeotechnical,
+  ehTransportation,
+  ehCoastalAndOceanEngineering,
+  ehEnvironmentalSystems,
+  ehWaterResources,
+  ehLinearSystems,
+  ehCircuits,
+  ehElectronicDevices,
 ];
 
 const REQUIRED = ['id', 'term', 'definition', 'category'];
