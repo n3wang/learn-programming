@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import AnkiExportDialog from './AnkiExportDialog';
 import {CARDS, CATEGORIES, DECKS, localizeCard} from '@site/src/data/cards';
 import PinyinTerm from '@site/src/components/PinyinTerm';
 import {bestMatch, charDiff} from './cardMatch';
@@ -1393,6 +1394,7 @@ export default function DecksPanel({onNavigate}) {
   const [openId, setOpenId] = useState(null);
   const [practice, setPractice] = useState(null);
   const [slots, setSlots] = useState(loadSlots);
+  const [chooser, setChooser] = useState(false);
 
   const deck = DECKS.find((d) => d.id === deckId) || null;
   const q = search.trim().toLowerCase();
@@ -1497,6 +1499,13 @@ export default function DecksPanel({onNavigate}) {
     });
   }
 
+  /** Cards in the language being shown. */
+  const inLocale = (cards) =>
+    cards.map((card) => {
+      const shown = localizeCard(card, locale);
+      return {...shown, rich: shown.definition === card.definition ? card.rich : undefined};
+    });
+
   if (practice) {
     return (
       <Practice
@@ -1593,6 +1602,13 @@ export default function DecksPanel({onNavigate}) {
             <p className={styles.empty}>No decks yet.</p>
           ) : (
             <>
+              <button type="button" className={styles.wikiPracticeBtn} onClick={() => setChooser(true)}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3v12M7 10l5 5 5-5M4 20h16" />
+                </svg>{' '}
+                Export to Anki…
+              </button>
+              {chooser ? <AnkiExportDialog localize={inLocale} onClose={() => setChooser(false)} /> : null}
               {recentSlots.length > 0 ? (
                 <div className={styles.continueBlock}>
                   <p className={styles.sectionLabel}>Continue</p>

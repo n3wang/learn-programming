@@ -250,6 +250,7 @@ export default async function createConfig() {
   ],
   plugins: [
     ...siteDocPlugins,
+    require.resolve('./plugins/anki-quiz-index.mjs'),
     webpackMemoryPlugin,
     'docusaurus-plugin-image-zoom',
   ],
