@@ -1,0 +1,343 @@
+---
+sidebar_position: 1
+title: "Console Tips and Terminal Multiplexers"
+---
+
+> **Source:** adapted from [*Debian Reference*, chapter 9 "System tips"](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_the_screen_program) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Console Tips and Terminal Multiplexers
+
+Small habits make console work much faster: keeping a clean record of a session, keeping programs alive when the connection drops, jumping between directories and searching source code. This page covers each of them, with `screen` and `tmux` at the centre.
+
+## Tools and where to get them
+
+<PracticeTable column={1}>
+
+| Tool | What it does | RHEL 9 repository |
+|---|---|---|
+| `script` | Records a terminal session to a file | BaseOS (`util-linux`) |
+| `tmux` | Terminal multiplexer, the one Red Hat ships | BaseOS |
+| `screen` | The older terminal multiplexer | EPEL |
+| `mc` | Midnight Commander, a two-pane file manager | AppStream |
+| `rg` | Fast recursive search (package `ripgrep`) | EPEL |
+| `fzf` | Fuzzy finder for paths and history | EPEL |
+| `rlwrap` | Adds line editing to programs that lack it | EPEL |
+
+</PracticeTable>
+
+:::note screen on RHEL
+`screen` was deprecated in RHEL 8 and is not part of RHEL 9. It is still available from **EPEL** (Extra Packages for Enterprise Linux). Learn both: you will meet `screen` on older servers and `tmux` on current ones.
+:::
+
+```bash
+# Rocky Linux or AlmaLinux 9
+sudo dnf install epel-release
+# RHEL 9
+sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
+
+sudo dnf install tmux screen ripgrep fzf rlwrap
+```
+
+## Recording a session cleanly
+
+`script` writes everything the terminal shows into a file, including the control characters for colours, backspaces and cursor movement. `col` filters most of them out.
+
+```bash
+script session.log          # recording starts (default file name: typescript)
+ls --color=never /etc | head
+exit                        # or Ctrl+D: recording stops
+
+col -bx < session.log > session.txt
+```
+
+`-b` removes the backspace sequences and `-x` turns tabs into spaces. Colour codes can leave traces such as `[0m`, so turn colour off while recording if you need a clean log.
+
+<PracticeTable column={2}>
+
+| Way to record | Command or keys |
+|---|---|
+| Record a whole session | `script session.log` |
+| Clean a recorded file | `col -bx < session.log > session.txt` |
+| Record one interactive shell through a pipe | `bash -i 2>&1 \| tee session.log` |
+| Toggle logging of a `screen` window | `^A H` |
+| Log a `tmux` pane, typed at its `:` prompt | `pipe-pane -o 'cat >> pane.log'` |
+
+</PracticeTable>
+
+Inside `vim`, `:terminal` opens a shell in a window; **Ctrl+W N** switches it to normal mode so you can copy from it or save it with `:w session.txt`.
+
+## screen: programs that survive a lost connection
+
+A program started in an SSH session normally ends when the session ends. `screen` runs a session of its own on the server. Your SSH connection is only a viewer: you can **detach**, lose the network, log in again from another computer and **reattach** to the same windows with everything still running.
+
+The typical story:
+
+1. Log in to the remote machine.
+2. Start `screen -S work`.
+3. Start programs in several windows (**^A c** makes a new one).
+4. Switch between windows (**^A n**).
+5. Leave: detach with **^A d**, or simply lose the connection.
+6. Log in again and type `screen -r work`.
+
+`^A` means **Ctrl+A**: press it, release, then press the command key. Everything else you type goes to the program in the current window.
+
+### Commands
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Start a session named `work` | `screen -S work` |
+| List the sessions | `screen -ls` |
+| Reattach to a detached session | `screen -r work` |
+| Detach it from the other terminal first, then attach here | `screen -d -r work` |
+| Share a session that is still attached elsewhere | `screen -x work` |
+
+</PracticeTable>
+
+### Key bindings
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task inside screen | Keys |
+|---|---|
+| Help screen with all key bindings | `^A ?` |
+| New window | `^A c` |
+| Next window | `^A n` |
+| Previous window | `^A p` |
+| Jump to window number 0 | `^A 0` |
+| List of windows | `^A w` |
+| Send a real Ctrl+A to the program | `^A a` |
+| Write a copy of the visible window to a file | `^A h` |
+| Start or stop logging the window to a file | `^A H` |
+| Lock the terminal | `^A ^X` |
+| Detach, leaving everything running | `^A d` |
+| Detach and log out of the parent shell | `^A DD` |
+| Copy mode, to scroll back | `^A [` |
+
+</PracticeTable>
+
+## tmux: the same idea, prefix Ctrl+B
+
+`tmux` does the same job. Its prefix is **Ctrl+B** (written `^B`), it shows a status bar with the windows, and splitting a window into panes is built in.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command or keys |
+|---|---|
+| Start a named session | `tmux new -s work` |
+| List the running tmux sessions | `tmux ls` |
+| Reattach to a tmux session by name | `tmux attach -t work` |
+| Detach from tmux | `^B d` |
+| New tmux window | `^B c` |
+| Move to the next or previous window | `^B n` / `^B p` |
+| Pick a window from a list | `^B w` |
+| Split into left and right panes | `^B %` |
+| Split into top and bottom panes | `^B "` |
+| Zoom the current pane to full size and back | `^B z` |
+
+</PracticeTable>
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Add the extra package repository (EPEL) | not needed, the tools are in main | `sudo dnf install epel-release epel-next-release` | `sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm` |
+| Enable the repository with build dependencies | not needed | `sudo dnf config-manager --set-enabled crb` | `sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms` |
+| Install screen | `sudo apt install screen` | `sudo dnf install screen` | `sudo dnf install screen` |
+| Package that provides col | `bsdextrautils` | `util-linux` | `util-linux` |
+| fzf key bindings file | `/usr/share/doc/fzf/examples/key-bindings.bash` | `/usr/share/fzf/shell/key-bindings.bash` | `/usr/share/fzf/shell/key-bindings.bash` |
+
+</PracticeTable>
+
+The `screen` and `tmux` commands and keys, `script`, `col -bx`, `rg` and `rlwrap` are the same on all three.
+
+<TermMatch category="linux-redhat/system-tips/console-tips" />
+
+## Moving around directories
+
+```bash
+cd -                              # back to the previous directory
+pushd /var/log                    # go there and remember where you were
+popd                              # return
+export CDPATH=.:~/projects:/etc   # "cd nginx" now also looks under these
+```
+
+With `fzf` installed you no longer need the exact path. Load its key bindings from `~/.bashrc`; the file locations differ between versions, so ask the package:
+
+```bash
+rpm -ql fzf | grep bash
+source /usr/share/fzf/shell/key-bindings.bash     # use the path the command above printed
+```
+
+<PracticeTable column={2}>
+
+| Task with fzf | Keys |
+|---|---|
+| Search the command history | `Ctrl+R` |
+| Insert a file name picked from a list | `Ctrl+T` |
+| Change to a directory picked from a list | `Alt+C` |
+| Complete a path fuzzily (needs fzf completion) | `cd ** Tab` |
+
+</PracticeTable>
+
+## Line editing for programs without it
+
+Some programs read plain input, so the arrow keys print `^[[A` instead of recalling history. `rlwrap` wraps them in the same readline editing that `bash` has.
+
+```bash
+rlwrap nc mailhost 25          # talk to a server with history and arrows
+rlwrap -H ~/.sqlplus_history sqlplus
+```
+
+## Searching a source tree
+
+`rg` (ripgrep) searches recursively by default, uses all CPU cores and skips what you rarely want: files listed in `.gitignore`, hidden files and binary files.
+
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Search the current tree | `rg TODO` |
+| Ignore upper and lower case | `rg -i error` |
+| Search only Python files | `rg -t py import` |
+| Print only the names of matching files | `rg -l password` |
+| Skip no files at all | `rg -uuu secret` |
+| The same search with plain grep | `grep -rn TODO .` |
+
+</PracticeTable>
+
+## Guided lab: survive a dropped connection
+
+<GuidedLab id="rht-lab-console" title="Guided lab: survive a dropped connection">
+  <LabStep title="Start a session on serverb">
+
+From `servera`, connect to `serverb` and start a named session with something that keeps running:
+
+```bash
+ssh student@serverb
+tmux new -s lab
+top
+```
+
+Press `^B c` to open a second window and run `ping localhost` there.
+
+  </LabStep>
+  <LabStep title="Break the connection">
+
+Close the terminal window on `servera` without detaching. Open a new one, log in to `serverb` again and run:
+
+```bash
+tmux ls
+tmux attach -t lab
+```
+
+Are `top` and `ping` still running? What does `tmux ls` say about the session before you attach?
+
+  </LabStep>
+  <LabStep title="Record what you did">
+
+```bash
+script lab.log
+tmux ls
+exit
+col -bx < lab.log > lab.txt
+cat -v lab.log | head
+cat -v lab.txt | head
+```
+
+`cat -v` makes control characters visible. Compare the two files.
+
+  </LabStep>
+  <LabStep title="Repeat with screen">
+
+Install `screen` from EPEL and repeat steps 1 and 2 with `screen -S lab` and `screen -r lab`. Paste the output of `screen -ls` while detached.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `script` records a session; `col -bx` cleans the file.
+- `screen` (prefix Ctrl+A, EPEL) and `tmux` (prefix Ctrl+B, BaseOS) keep programs running after a disconnect.
+- Detach leaves the programs running; reattach brings them back.
+- `fzf`, `rlwrap` and `rg` save typing: fuzzy paths and history, line editing, fast search.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-console-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-console/survive-drop',
+      prompt: "Your laptop loses Wi-Fi while a long copy runs inside screen on a server. What happens to the copy?",
+      choices: [
+        "It stops, because the SSH connection is gone",
+        "It pauses until the next login and then continues",
+        "It keeps running, and screen -r shows it again",
+        "It moves to the background of the new login shell",
+      ],
+      answer: 2,
+      why: "The program is a child of the screen session on the server, not of your SSH login. Losing the connection only detaches the viewer.",
+    },
+    {
+      diagram: 'redhat/tips-console/prefixes',
+      prompt: "You are used to screen. Which key is the tmux prefix?",
+      choices: ["Ctrl+B", "Ctrl+A", "Ctrl+T", "Ctrl+Z"],
+      answer: 0,
+      why: "tmux uses Ctrl+B where screen uses Ctrl+A. The keys after the prefix are often the same: c, n, p, d.",
+    },
+    {
+      diagram: 'redhat/tips-console/detach-reattach',
+      prompt: "screen -ls shows your session as Attached on the computer at the office. You want it here at home, and only here. Which command?",
+      choices: ["screen -r work", "screen -d -r work", "screen -S work", "screen -ls work"],
+      answer: 1,
+      why: "-d detaches it from the other terminal and -r attaches it here. Plain -r only attaches to a detached session.",
+    },
+    {
+      diagram: 'redhat/tips-console/col-clean',
+      prompt: "A file made by script is full of strange characters in an editor. What cleans it?",
+      choices: [
+        "cat -v typescript > clean.txt",
+        "tee clean.txt < typescript",
+        "col -bx < typescript > clean.txt",
+        "rg -uuu typescript > clean.txt",
+      ],
+      answer: 2,
+      why: "col filters out backspace sequences and other control characters. cat -v only makes them visible.",
+    },
+    {
+      diagram: 'redhat/tips-console/rg-skips',
+      prompt: "rg finds nothing for a password that you know is in a hidden .env file listed in .gitignore. Why?",
+      choices: [
+        "rg only searches the current directory, not below it",
+        "rg skips hidden and ignored files by default",
+        "rg needs root to read dot files",
+        "rg cannot search files without an extension",
+      ],
+      answer: 1,
+      why: "The automatic filtering is what makes rg fast. rg -uuu turns all of it off.",
+    },
+    {
+      type: 'order',
+      diagram: 'redhat/tips-console/screen-story',
+      prompt: "Order the steps of a remote session that survives your departure (top = first).",
+      items: [
+        "Log in to the server with ssh",
+        "Start screen with a session name",
+        "Start the long job and detach",
+        "Log in again later and run screen -r",
+      ],
+      why: "screen must be running before the job starts, otherwise the job belongs to the SSH login and ends with it.",
+    },
+  ]}
+/>
+
+**Next:** [Customizing Vim](./customizing-vim.mdx)

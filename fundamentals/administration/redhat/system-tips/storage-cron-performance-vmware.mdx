@@ -1,0 +1,1319 @@
+---
+sidebar_position: 12
+title: "Storage, Cron, Performance and VMware"
+---
+
+# Storage, Cron, Performance and VMware
+
+Five skills that come up every week for a Linux administrator: managing XFS and ext4, scheduling tasks, finding out why a server is slow, reading the diagnostic tools and working with VMware vSphere. This page builds on [Data Storage](./data-storage.mdx), [Starting and Scheduling Programs](./starting-and-scheduling.mdx) and [Monitoring and Controlling Programs](./monitoring-programs.mdx).
+
+## XFS and ext4
+
+| | XFS | ext4 |
+|---|---|---|
+| Default on | RHEL, CentOS | Debian |
+| Grow while mounted | Yes | Yes |
+| Shrink | No | Yes, unmounted |
+| Grow command takes | The mount point | The device |
+| Backup tool | `xfsdump` | `dump`, or `tar` and `rsync` |
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Show each file system with its type and use | `df -hT` |
+| Show the geometry of a mounted XFS | `xfs_info /srv/data` |
+| Show the superblock of an ext4 file system | `tune2fs -l /dev/vg0/data` |
+| Grow a mounted XFS to fill its volume | `xfs_growfs /srv/data` |
+| Grow ext4 to fill its volume | `resize2fs /dev/vg0/data` |
+| Grow the volume and its file system together | `lvextend -r -L +5G /dev/vg0/data` |
+| Check an unmounted XFS without changing it | `xfs_repair -n /dev/vg0/data` |
+| Force a full check of an unmounted ext4 | `e2fsck -f /dev/vg0/data` |
+| Dump a whole XFS to a file | `xfsdump -f data.dump /srv/data` |
+
+</PracticeTable>
+
+`xfs_repair -L` throws away the journal and can lose the latest changes. Try mounting and unmounting the file system first, which replays the journal.
+
+### Growing the disk of a virtual machine
+
+A virtual disk can grow while the machine runs, but each layer inside the guest must be told:
+
+```bash
+# 1. enlarge the virtual disk in the hypervisor, then in the guest:
+echo 1 | sudo tee /sys/class/block/sda/device/rescan
+sudo growpart /dev/sda 3                       # package cloud-utils-growpart
+sudo pvresize /dev/sda3
+sudo lvextend -r -l +100%FREE /dev/rhel/root   # -r also grows the file system
+df -hT /
+```
+
+<MultipleChoice
+  id="rht-perf-fs"
+  title="XFS and ext4"
+  questions={[
+    {
+      type: "order",
+      diagram: "redhat/tips-perf/shrink-ext4",
+      prompt: "Order the steps to shrink an ext4 logical volume safely (top = first).",
+      items: [
+        "Unmount the file system",
+        "Check it with e2fsck -f",
+        "Shrink the file system with resize2fs",
+        "Shrink the volume with lvreduce",
+        "Mount it again",
+      ],
+      why: "The file system must get smaller before the volume under it does, or its end is cut off.",
+    },
+    {
+      diagram: "redhat/tips-perf/xfs-log",
+      prompt: "xfs_repair refuses to run because the XFS has a dirty log. What do you try first?",
+      choices: [
+        "xfs_repair -L",
+        "mkfs.xfs -f",
+        "Mount and unmount it, which replays the log",
+        "resize2fs",
+      ],
+      answer: 2,
+      why: "Replaying the log keeps the latest changes. -L throws them away and is the last resort.",
+    },
+    {
+      diagram: "redhat/tips-perf/repair-n",
+      prompt: "What does xfs_repair -n do?",
+      choices: [
+        "Reports problems without changing anything",
+        "Repairs without asking",
+        "Creates a new log",
+        "Renames the file system",
+      ],
+      answer: 0,
+      why: "-n is the no-modify mode, a safe way to see how bad it is.",
+    },
+    {
+      diagram: "redhat/tips-perf/lvextend-r",
+      prompt: "What does the -r in lvextend -r -L +5G add?",
+      choices: [
+        "It reboots afterwards",
+        "It reduces the volume first",
+        "It also grows the file system",
+        "It runs read-only",
+      ],
+      answer: 2,
+      why: "-r calls the right grow tool for the file system, XFS or ext4.",
+    },
+  ]}
+/>
+
+## Cron and scheduled tasks
+
+The five fields are minute, hour, day of month, month and day of week. A job that works in your shell and fails in cron usually has a different **environment**: `PATH` is short, `~/.bashrc` is not read and there is no terminal.
+
+```bash
+# /etc/cron.d/backup : files here need a user field
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=root
+30 1 * * *  backup  flock -n /run/lock/backup.lock /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1
+```
+
+`flock -n` skips a run while the previous one is still working, and `2>&1` keeps the error messages.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Cron problem or task | Command |
+|---|---|
+| Is the cron daemon running? | `systemctl status crond` |
+| Did the job start? | `sudo journalctl -u crond` |
+| Read another user's crontab | `sudo crontab -l -u alice` |
+| Run a script with an almost empty environment | `env -i /bin/sh -c /usr/local/bin/backup.sh` |
+| Allow only one copy at a time | `flock -n /run/lock/job.lock job.sh` |
+| Every 10 minutes during office hours, Monday to Friday | `*/10 9-17 * * 1-5` |
+| At 03:00 on the first day of each quarter | `0 3 1 1,4,7,10 *` |
+
+</PracticeTable>
+
+Access is limited by `/etc/cron.allow` (only the listed users) or, if that file does not exist, `/etc/cron.deny`.
+
+<MultipleChoice
+  id="rht-perf-cron"
+  title="Cron and scheduled tasks"
+  questions={[
+    {
+      diagram: "redhat/tips-perf/office-hours",
+      prompt: "When does */10 9-17 * * 1-5 run?",
+      choices: [
+        "Once at 09:10 on weekdays",
+        "Every 10 minutes from 09:00 to 17:50, Monday to Friday",
+        "Every 10 minutes from 09:00 to 17:00, every day",
+        "At 10 past every hour in May",
+      ],
+      answer: 1,
+      why: "The hour range includes all of hour 17, so the last run is at 17:50.",
+    },
+    {
+      diagram: "redhat/tips-perf/flock",
+      prompt: "A backup sometimes takes longer than its cron interval. What does flock -n prevent?",
+      choices: [
+        "The job starting while the previous run is still working",
+        "The job writing to the log",
+        "Other users reading the backup",
+        "cron sending mail",
+      ],
+      answer: 0,
+      why: "flock -n gives up at once when the lock is taken, so runs never overlap.",
+    },
+    {
+      diagram: "redhat/tips-perf/redirect",
+      prompt: "A cron line ends with >> job.log 2>&1. What is the 2>&1 for?",
+      choices: [
+        "It runs the job twice",
+        "It sends error messages to the same log",
+        "It limits the job to 2 seconds",
+        "It discards all output",
+      ],
+      answer: 1,
+      why: "Channel 2 is standard error. Without this the errors are mailed or lost.",
+    },
+    {
+      diagram: "redhat/tips-perf/crond-user",
+      prompt: "You put 0 2 * * * /usr/local/bin/clean.sh into a file in /etc/cron.d. It never runs. Why?",
+      choices: [
+        "The file needs to be executable",
+        "cron.d only runs daily",
+        "The line has no user field",
+        "Stars are not allowed there",
+      ],
+      answer: 2,
+      why: "In /etc/cron.d the sixth field is the user, so cron reads the script path as a user name.",
+    },
+    {
+      diagram: "redhat/tips-perf/cron-allow",
+      prompt: "/etc/cron.allow exists and lists only bob. What can alice do?",
+      choices: [
+        "Use crontab as usual",
+        "Only list jobs",
+        "Nothing with crontab",
+        "Use crontab after a reboot",
+      ],
+      answer: 2,
+      why: "When cron.allow exists, only the users listed in it may use crontab.",
+    },
+  ]}
+/>
+
+## Troubleshooting method
+
+Do not guess. For each resource ask three things: how **busy** is it, is work **queueing** for it, and are there **errors**?
+
+1. **Define** the symptom: what is slow, since when, what changed.
+2. **Look** at the whole system for a minute.
+3. **Narrow** to CPU, memory, disk or network.
+4. **Find** the process.
+5. **Change one thing**, measure again and write it down.
+
+### The first minute
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Question | Command |
+|---|---|
+| Has the load been rising or falling? | `uptime` |
+| What has the kernel complained about? | `sudo dmesg -T` |
+| Is it CPU, memory or waiting for disk? | `vmstat 1` |
+| Is one processor busier than the others? | `mpstat -P ALL 1` |
+| Which processes use CPU over time? | `pidstat 1` |
+| Which disk is slow? | `iostat -xz 1` |
+| How much memory can still be used? | `free -h` |
+| Which services have failed? | `systemctl --failed` |
+
+</PracticeTable>
+
+`mpstat`, `pidstat`, `iostat` and `sar` come from the package `sysstat`.
+
+### CPU
+
+Compare the load average with the number of CPUs (`nproc`). Load includes processes waiting for disk, so a high load with an idle CPU points at storage.
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| CPU field in top or vmstat | Meaning |
+|---|---|
+| `us` | Time in user programs |
+| `sy` | Time in the kernel |
+| `ni` | Time in programs with a changed priority |
+| `id` | Idle |
+| `wa` | Idle while waiting for disk input and output |
+| `hi` | Serving hardware interrupts |
+| `si` | Serving software interrupts, often network traffic |
+| `st` | Time the hypervisor gave to other guests |
+
+</PracticeTable>
+
+`si` has a second meaning in the **swap** columns of `vmstat`: swap in.
+
+### Memory
+
+```bash
+free -h
+ps aux --sort=-%mem | head
+pidstat -r 1                                  # memory per process over time
+sudo journalctl -k | grep -i "out of memory"  # did the OOM killer act?
+```
+
+When memory and swap run out, the kernel's **OOM killer** ends a process. A service that disappears without an error in its own log is a typical sign.
+
+### Processes
+
+```bash
+ps -eo pid,ppid,stat,wchan:20,pcpu,pmem,cmd --sort=-pcpu | head
+```
+
+A process in state `D` is waiting inside the kernel, usually for storage; `wchan` shows where. A `Z` is a zombie whose parent has not collected it. For a process that seems stuck, `strace -p PID` shows the call it is waiting in.
+
+<MultipleChoice
+  id="rht-perf-method"
+  title="CPU, memory and processes"
+  questions={[
+    {
+      type: "order",
+      diagram: "redhat/tips-perf/method-order",
+      prompt: "Order the troubleshooting method (top = first).",
+      items: [
+        "Define the symptom",
+        "Look at the whole system",
+        "Narrow to one resource",
+        "Find the process",
+        "Change one thing and measure",
+      ],
+      why: "Narrowing before looking wide, or changing several things at once, hides the real cause.",
+    },
+    {
+      diagram: "redhat/tips-perf/oom",
+      prompt: "A database stopped without any error in its own log. Where do you look?",
+      choices: [
+        "crontab -l",
+        "The kernel messages for the OOM killer",
+        "lspci",
+        "The ARP table",
+      ],
+      answer: 1,
+      why: "The OOM killer ends the process from outside, so only the kernel records why.",
+    },
+    {
+      diagram: "redhat/tips-perf/wchan",
+      prompt: "A process is in state D. Which ps column shows where in the kernel it waits?",
+      choices: [
+        "pmem",
+        "ppid",
+        "ni",
+        "wchan",
+      ],
+      answer: 3,
+      why: "wchan names the kernel function the process sleeps in, often a storage or NFS one.",
+    },
+    {
+      diagram: "redhat/tips-perf/load-16",
+      prompt: "uptime shows a load of 6 on a server with 16 CPUs. Is the CPU overloaded?",
+      choices: [
+        "Yes, anything above 1 is overload",
+        "No, there are fewer runnable tasks than CPUs",
+        "Yes, above 4 is overload",
+        "Load cannot be compared with CPUs",
+      ],
+      answer: 1,
+      why: "Judge load per CPU: 6 / 16 is under half.",
+    },
+    {
+      diagram: "redhat/tips-perf/one-cpu",
+      prompt: "Load is about 1 and total CPU is low on 8 CPUs, but one program is slow. mpstat -P ALL shows one CPU at 100%. Why?",
+      choices: [
+        "The program uses a single thread",
+        "The disk is full",
+        "Memory is swapping",
+        "The network is down",
+      ],
+      answer: 0,
+      why: "A single thread can use only one CPU. More CPUs do not help it.",
+    },
+  ]}
+/>
+
+## The diagnostic tools
+
+### top and htop
+
+```bash
+top -b -n 1 | head -20      # one snapshot, for a report
+```
+
+In `top`, press `c` for full command lines, `H` for threads, `P` or `M` to sort and `1` for each CPU. `htop` (EPEL) adds colour, scrolling and the mouse.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Action in htop | Key |
+|---|---|
+| Search for a process | `F3` |
+| Show only matching processes | `F4` |
+| Show parents and children as a tree | `F5` |
+| Choose the sort column | `F6` |
+| Send a signal to a process | `F9` |
+| Hide or show the threads of programs | `H` |
+| Show one user's processes only | `u` |
+
+</PracticeTable>
+
+### vmstat
+
+```text
+$ vmstat 1
+procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
+ r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st
+ 1  0      0 812344  2104 401220    0    0    12    30  180  320  3  1 95  1  0
+```
+
+The first line shows averages since boot; judge the later ones.
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| vmstat column | Meaning |
+|---|---|
+| `r` | Processes running or waiting for a CPU |
+| `b` | Processes blocked, usually on disk |
+| `swpd` | Memory currently moved to swap |
+| `so` | Memory written out to swap each second |
+| `bi` | Blocks read from devices each second |
+| `bo` | Blocks written to devices each second |
+| `cs` | Context switches each second |
+
+</PracticeTable>
+
+`r` steadily above the number of CPUs means the CPU is the queue. `si` and `so` that stay above zero mean memory is short.
+
+### iostat
+
+```bash
+iostat -xz 1        # extended, skip idle devices
+```
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| iostat column | Meaning |
+|---|---|
+| `r/s` | Read requests completed each second |
+| `w/s` | Write requests completed each second |
+| `r_await` | Average milliseconds a read takes, queueing included |
+| `w_await` | Average milliseconds a write takes, queueing included |
+| `aqu-sz` | Average number of requests waiting or in progress |
+| `%util` | Share of the time the device had work to do |
+
+</PracticeTable>
+
+Long `await` times are the clearest sign of a slow disk. On SSDs and arrays, which serve many requests at once, `%util` can reach 100 while there is still capacity.
+
+### sar
+
+`sar` answers "what happened last night?". Start the collector once:
+
+```bash
+sudo dnf install sysstat
+sudo systemctl enable --now sysstat
+```
+
+It samples every ten minutes into `/var/log/sa/saDD`, where DD is the day of the month.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| History you want | Command |
+|---|---|
+| CPU use today | `sar -u` |
+| Memory use | `sar -r` |
+| Run queue and load average | `sar -q` |
+| Swapping | `sar -W` |
+| Disk activity with readable names | `sar -dp` |
+| Traffic per network interface | `sar -n DEV` |
+| The file of the 15th | `sar -f /var/log/sa/sa15` |
+| Only a time window | `sar -s 02:00:00 -e 04:00:00` |
+
+</PracticeTable>
+
+### ss
+
+`ss` replaces `netstat`.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Listening TCP and UDP ports with their programs | `sudo ss -tulpn` |
+| Count the sockets by state | `ss -s` |
+| Only established TCP connections | `ss -tn state established` |
+| Connections to remote port 443 | `ss -tn dport = :443` |
+| Connections the program has not closed | `ss -tn state close-wait` |
+| Timers and internal TCP details | `ss -tio` |
+
+</PracticeTable>
+
+On a **listening** socket, `Recv-Q` is the number of connections waiting to be accepted and `Send-Q` is the limit. Many `CLOSE-WAIT` sockets mean an application is not closing its connections. `TIME-WAIT` is normal.
+
+### tcpdump
+
+`tcpdump` shows the packets themselves. It needs root, and captures can contain passwords and private data.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Capture on all interfaces without resolving names | `sudo tcpdump -i any -nn` |
+| Stop after 100 packets | `sudo tcpdump -c 100` |
+| Only traffic of one host and port | `sudo tcpdump -nn host 10.0.0.5 and port 443` |
+| Everything except your own SSH session | `sudo tcpdump -nn not port 22` |
+| Save the packets to a file | `sudo tcpdump -w trace.pcap` |
+| Read a saved capture | `tcpdump -nn -r trace.pcap` |
+| Print the payload as text | `sudo tcpdump -A port 80` |
+
+</PracticeTable>
+
+| Flags | Meaning |
+|---|---|
+| `[S]` | SYN: asks to open a connection |
+| `[S.]` | SYN and ACK: the server accepts |
+| `[.]` | ACK |
+| `[P.]` | Data being pushed |
+| `[F.]` | Closing normally |
+| `[R]` | Reset: refused or aborted |
+
+<MultipleChoice
+  id="rht-perf-tools"
+  title="top, htop, vmstat, iostat, sar, ss and tcpdump"
+  questions={[
+    {
+      diagram: "redhat/tips-perf/top-threads",
+      prompt: "Which key in top shows individual threads?",
+      choices: [
+        "c",
+        "M",
+        "H",
+        "1",
+      ],
+      answer: 2,
+      why: "H toggles threads. c shows the command line, M sorts by memory and 1 lists each CPU.",
+    },
+    {
+      diagram: "redhat/tips-perf/htop-tree",
+      prompt: "Which key in htop shows processes as a tree?",
+      choices: [
+        "F3",
+        "F5",
+        "F9",
+        "F10",
+      ],
+      answer: 1,
+      why: "F5 is the tree view. F3 searches, F9 sends a signal and F10 quits.",
+    },
+    {
+      diagram: "redhat/tips-perf/first-line",
+      prompt: "Why should you ignore the first line of vmstat 1?",
+      choices: [
+        "It is always zero",
+        "It averages everything since boot",
+        "It shows only swap",
+        "It belongs to another host",
+      ],
+      answer: 1,
+      why: "The following lines cover the last interval and show what is happening now.",
+    },
+    {
+      diagram: "redhat/tips-perf/steal",
+      prompt: "A cloud guest is slow and top shows 35% st. What does it mean?",
+      choices: [
+        "35% of memory is swapped",
+        "The disk is 35% full",
+        "The hypervisor gave that CPU time to others",
+        "Root processes use 35%",
+      ],
+      answer: 2,
+      why: "Steal time is time the guest wanted to run but the host did not let it.",
+    },
+    {
+      diagram: "redhat/tips-perf/sar-net",
+      prompt: "Which command shows the history of traffic per network interface?",
+      choices: [
+        "sar -u",
+        "sar -n DEV",
+        "sar -dp",
+        "sar -W",
+      ],
+      answer: 1,
+      why: "-n DEV reports network devices. -u is CPU, -dp disks and -W swapping.",
+    },
+    {
+      diagram: "redhat/tips-perf/close-wait",
+      prompt: "ss shows thousands of CLOSE-WAIT sockets for one program. What is wrong?",
+      choices: [
+        "The firewall drops packets",
+        "The program does not close connections the other side has ended",
+        "The clients are too slow",
+        "DNS is failing",
+      ],
+      answer: 1,
+      why: "The peer has closed; the socket stays until the local application closes it.",
+    },
+    {
+      diagram: "redhat/tips-perf/ss-p",
+      prompt: "ss -tuln lists the ports. Which option do you add to see the program behind each?",
+      choices: [
+        "-s",
+        "-a",
+        "-p",
+        "-n",
+      ],
+      answer: 2,
+      why: "-p shows the process, and needs root to see other users' programs.",
+    },
+    {
+      diagram: "redhat/tips-perf/syn-rst",
+      prompt: "tcpdump shows [S] going out and [R.] coming straight back. What does it mean?",
+      choices: [
+        "The connection opened",
+        "The connection was refused, usually nothing listens",
+        "The packet was lost",
+        "The data was encrypted",
+      ],
+      answer: 1,
+      why: "A reset is an immediate answer. Compare it with silence, which means packets are being dropped.",
+    },
+    {
+      diagram: "redhat/tips-perf/util-ssd",
+      prompt: "An NVMe disk shows 100% util, but r_await and w_await stay below 1 ms. Is it the bottleneck?",
+      choices: [
+        "Yes, 100% is always saturation",
+        "Probably not: requests are served quickly and in parallel",
+        "Yes, replace the disk",
+        "The figures are impossible",
+      ],
+      answer: 1,
+      why: "util only says the device had work. Latency and queue length show whether it keeps up.",
+    },
+  ]}
+/>
+
+## VMware and vSphere
+
+**vSphere** is VMware's server virtualization platform. **ESXi** is the hypervisor installed directly on each physical server, and **vCenter Server** manages many of them from one place, through the web-based vSphere Client.
+
+{/* term-deck */}
+<PracticeTable words anyCase>
+
+| Term | Meaning |
+|---|---|
+| `ESXi` | The bare-metal hypervisor on each host |
+| `vCenter Server` | Central management of hosts, clusters and machines |
+| `cluster` | A group of hosts that share resources and protect each other |
+| `datastore` | Storage where virtual machine files live, on VMFS, NFS or vSAN |
+| `VMDK` | The file format of a virtual disk |
+| `vSwitch` | A software network switch inside a host |
+| `port group` | A named set of switch ports with the same VLAN and policies |
+| `vMotion` | Moves a running machine to another host without stopping it |
+| `Storage vMotion` | Moves the disks of a running machine to another datastore |
+| `High Availability` | Restarts machines on other hosts after a host fails |
+| `DRS` | Balances machines across the hosts of a cluster |
+| `Fault Tolerance` | Keeps a live shadow copy that takes over with no restart |
+| `snapshot` | A point you can roll back to, stored as growing change files |
+| `template` | A master copy from which new machines are deployed |
+| `thin provisioning` | Disk space is allocated only when data is written |
+
+</PracticeTable>
+
+:::caution A snapshot is not a backup
+It depends on the original disk and grows with every change. Delete it when the change you were protecting is done.
+:::
+
+### The Linux guest
+
+```bash
+systemd-detect-virt                     # prints vmware
+sudo dnf install open-vm-tools
+sudo systemctl enable --now vmtoolsd    # clean shutdown, time and address reporting
+vmware-toolbox-cmd stat balloon         # memory the host has taken back
+vmware-toolbox-cmd stat swap            # memory the host has swapped out
+lspci | grep -i vmware                  # paravirtual devices such as VMXNET3
+```
+
+Use the **VMXNET3** network adapter and, for busy disks, the **PVSCSI** controller.
+
+### When the slowness is below the guest
+
+A guest can be slow while its own tools look healthy. Check the host in vSphere or with `esxtop` on ESXi:
+
+| Metric | What a high value means |
+|---|---|
+| CPU Ready (`%RDY`) | The machine waits for a physical CPU: too many vCPUs on the host |
+| Ballooning and host swapping | The host is short of memory |
+| Device latency (`DAVG`) | The storage itself is slow |
+| Kernel latency (`KAVG`) | Requests queue inside ESXi |
+
+Do not rely on `st` in a VMware guest: it usually stays at zero unless it has been enabled for the machine. Adding vCPUs to a machine on a crowded host can make it slower.
+
+### Command line
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| ESXi shell: show the version | `esxcli system version get` |
+| ESXi shell: list the running machines | `esxcli vm process list` |
+| ESXi shell: list all registered machines | `vim-cmd vmsvc/getallvms` |
+| PowerCLI: connect to vCenter | `Connect-VIServer vcenter.lab.example.com` |
+| PowerCLI: list the machines | `Get-VM` |
+| PowerCLI: snapshot before a change | `New-Snapshot -VM web01 -Name pre-patch` |
+| PowerCLI: move a machine to another host | `Move-VM -VM web01 -Destination esx02` |
+| govc, a Linux client: details of a machine | `govc vm.info web01` |
+
+</PracticeTable>
+
+### Editions and a practice lab
+
+Since Broadcom bought VMware, **vSphere 9** is sold inside subscription bundles (VMware Cloud Foundation and vSphere Foundation). A **free ESXi 8.0** is offered on Broadcom's portal, without vCenter features such as vMotion, HA or DRS. **Workstation Pro** is free and needs a Broadcom account to download; you can run ESXi inside it if you enable virtualization of VT-x or AMD-V for that machine. These terms have changed several times, so check them before you plan a lab.
+
+| VMware | Comparable on RHEL with KVM |
+|---|---|
+| ESXi | KVM and `libvirt` |
+| vSphere Client | Cockpit, one host at a time |
+| vMotion | `virsh migrate --live` |
+| VMDK | `qcow2` |
+| VMware Tools | `qemu-guest-agent` |
+
+<MultipleChoice
+  id="rht-perf-vmware"
+  title="VMware and vSphere"
+  questions={[
+    {
+      diagram: "redhat/tips-perf/esxi-vcenter",
+      prompt: "What manages many ESXi hosts, their clusters and vMotion from one place?",
+      choices: [
+        "ESXi itself",
+        "VMware Tools",
+        "vCenter Server",
+        "Workstation Pro",
+      ],
+      answer: 2,
+      why: "ESXi runs the machines on one host. vCenter manages the hosts together.",
+    },
+    {
+      diagram: "redhat/tips-perf/vcenter-down",
+      prompt: "vCenter Server stops. What happens to the running virtual machines?",
+      choices: [
+        "They keep running on their hosts",
+        "They power off",
+        "They pause until it returns",
+        "They move to one host",
+      ],
+      answer: 0,
+      why: "vCenter is management. The hypervisors run the machines on their own.",
+    },
+    {
+      diagram: "redhat/tips-perf/thin",
+      prompt: "A thin-provisioned 100 GB disk holds 20 GB of data. About how much datastore space does it use?",
+      choices: [
+        "100 GB",
+        "20 GB",
+        "80 GB",
+        "120 GB",
+      ],
+      answer: 1,
+      why: "Thin disks take space as data is written. Watch the datastore, because the promised total can exceed it.",
+    },
+    {
+      diagram: "redhat/tips-perf/drs",
+      prompt: "Which feature moves machines between hosts to even out the load?",
+      choices: [
+        "High Availability",
+        "Fault Tolerance",
+        "DRS",
+        "Snapshots",
+      ],
+      answer: 2,
+      why: "The Distributed Resource Scheduler balances a cluster, using vMotion.",
+    },
+    {
+      diagram: "redhat/tips-perf/svmotion",
+      prompt: "A datastore must be emptied for maintenance while the machines keep running. What do you use?",
+      choices: [
+        "vMotion",
+        "Storage vMotion",
+        "High Availability",
+        "A template",
+      ],
+      answer: 1,
+      why: "vMotion changes the host; Storage vMotion changes where the disks live.",
+    },
+    {
+      diagram: "redhat/tips-perf/balloon",
+      prompt: "vmware-toolbox-cmd stat balloon reports several gigabytes. What does it tell you?",
+      choices: [
+        "The guest has a memory leak",
+        "The disk is thin",
+        "The host is short of memory and took some back",
+        "The guest needs more vCPUs",
+      ],
+      answer: 2,
+      why: "The balloon driver claims guest memory so that the host can use it elsewhere.",
+    },
+  ]}
+/>
+
+<TermMatch category="linux-redhat/system-tips/storage-cron-performance-vmware" />
+
+## Interview questions
+
+Questions often asked for a Linux administrator role. Answer each one aloud, then open it and compare.
+
+<details>
+<summary>1. How do you check CPU and memory? What does available memory mean?</summary>
+
+`top` shows the whole system and each process now, `free -h` the memory, `vmstat 1` the queues and swapping, and `sar -u` or `sar -r` the history.
+
+```text
+$ free -h
+               total   used   free  shared  buff/cache  available
+Mem:            15Gi  6.1Gi  1.2Gi   210Mi       7.7Gi      8.4Gi
+```
+
+**Available** is the kernel's estimate of how much memory new programs can get **without swapping**. It counts free memory plus the cache that can be given back. It is larger than `free` because Linux uses spare memory as cache, and smaller than `free` plus `buff/cache` because not all of that can be released. A low `free` value alone is normal.
+
+</details>
+
+<details>
+<summary>2. Load average and CPU utilization: what is the difference? Why high load with low CPU?</summary>
+
+Utilization is the share of time the CPUs are busy. Load average counts tasks that are **running or waiting for a CPU**, plus those in **uninterruptible sleep** (state `D`), averaged over 1, 5 and 15 minutes.
+
+High load with low CPU means many tasks are blocked, usually on a slow disk or an unresponsive NFS mount. Check `vmstat 1` (columns `b` and `wa`), `iostat -xz 1` and the processes in state `D`.
+
+</details>
+
+<details>
+<summary>3. How do you find the process using most CPU? How do you see its threads?</summary>
+
+`top` (press `P`), `ps -eo pid,pcpu,pmem,cmd --sort=-pcpu | head`, or `pidstat 1` to watch over time. Note that `ps` shows an average since the process started, while `top` shows the current interval.
+
+Threads: `top -H -p PID`, `ps -T -p PID` or `pidstat -t -p PID 1`.
+
+</details>
+
+<details>
+<summary>4. A file system is full. What do you do? Why can df and du disagree?</summary>
+
+1. `df -h` to find the full file system, and `df -i` in case it ran out of **inodes**.
+2. `du -xh --max-depth=1 /var | sort -h` to find what takes the space, staying on one file system.
+3. `lsof +L1` to find deleted files that a process still holds open.
+4. Clean up safely: rotate or compress logs, run `dnf clean all`, remove only what you understand, or extend the volume.
+
+`df` asks the file system how many blocks are in use. `du` adds up the files it can reach by name. They differ when a deleted file is still open, when files are hidden underneath a mount point, or because of reserved blocks and metadata. For a deleted log, restart or signal the process that holds it.
+
+</details>
+
+<details>
+<summary>5. How do you check a systemd service? What if it keeps restarting?</summary>
+
+```bash
+systemctl status httpd
+journalctl -u httpd -b                     # its messages since this boot
+systemctl show httpd -p NRestarts -p Result
+systemctl cat httpd                        # look for Restart= and limits
+```
+
+For a restart loop, read the first error before each restart and check what changed: configuration, permissions, a port already in use, memory, SELinux. After too many starts systemd stops trying (`start-limit-hit`); fix the cause, then run `systemctl reset-failed httpd`.
+
+</details>
+
+<details>
+<summary>6. You cannot reach another server. How do you tell a DNS failure from a TCP failure?</summary>
+
+Work from your own machine outwards: `ip -br addr`, `ip route get 10.0.0.5`, `getent hosts server`, `nc -zv server 443`, `firewall-cmd --list-all` and `tracepath server`.
+
+- **DNS:** the name does not resolve (`getent hosts` prints nothing), but connecting to the IP address works.
+- **TCP:** the name resolves, but the connection fails. **Refused** means the host answered and nothing accepts on that port. **Timed out** means packets are dropped, by a firewall or routing.
+
+A failed `ping` proves little, because ICMP is often blocked.
+
+</details>
+
+<details>
+<summary>7. What is the difference between a process and a thread? How do you view threads?</summary>
+
+A process has its own address space and resources. A thread is a unit of execution inside a process: its threads **share the address space** and open files, and each has its own stack and registers. Linux schedules threads.
+
+`ps -eLf` lists every thread, `ps -T -p PID` those of one process and `top -H` shows them live.
+
+</details>
+
+<details>
+<summary>8. What is LVM?</summary>
+
+The Logical Volume Manager puts a flexible layer between disks and file systems. **Physical volumes** (disks or partitions) form a **volume group**, a pool from which **logical volumes** are cut. Volumes can grow while in use, span several disks and have snapshots.
+
+```bash
+sudo pvcreate /dev/sdb
+sudo vgcreate vg0 /dev/sdb
+sudo lvcreate -n data -L 10G vg0
+pvs; vgs; lvs
+```
+
+</details>
+
+<details>
+<summary>9. How do you review logs? How do you filter by boot?</summary>
+
+`journalctl` for the journal (`-u` service, `-p err` severity, `--since`, `-f` follow), the files under `/var/log` such as `messages` and `secure`, and each application's own logs.
+
+`journalctl -b` shows this boot, `journalctl -b -1` the previous one and `journalctl --list-boots` all of them. Earlier boots are there only if the journal is persistent (`/var/log/journal`).
+
+</details>
+
+<details>
+<summary>10. How do you schedule a script, and capture its failures?</summary>
+
+With **cron** or a **systemd timer**. In cron, redirect both outputs to a log and test the exit status:
+
+```bash
+0 2 * * * /usr/local/bin/job.sh >> /var/log/job.log 2>&1 || logger -p user.err "job.sh failed"
+```
+
+With a timer, the output and exit status go to the journal (`journalctl -u job.service`), `systemctl --failed` lists the failure and `OnFailure=` can start an alert. In the script, `set -euo pipefail` stops at the first error.
+
+</details>
+
+<details>
+<summary>11. What happens when Linux runs out of memory?</summary>
+
+The kernel first reclaims cache and swaps. If that is not enough, the **OOM killer** ends the process with the highest badness score, mostly the one using the most memory. Look for it with `journalctl -k | grep -i "out of memory"`.
+
+`/proc/PID/oom_score` shows a process's score and `oom_score_adj` changes it (-1000 protects the process). A service can also be killed alone when it passes its own limit, such as `MemoryMax=`, while the server still has memory.
+
+</details>
+
+### Commands for the follow-up questions
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Follow-up | Command |
+|---|---|
+| Live view of one process's threads | `top -H -p 1234` |
+| Every thread on the system | `ps -eLf` |
+| Has the file system run out of inodes? | `df -i` |
+| Deleted files still held open | `lsof +L1` |
+| How often has the service restarted? | `systemctl show httpd -p NRestarts` |
+| Does the name resolve? | `getent hosts web01` |
+| Does the TCP port answer? | `nc -zv web01 443` |
+| Which route would be used to an address? | `ip route get 10.0.0.5` |
+| Messages of the previous boot | `journalctl -b -1` |
+| Timers and when they run next | `systemctl list-timers` |
+| How likely the OOM killer is to pick a process | `cat /proc/1234/oom_score` |
+
+</PracticeTable>
+
+<MultipleChoice
+  id="rht-perf-interview"
+  title="Interview practice"
+  questions={[
+    {
+      diagram: "redhat/tips-perf/iv-available",
+      prompt: "free shows 1.2Gi free, 7.7Gi buff/cache and 8.4Gi available. About how much can new programs use without swapping?",
+      choices: [
+        "1.2 GiB",
+        "7.7 GiB",
+        "8.4 GiB",
+        "15 GiB",
+      ],
+      answer: 2,
+      why: "That is what the available column estimates.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-free-low",
+      prompt: "free is 200Mi but available is 9Gi. Is the server short of memory?",
+      choices: [
+        "Yes, free is nearly zero",
+        "No, most of the rest is cache that can be released",
+        "Yes, add swap now",
+        "It cannot be known",
+      ],
+      answer: 1,
+      why: "Linux fills spare memory with cache and hands it back when programs ask.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-load",
+      prompt: "Which tasks does the Linux load average count?",
+      choices: [
+        "Only those running on a CPU",
+        "Every process that exists",
+        "Runnable tasks and those in uninterruptible sleep",
+        "Only zombie processes",
+      ],
+      answer: 2,
+      why: "That is why slow storage raises the load without raising CPU use.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-threads",
+      prompt: "Which command lists the threads of process 1234?",
+      choices: [
+        "ps -T -p 1234",
+        "df -T 1234",
+        "kill -l 1234",
+        "free -t 1234",
+      ],
+      answer: 0,
+      why: "-T shows threads. top -H -p 1234 shows them live.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-df-du",
+      prompt: "df shows /var at 95% but du finds only 40% of that. What do you check first?",
+      choices: [
+        "lsof +L1 for deleted files still open",
+        "The CPU load",
+        "The DNS settings",
+        "The crontab",
+      ],
+      answer: 0,
+      why: "A deleted file keeps its blocks until the last process closes it.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-inodes",
+      prompt: "Writes fail with No space left on device, but df -h shows plenty of free space. What next?",
+      choices: [
+        "free -h",
+        "df -i",
+        "uptime",
+        "ss -s",
+      ],
+      answer: 1,
+      why: "Millions of tiny files can use every inode while blocks remain free.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-restart",
+      prompt: "A service restarts again and again. What do you look at first?",
+      choices: [
+        "Reboot the server",
+        "Its journal, for the error before each restart",
+        "Delete its unit file",
+        "The routing table",
+      ],
+      answer: 1,
+      why: "journalctl -u shows why it exits. Restarting does not explain it.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-dns",
+      prompt: "curl http://web01 says it cannot resolve the host, but curl to its IP address works. What is broken?",
+      choices: [
+        "The web server",
+        "The TCP port",
+        "Name resolution",
+        "The disk",
+      ],
+      answer: 2,
+      why: "The connection itself works, so only the name lookup fails.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-timeout",
+      prompt: "The name resolves, but nc -zv web01 443 times out. What is likely?",
+      choices: [
+        "Nothing listens on 443",
+        "DNS is wrong",
+        "Packets are dropped by a firewall or routing",
+        "The certificate expired",
+      ],
+      answer: 2,
+      why: "With no listener you would normally get connection refused at once.",
+    },
+    {
+      type: "order",
+      diagram: "redhat/tips-perf/iv-lvm",
+      prompt: "Order the layers from the disk up (top = first).",
+      items: [
+        "Physical volume",
+        "Volume group",
+        "Logical volume",
+        "File system",
+        "Mount point",
+      ],
+      why: "Disks join a pool, volumes are cut from it, and each volume gets a file system.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-boot",
+      prompt: "The server crashed and rebooted. Which command shows the messages from before the reboot?",
+      choices: [
+        "journalctl -b",
+        "journalctl -b -1",
+        "dmesg -c",
+        "journalctl -f",
+      ],
+      answer: 1,
+      why: "-b -1 is the previous boot. It needs a persistent journal.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-timer",
+      prompt: "A script run by a systemd timer failed last night. Where is its output?",
+      choices: [
+        "In the journal of its service unit",
+        "Only on the console",
+        "In /etc/crontab",
+        "It is always lost",
+      ],
+      answer: 0,
+      why: "journalctl -u job.service shows the output and the exit status.",
+    },
+    {
+      diagram: "redhat/tips-perf/iv-oom",
+      prompt: "Memory and swap are exhausted. What does the kernel do?",
+      choices: [
+        "Reboots at once",
+        "Ends the process with the highest OOM score",
+        "Deletes cache files from disk",
+        "Stops accepting logins only",
+      ],
+      answer: 1,
+      why: "The OOM killer frees memory by killing a process, and records it in the kernel log.",
+    },
+  ]}
+/>
+
+## Guided lab: cause problems and find them
+
+Use a practice virtual machine.
+
+<GuidedLab id="rht-lab-perf" title="Guided lab: cause problems and find them">
+  <LabStep title="A busy CPU">
+
+```bash
+for i in $(seq $(( $(nproc) + 1 ))); do sha256sum /dev/zero & done
+uptime; vmstat 1 5; mpstat -P ALL 1 3
+top
+```
+
+Which column of `vmstat` shows the queue? End the load with `pkill sha256sum`.
+
+  </LabStep>
+  <LabStep title="Memory pressure">
+
+```bash
+free -h
+python3 -c 'a = bytearray(800 * 1024 * 1024); input("press Enter to free")'
+```
+
+While it waits, run `free -h`, `ps aux --sort=-%mem | head` and `vmstat 1` in another terminal. Choose a size below your memory plus swap.
+
+  </LabStep>
+  <LabStep title="A busy disk">
+
+```bash
+dd if=/dev/zero of=~/big.bin bs=1M count=2000 oflag=direct &
+iostat -xz 1 10
+pidstat -d 1 5
+rm ~/big.bin
+```
+
+Note `w_await`, `aqu-sz` and `wa`.
+
+  </LabStep>
+  <LabStep title="History with sar">
+
+```bash
+sudo systemctl enable --now sysstat
+sar -u 1 5
+sar -q
+```
+
+Come back after an hour and find the moment of your CPU load with `sar -q -s ... -e ...`.
+
+  </LabStep>
+  <LabStep title="Watch a connection">
+
+```bash
+python3 -m http.server 8000 &
+sudo tcpdump -i lo -nn -c 12 port 8000 &
+curl -s http://127.0.0.1:8000/ > /dev/null
+sudo ss -tlnp
+kill %1
+curl http://127.0.0.1:8000/
+```
+
+Find the three packets that open the connection. Capture the second `curl` as well: what answers the SYN when nothing listens?
+
+  </LabStep>
+  <LabStep title="Schedule and check">
+
+Add a crontab line that appends `uptime` to `~/load.log` every minute, protected with `flock`. Confirm it in `journalctl -u crond`, then remove it.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- XFS grows by mount point and never shrinks; ext4 grows by device and can shrink when unmounted.
+- A cron job has a small environment: set `PATH`, redirect output and prevent overlaps.
+- Look at the whole system first, then the resource, then the process.
+- `vmstat` shows queues, `iostat` disk latency, `sar` the past, `ss` sockets and `tcpdump` packets.
+- In vSphere, some causes are only visible on the host: CPU Ready, ballooning, storage latency.
+
+## Read the output
+
+<MultipleChoice
+  id="rht-perf-output"
+  title="Read the output"
+  questions={[
+    {
+      diagram: 'redhat/tips-perf/vmstat-swap',
+      prompt: "vmstat shows r 2, b 5, si 5120, so 6244, id 10, wa 70. What is the root problem?",
+      choices: [
+        "Too few CPUs",
+        "Memory shortage causing constant swapping",
+        "A slow network",
+        "Too many context switches",
+      ],
+      answer: 1,
+      why: "Steady si and so mean pages are moving to and from disk. The blocked processes and high wa follow from that.",
+    },
+    {
+      diagram: 'redhat/tips-perf/iostat-slow',
+      prompt: "iostat shows for sda: w/s 480, w_await 95 ms, aqu-sz 46, %util 100. What does it mean?",
+      choices: [
+        "The disk is idle",
+        "Reads are failing",
+        "Writes are queueing and each one takes a long time",
+        "The file system is full",
+      ],
+      answer: 2,
+      why: "A deep queue and high write latency show that the device cannot keep up with the writes.",
+    },
+    {
+      diagram: 'redhat/tips-perf/load-io',
+      prompt: "Load average is 12 on a 4 CPU server, and top shows 20% id and 74% wa. Where do you look next?",
+      choices: ["iostat and the processes in state D", "Add vCPUs", "tcpdump", "crontab -l"],
+      answer: 0,
+      why: "The load comes from processes waiting for I/O, not from computing.",
+    },
+    {
+      diagram: 'redhat/tips-perf/backlog',
+      prompt: "ss -ltn shows LISTEN, Recv-Q 129, Send-Q 128 for port 80. What is happening?",
+      choices: [
+        "129 bytes are waiting to be sent",
+        "The accept queue is full: the application is not taking new connections fast enough",
+        "The port is closed by the firewall",
+        "128 clients are in TIME-WAIT",
+      ],
+      answer: 1,
+      why: "On a listening socket Recv-Q counts connections not yet accepted, and Send-Q is the limit.",
+    },
+    {
+      diagram: 'redhat/tips-perf/syn-retry',
+      prompt: "tcpdump shows the same [S] packet three times, seconds apart, and no answer. What is the most likely cause?",
+      choices: [
+        "Nothing listens on the port",
+        "The server closed the connection normally",
+        "The packets or the replies are being dropped on the way",
+        "DNS does not resolve the name",
+      ],
+      answer: 2,
+      why: "A closed port normally answers with a reset. Silence points at a firewall that drops, or at routing.",
+    },
+    {
+      diagram: 'redhat/tips-perf/sar-past',
+      prompt: "Users say the server was slow at 03:00. It is now 10:00. Which tool can show what happened?",
+      choices: ["top", "vmstat 1", "sar", "htop"],
+      answer: 2,
+      why: "sar keeps samples in /var/log/sa. The others show only the present.",
+    },
+  ]}
+/>
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-perf-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-perf/grow-which',
+      prompt: "You extended a logical volume holding XFS, without -r. Which command makes the new space usable?",
+      choices: [
+        "resize2fs /dev/vg0/data",
+        "xfs_growfs /srv/data",
+        "xfs_repair /dev/vg0/data",
+        "mkfs.xfs /dev/vg0/data",
+      ],
+      answer: 1,
+      why: "XFS grows with xfs_growfs on the mount point. mkfs would destroy the data.",
+    },
+    {
+      diagram: 'redhat/tips-perf/cron-path',
+      prompt: "A script runs fine by hand but cron logs command not found. What is the usual cause?",
+      choices: [
+        "cron has a much shorter PATH than your shell",
+        "cron cannot run scripts",
+        "SELinux is disabled",
+        "The minute field is wrong",
+      ],
+      answer: 0,
+      why: "Use full paths or set PATH in the crontab.",
+    },
+    {
+      type: 'order',
+      diagram: 'redhat/tips-perf/grow-disk',
+      prompt: "Order the steps to give a running guest's root volume more space (top = first).",
+      items: [
+        "Enlarge the virtual disk",
+        "Rescan the disk in the guest",
+        "Grow the partition with growpart",
+        "pvresize the physical volume",
+        "lvextend -r the logical volume",
+      ],
+      why: "Each layer can only grow after the one below it has grown.",
+    },
+    {
+      diagram: 'redhat/tips-perf/ha-vmotion',
+      prompt: "An ESXi host loses power. Which feature brings its machines back on other hosts?",
+      choices: ["vMotion", "Storage vMotion", "High Availability", "A snapshot"],
+      answer: 2,
+      why: "HA restarts the machines elsewhere. vMotion needs the source host to be running.",
+    },
+    {
+      diagram: 'redhat/tips-perf/cpu-ready',
+      prompt: "A guest is slow, its own CPU use is low and vSphere shows high CPU Ready. What helps?",
+      choices: [
+        "Add more vCPUs to the guest",
+        "Reduce vCPUs or move machines off the crowded host",
+        "Add memory to the guest",
+        "Reformat the disk as ext4",
+      ],
+      answer: 1,
+      why: "The machine is waiting for physical CPU time. More vCPUs make scheduling harder.",
+    },
+    {
+      diagram: 'redhat/tips-perf/snapshot',
+      prompt: "A snapshot taken three months ago still exists. What is the risk?",
+      choices: [
+        "None, it is a free backup",
+        "Its change files keep growing and can fill the datastore",
+        "The machine can no longer be powered off",
+        "The snapshot replaces the original disk",
+      ],
+      answer: 1,
+      why: "Every write after the snapshot goes to a delta file. Delete snapshots once they are no longer needed.",
+    },
+  ]}
+/>
+
+**Next:** [Tickets, Severity and SRE Terms](./tickets-severity-and-sre.mdx)
+
+**Back to:** [Versions and Releases](./versions-and-releases.mdx)

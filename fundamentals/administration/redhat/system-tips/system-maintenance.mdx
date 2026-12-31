@@ -1,0 +1,314 @@
+---
+sidebar_position: 6
+title: "System Maintenance"
+---
+
+> **Source:** adapted from [*Debian Reference*, section 9.5](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_system_maintenance_tips) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# System Maintenance
+
+The everyday questions of an administrator: who is on the machine, what hardware it has, what time it thinks it is, how much memory is left and whether anyone tampered with it.
+
+## Who is on the system?
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Question | Command |
+|---|---|
+| Who is logged in? | `who` |
+| Who is logged in and what are they doing? | `w` |
+| Who logged in recently? | `last` |
+| Which login attempts failed? | `sudo lastb` |
+| Warn every logged-in user | `wall "Reboot at 18:00"` |
+| Shut down in an hour with a warning | `sudo shutdown -h +60 "Maintenance"` |
+
+</PracticeTable>
+
+## Identifying hardware
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| You want to see | Command |
+|---|---|
+| PCI devices with vendor and device IDs | `lspci -nn` |
+| Which kernel driver each PCI device uses | `lspci -k` |
+| USB devices | `lsusb` |
+| Disks, partitions and their mount points | `lsblk` |
+| Processor model, cores and virtualization support | `lscpu` |
+| Vendor, model and serial number from the firmware | `sudo dmidecode -t system` |
+| A report of all hardware | `sudo lshw -short` |
+
+</PracticeTable>
+
+The packages are `pciutils`, `usbutils`, `util-linux`, `dmidecode` and `lshw`. The raw data is under `/proc` and `/sys`.
+
+## System time and hardware time
+
+A PC has two clocks: the **hardware clock** (RTC), which keeps running on a battery, and the **system clock** of the kernel. Linux reads the first at boot. Keep the hardware clock in **UTC** and let the time zone only affect display.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Show time, zone and synchronisation state | `timedatectl` |
+| Change the time zone | `sudo timedatectl set-timezone Europe/Madrid` |
+| Set the time by hand (with NTP off) | `sudo timedatectl set-time "2026-12-31 14:00:00"` |
+| Turn network time back on | `sudo timedatectl set-ntp true` |
+| Read the hardware clock | `sudo hwclock --show` |
+| Copy the system time to the hardware clock | `sudo hwclock --systohc --utc` |
+
+</PracticeTable>
+
+On RHEL, network time comes from **chrony** (`chronyd`); see [Logs and time](../logs.mdx).
+
+## Sound
+
+The kernel drivers are **ALSA**. On top of them RHEL 9 runs the **PipeWire** sound server, which also answers programs written for PulseAudio.
+
+| Task | Command |
+|---|---|
+| Adjust volume and unmute outputs | `alsamixer` |
+| List the sound cards | `aplay -l` |
+| Play a test signal on two speakers | `speaker-test -c 2` |
+| Check the sound server | `systemctl --user status pipewire` |
+
+No sound is very often only a muted output.
+
+## Screen blanking and beeps
+
+| Where | Command |
+|---|---|
+| Text console: never blank | `setterm --blank 0 --powersave off` |
+| GNOME: never treat the session as idle | `gsettings set org.gnome.desktop.session idle-delay 0` |
+| X11 session: screen saver and power saving off | `xset s off -dpms` |
+| `bash` and other readline programs: no bell | `echo 'set bell-style none' >> ~/.inputrc` |
+| The PC speaker, completely | `echo 'blacklist pcspkr' \| sudo tee /etc/modprobe.d/nobeep.conf` |
+
+## Memory
+
+```text
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       2.1Gi       1.2Gi       180Mi       4.2Gi       5.0Gi
+Swap:          2.0Gi          0B       2.0Gi
+```
+
+Linux uses otherwise idle memory to cache files and gives it back when a program asks. So a small **free** value is normal. Look at **available**.
+
+{/* term-deck */}
+<PracticeTable words anyCase>
+
+| Column of free | Meaning |
+|---|---|
+| `total` | All memory the kernel can use |
+| `used` | Memory held by programs and the kernel |
+| `free` | Memory holding nothing at all |
+| `buff/cache` | Buffers and file cache, mostly reclaimable |
+| `available` | What new programs can get without swapping |
+| `shared` | Memory used by tmpfs and shared between processes |
+
+</PracticeTable>
+
+`vmstat 1` shows memory and swapping over time, and `dmesg | grep Memory:` what the kernel found at boot.
+
+## Security and integrity checks
+
+Start with what RHEL already has: **SELinux** enforcing, security updates applied, and RPM's own file verification.
+
+```bash
+getenforce
+sudo dnf updateinfo list --security
+sudo dnf upgrade --security
+sudo rpm -Va          # verify the files of every package
+```
+
+`rpm -V` prints one line per changed file, with a letter for each difference. A `c` marks a configuration file, where changes are expected.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| What differs from the package | Letter in rpm -V |
+|---|---|
+| The file size | `S` |
+| The permissions or file type | `M` |
+| The content digest | `5` |
+| The owner | `U` |
+| The group | `G` |
+| The modification time | `T` |
+
+</PracticeTable>
+
+The RPM database is on the same machine, so an intruder with root can change it too. For stronger evidence, keep an **AIDE** database somewhere read-only:
+
+```bash
+sudo dnf install aide
+sudo aide --init
+sudo mv /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz
+sudo aide --check
+```
+
+| Tool | Purpose |
+|---|---|
+| `aide` | File integrity database |
+| `oscap` (`openscap-scanner`) | Checks the system against security profiles |
+| `rkhunter` (EPEL) | Looks for rootkits |
+| `clamav` (EPEL) | Virus scanner |
+
+World-writable files and shared folders without the sticky bit are classic mistakes:
+
+```bash
+sudo find / -xdev -type f -perm -0002
+sudo find / -xdev -type d -perm -0002 ! -perm -1000
+```
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Default time synchronisation service | `systemd-timesyncd` | `chronyd` | `chronyd` |
+| Package that provides hwclock | `util-linux-extra` | `util-linux` | `util-linux` |
+| Register the system to receive updates | not needed | not needed | `sudo subscription-manager register` |
+| Install security updates | `sudo apt update && sudo apt upgrade` | `sudo dnf upgrade` | `sudo dnf upgrade --security` |
+| Verify the files of all packages | `sudo debsums -c` | `sudo rpm -Va` | `sudo rpm -Va` |
+| Check mandatory access control | `sudo aa-status` | `sestatus` | `sestatus` |
+| Create the first AIDE database | `sudo aideinit` | `sudo aide --init` | `sudo aide --init` |
+
+</PracticeTable>
+
+CentOS Stream publishes no security advisory data, so there you apply all updates. `who`, `w`, `lspci`, `lsusb`, `lsblk`, `timedatectl` and `free` are the same on all three.
+
+<TermMatch category="linux-redhat/system-tips/system-maintenance" />
+
+## Guided lab: health check
+
+<GuidedLab id="rht-lab-maintenance" title="Guided lab: health check">
+  <LabStep title="Users and hardware">
+
+```bash
+w
+last | head
+sudo lastb | head
+lscpu | head
+lsblk
+lspci -k | head -n 20
+```
+
+  </LabStep>
+  <LabStep title="Clocks">
+
+```bash
+timedatectl
+sudo hwclock --show
+chronyc tracking
+```
+
+Is the RTC kept in UTC? How far is the system clock from the source?
+
+  </LabStep>
+  <LabStep title="Cache and available memory">
+
+```bash
+free -h
+sudo find /usr -type f -exec cat {} + > /dev/null
+free -h
+```
+
+Which columns changed after reading all those files?
+
+  </LabStep>
+  <LabStep title="Detect a change">
+
+On a practice machine:
+
+```bash
+sudo chmod 600 /etc/issue
+rpm -V $(rpm -qf /etc/issue)
+sudo chmod 644 /etc/issue
+```
+
+Explain each letter in the output.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `who`, `w`, `last` and `lastb` answer who is or was there.
+- `lspci`, `lsusb`, `lsblk` and `lscpu` identify hardware.
+- Keep the hardware clock in UTC and let chrony synchronise.
+- Judge memory by **available**, not by free.
+- `rpm -V` and AIDE show changed files; SELinux and security updates prevent trouble.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-maintenance-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-maintenance/available',
+      prompt: "free shows 1.2 GiB free, 4.2 GiB buff/cache and 5.0 GiB available. Is the machine short of memory?",
+      choices: [
+        "Yes, only 1.2 GiB is left",
+        "No, about 5 GiB can still be given to programs",
+        "Yes, the cache must be cleared by hand",
+        "No, because swap is larger than free",
+      ],
+      answer: 1,
+      why: "The cache is given back on demand. available estimates what programs can get without swapping.",
+    },
+    {
+      diagram: 'redhat/tips-maintenance/two-clocks',
+      prompt: "In which time should the hardware clock of a Linux server normally be kept?",
+      choices: ["Local time of the server's city", "UTC", "The time zone of the administrator", "Seconds since boot"],
+      answer: 1,
+      why: "UTC has no daylight saving jumps, and the time zone setting converts it for display.",
+    },
+    {
+      diagram: 'redhat/tips-maintenance/rpm-letters',
+      prompt: "rpm -V prints S.5....T.  c /etc/ssh/sshd_config. What does it mean?",
+      choices: [
+        "The file is missing",
+        "A configuration file whose size, content and time differ from the package",
+        "The owner and group changed",
+        "The package signature is invalid",
+      ],
+      answer: 1,
+      why: "S is size, 5 is digest, T is modification time, and c marks a configuration file, where edits are normal.",
+    },
+    {
+      diagram: 'redhat/tips-maintenance/lastb',
+      prompt: "Which command lists failed login attempts?",
+      choices: ["last", "who", "w", "lastb"],
+      answer: 3,
+      why: "lastb reads /var/log/btmp, the record of bad logins, and needs root.",
+    },
+    {
+      diagram: 'redhat/tips-maintenance/sticky',
+      prompt: "Why does /tmp have mode 1777 and not 0777?",
+      choices: [
+        "So that only root can create files there",
+        "So that users can delete or rename only their own files",
+        "So that files are deleted at reboot",
+        "So that SELinux ignores it",
+      ],
+      answer: 1,
+      why: "The sticky bit (the leading 1) restricts deletion in a world-writable directory to the file's owner, the directory's owner and root.",
+    },
+    {
+      diagram: 'redhat/tips-maintenance/lspci-k',
+      prompt: "A network card does not work. How do you see which kernel driver it is using?",
+      choices: ["lsusb -v", "lspci -k", "lsblk -f", "free -h"],
+      answer: 1,
+      why: "-k adds the Kernel driver in use and the available modules under each PCI device.",
+    },
+  ]}
+/>
+
+**Next:** [Data Storage](./data-storage.mdx)

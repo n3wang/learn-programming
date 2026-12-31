@@ -1,0 +1,302 @@
+---
+sidebar_position: 4
+title: "Monitoring and Controlling Programs"
+---
+
+> **Source:** adapted from [*Debian Reference*, section 9.4](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_monitoring_controlling_and_starting_program_activities) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Monitoring and Controlling Programs
+
+When a system is slow or a file system refuses to unmount, you need to know what is running, what it has open and what it is doing. [Processes](../processes.mdx) explains states, jobs and signals; this page adds the tools for looking inside.
+
+## The toolbox
+
+<PracticeTable column={1}>
+
+| Command | What it answers | Package |
+|---|---|---|
+| `ps` | Which processes exist right now? | `procps-ng` |
+| `top` | What is using CPU and memory, live? | `procps-ng` |
+| `lsof` | Which files does a process have open? | `lsof` |
+| `fuser` | Which processes use this file or port? | `psmisc` |
+| `strace` | Which system calls does a program make? | `strace` |
+| `ltrace` | Which library functions does it call? | `ltrace` |
+| `sar` | What did the system do earlier today? | `sysstat` |
+
+</PracticeTable>
+
+## Timing and priority
+
+```bash
+time sleep 2                  # shell keyword: real, user, sys
+/usr/bin/time -v ls /usr      # package "time": also peak memory and page faults
+```
+
+| Line | Meaning |
+|---|---|
+| `real` | Time on the clock from start to end |
+| `user` | CPU time spent in the program's own code |
+| `sys` | CPU time the kernel spent working for it |
+
+A large `real` with small `user` and `sys` means the program was waiting, not computing.
+
+The **nice value** runs from -20 to 19 and starts at 0. The nicer a process is to others, the less CPU it gets when they compete.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Start a backup with low priority | `nice -n 19 ./backup.sh` |
+| Make a running process nicer | `renice -n 10 -p 4512` |
+| Give a process high priority (root only) | `sudo renice -n -10 -p 4512` |
+| Show nice values with each process | `ps -eo pid,ni,cmd` |
+
+</PracticeTable>
+
+Only root may lower a nice value. Old syntax such as `nice -19` means **plus** 19, which is why `-n` is clearer.
+
+## ps and top
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| You want | Command |
+|---|---|
+| All processes with CPU and memory percentages (BSD style) | `ps aux` |
+| All processes with their parent PID, as a tree (UNIX style) | `ps -efH` |
+| The biggest memory users first | `ps aux --sort=-%mem` |
+| The process tree with PIDs | `pstree -p` |
+| Only the PIDs of a program by name | `pgrep -l sshd` |
+
+</PracticeTable>
+
+A **zombie** has already ended; signals to it do nothing. It disappears when its parent collects the exit status, or when the parent (see the PPID column) ends.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Action inside top | Key |
+|---|---|
+| Help | `h` |
+| Sort by CPU | `P` |
+| Sort by memory | `M` |
+| Show one line per CPU | `1` |
+| Show only one user's processes | `u` |
+| Send a signal to a process | `k` |
+| Change a nice value | `r` |
+| Quit | `q` |
+
+</PracticeTable>
+
+## Looking inside: files, ports and system calls
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Question | Command |
+|---|---|
+| What does process 1 have open? | `sudo lsof -p 1` |
+| Who listens on or uses port 22? | `sudo lsof -i :22` |
+| Which deleted files are still held open? | `sudo lsof +L1` |
+| Who has this log file open? | `sudo fuser -v /var/log/messages` |
+| Who uses the SSH port? | `sudo fuser -v ssh/tcp` |
+| Why is the mount point busy? | `sudo fuser -vm /mnt` |
+| Trace the system calls of a command | `strace ls` |
+| Attach to a running process and its children | `sudo strace -f -p 4512` |
+| Show only attempts to open files | `strace -e trace=openat ls` |
+| Count the system calls instead of listing them | `strace -c ls` |
+
+</PracticeTable>
+
+```bash
+strace -e trace=openat -o trace.txt myprog
+grep ENOENT trace.txt          # which files did it look for and not find?
+```
+
+That pattern finds missing configuration files quickly.
+
+## Repeating commands
+
+`watch` runs a command every two seconds and redraws the screen.
+
+```bash
+watch -n 5 -d 'df -h /var'     # every 5 s, highlight what changed
+```
+
+To run a command once for each file, choose a form that survives spaces in names:
+
+```bash
+# shell loop
+for f in *.log; do [ -f "$f" ] && gzip "$f"; done
+# find, one command per file
+find . -maxdepth 1 -type f -name '*.log' -exec gzip {} \;
+# find with xargs, NUL-separated names
+find . -maxdepth 1 -type f -name '*.log' -print0 | xargs -0 -n 1 gzip
+# a small script per file: pass the name as an argument, never paste it into the code
+find . -type f -name '*.log' -exec sh -c 'gzip "$1" && echo "done: $1"' sh {} \;
+```
+
+:::caution Never put `{}` inside the script text
+`sh -c "gzip '{}'"` pastes the file name into the program. A file called `a'; rm -rf ~; '.log` then runs as a command.
+:::
+
+| Ending of `-exec` | Behaviour |
+|---|---|
+| `\;` | One run of the command per file |
+| `+` | As few runs as possible, with many file names each |
+
+## Ending a process
+
+```bash
+kill 4512               # SIGTERM: please stop
+kill -0 4512            # no signal: does the process exist?
+kill -9 4512            # SIGKILL: last resort
+pkill -u alice          # by user
+killall httpd           # by name
+```
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| Signal | Number and effect |
+|---|---|
+| `SIGHUP` | 1, the terminal hung up; many daemons reload |
+| `SIGINT` | 2, interrupt from the keyboard with Ctrl+C |
+| `SIGQUIT` | 3, quit with a core dump, Ctrl+\ |
+| `SIGKILL` | 9, ends at once and cannot be caught |
+| `SIGTERM` | 15, the polite default of kill |
+
+</PracticeTable>
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Package with ps and top | `procps` | `procps-ng` | `procps-ng` |
+| Install lsof and strace | `sudo apt install lsof strace` | `sudo dnf install lsof strace` | `sudo dnf install lsof strace` |
+| Package that provides renice | `bsdutils` | `util-linux` | `util-linux` |
+| Process name of the Apache web server | `apache2` | `httpd` | `httpd` |
+| Find the package that owns a program | `dpkg -S /usr/bin/lsof` | `rpm -qf /usr/bin/lsof` | `rpm -qf /usr/bin/lsof` |
+
+</PracticeTable>
+
+`ps`, `top`, `lsof`, `fuser`, `strace`, `nice`, `watch`, `find` and `kill` behave the same on all three.
+
+<TermMatch category="linux-redhat/system-tips/monitoring-programs" />
+
+## Guided lab: look inside a process
+
+<GuidedLab id="rht-lab-monitoring" title="Guided lab: look inside a process">
+  <LabStep title="Priorities">
+
+```bash
+nice -n 19 sha256sum /dev/zero &
+sha256sum /dev/zero &
+top
+```
+
+On a machine with one CPU, compare the CPU share of the two. With more CPUs both get a full one; explain why. End both with `kill %1 %2`.
+
+  </LabStep>
+  <LabStep title="Find a busy file system">
+
+```bash
+mkdir -p ~/busy && cd ~/busy
+sleep 600 &
+fuser -v ~/busy
+lsof +D ~/busy
+```
+
+Why do the shell and `sleep` both appear, although neither opened a file?
+
+  </LabStep>
+  <LabStep title="Trace a program">
+
+```bash
+strace -e trace=openat ls /tmp 2>&1 | head -n 20
+strace -c ls /usr/bin > /dev/null
+```
+
+Which system call was made most often?
+
+  </LabStep>
+  <LabStep title="Names with spaces">
+
+Create `a file.log` and `b.log`. Try `for f in $(ls *.log); do echo "[$f]"; done`, then the `find -print0 | xargs -0` form. Explain the difference.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `nice` and `renice` set priority; only root may make a process less nice.
+- `ps` is a snapshot, `top` is live, `lsof` and `fuser` connect processes with files and ports.
+- `strace` shows what a program asks the kernel for.
+- Quote file names; pass them to `sh -c` as arguments.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-monitoring-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-monitoring/time-wait',
+      prompt: "time reports real 30.0 s, user 0.1 s, sys 0.1 s. What was the program mostly doing?",
+      choices: ["Computing in its own code", "Working inside the kernel", "Waiting", "Running on several CPUs at once"],
+      answer: 2,
+      why: "Only 0.2 s of CPU time was used in 30 s of clock time, so it was waiting for something such as the network or a disk.",
+    },
+    {
+      diagram: 'redhat/tips-monitoring/nice-scale',
+      prompt: "Which nice value gets the least CPU when processes compete?",
+      choices: ["-20", "0", "19", "100"],
+      answer: 2,
+      why: "The higher the value, the nicer the process is to the others. 19 is the maximum.",
+    },
+    {
+      diagram: 'redhat/tips-monitoring/busy-mount',
+      prompt: "umount /mnt fails with target is busy. Which command shows who is using it?",
+      choices: ["fuser -vm /mnt", "ps aux /mnt", "nice /mnt", "watch /mnt"],
+      answer: 0,
+      why: "fuser -m lists every process using the file system mounted there, including shells whose current directory is inside it.",
+    },
+    {
+      diagram: 'redhat/tips-monitoring/strace-enoent',
+      prompt: "A program ignores its configuration file and prints no error. How do you see which paths it really tries to read?",
+      choices: ["ltrace -c program", "strace -e trace=openat program", "ps -efH", "lsof +L1"],
+      answer: 1,
+      why: "strace lists the openat calls with their paths and results. ENOENT marks files that do not exist.",
+    },
+    {
+      diagram: 'redhat/tips-monitoring/xargs-space',
+      prompt: "Why do find -print0 and xargs -0 belong together?",
+      choices: [
+        "They run the command in parallel",
+        "They separate names with a NUL byte, so spaces and newlines stay inside a name",
+        "They skip empty files",
+        "They ask before each command",
+      ],
+      answer: 1,
+      why: "A file name may contain any byte except NUL and the slash, so NUL is the only safe separator.",
+    },
+    {
+      diagram: 'redhat/tips-monitoring/kill-zero',
+      prompt: "What does kill -0 4512 do?",
+      choices: [
+        "Kills the process immediately",
+        "Stops the process until CONT",
+        "Sends no signal and only checks that the process can be signalled",
+        "Kills the process group",
+      ],
+      answer: 2,
+      why: "Signal 0 performs the existence and permission checks without delivering anything. Scripts use it to test whether a process is alive.",
+    },
+  ]}
+/>
+
+**Next:** [Starting and Scheduling Programs](./starting-and-scheduling.mdx)

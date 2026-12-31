@@ -1,0 +1,329 @@
+---
+sidebar_position: 7
+title: "Data Storage"
+---
+
+> **Source:** adapted from [*Debian Reference*, section 9.6](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_data_storage_tips) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Data Storage
+
+How to see where the space went, how to change file systems and how to give a full directory more room. [Partitions and File Systems](../partitions-and-filesystems.mdx) teaches the basics; this page collects the tips.
+
+:::caution
+Commands that partition or format destroy data. Check the device name with `lsblk` first, and practise on a spare disk or a virtual machine. A rescue or live system lets you work on a disk that is not in use.
+:::
+
+## Where did the space go?
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Question | Command |
+|---|---|
+| How full is each file system? | `df -h` |
+| Has the file system run out of inodes? | `df -i` |
+| How big is this directory tree? | `du -sh /var/log` |
+| Which top-level directories are the largest? | `sudo du -xh --max-depth=1 / \| sort -h` |
+| Which file systems are mounted, as a tree? | `findmnt` |
+
+</PracticeTable>
+
+`ncdu` (EPEL) lets you browse the same information interactively.
+
+## Partitions and stable names
+
+Disks use the old **MBR** partition table or **GPT**, which UEFI machines use. `fdisk`, `parted` and `gdisk` edit both kinds. Changing the table type wipes the partition list.
+
+Names such as `/dev/sdb1` can change between boots. A **UUID** stored in the file system does not.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Show file systems with their UUIDs | `lsblk -f` |
+| Print the UUID of one device | `sudo blkid /dev/sdb1` |
+| Mount by UUID | `sudo mount -U 1234-ABCD /mnt` |
+| Check /etc/fstab for mistakes | `findmnt --verify` |
+| Mount everything in fstab now | `sudo mount -a` |
+
+</PracticeTable>
+
+## LVM
+
+**Logical Volume Manager** puts a flexible layer between disks and file systems, so volumes can grow across disks.
+
+{/* term-deck */}
+<PracticeTable words anyCase>
+
+| LVM layer | What it is |
+|---|---|
+| `physical volume` | A disk or partition given to LVM (pvcreate) |
+| `volume group` | A pool made of one or more of them (vgcreate) |
+| `logical volume` | A slice of the pool that holds a file system (lvcreate) |
+| `extent` | The fixed-size block in which space is allocated |
+| `snapshot` | A frozen view of a volume at one moment |
+
+</PracticeTable>
+
+```bash
+sudo pvcreate /dev/sdb
+sudo vgcreate vgdata /dev/sdb
+sudo lvcreate -n projects -L 5G vgdata
+sudo mkfs.xfs /dev/vgdata/projects
+# later: grow the volume and its file system in one step
+sudo lvextend -r -L +2G /dev/vgdata/projects
+pvs; vgs; lvs
+```
+
+## File systems on RHEL
+
+**XFS** is the default. **ext4** is fully supported. Btrfs, which the Debian manual discusses, is not part of RHEL.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Job | Command |
+|---|---|
+| Create an XFS file system | `mkfs.xfs` |
+| Create an ext4 file system | `mkfs.ext4` |
+| Check and repair XFS | `xfs_repair` |
+| Check and repair ext4 | `e2fsck` |
+| Grow a mounted XFS | `xfs_growfs` |
+| Resize ext4 | `resize2fs` |
+| Change the label of XFS | `xfs_admin` |
+| Change superblock settings of ext4 | `tune2fs` |
+
+</PracticeTable>
+
+Two differences matter:
+
+| | XFS | ext4 |
+|---|---|---|
+| Grow while mounted | Yes | Yes |
+| Shrink | **No** | Yes, unmounted |
+
+:::caution Never repair a mounted file system
+Unmount first, or boot a rescue system. `fsck.xfs` does nothing on purpose; use `xfs_repair`.
+:::
+
+```bash
+sudo tune2fs -l /dev/sdb1            # show the ext4 superblock
+sudo tune2fs -m 1 /dev/sdb1          # reserve 1% for root instead of 5%
+```
+
+## Mount options
+
+The fourth field of `/etc/fstab` holds the options.
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| Option | Effect |
+|---|---|
+| `relatime` | Update access times only occasionally (the default) |
+| `noatime` | Never update access times |
+| `ro` | Mount read-only |
+| `noexec` | Do not allow programs to run from here |
+| `nosuid` | Ignore set-user-ID bits |
+| `nodev` | Ignore device files |
+| `nofail` | Boot continues if the device is missing |
+| `noauto` | Only mount when asked |
+
+</PracticeTable>
+
+## Disk performance and health
+
+```bash
+sudo hdparm -tT /dev/sda                    # read speed
+sudo systemctl enable --now fstrim.timer    # SSD: tell the drive which blocks are free, weekly
+sudo dnf install smartmontools
+sudo smartctl -H /dev/sda                   # overall health
+sudo smartctl -a /dev/sda                   # all SMART data
+sudo smartctl -t short /dev/sda             # start a self-test
+sudo systemctl enable --now smartd          # monitor continuously
+```
+
+:::caution
+Read `man hdparm` before changing any disk setting with it. Some options can corrupt data.
+:::
+
+## When a directory needs more room
+
+Programs that respect `$TMPDIR` can be pointed at a roomier place: `TMPDIR=/var/tmp sort huge.txt > sorted.txt`.
+
+For permanent needs, prefer these in order:
+
+| Method | When |
+|---|---|
+| Extend the logical volume | The directory is on LVM and the group has free space |
+| Mount a new file system there | You have an empty disk or partition |
+| Bind mount | Another file system has room |
+| Overlay mount | The old content must stay where it is, read-only |
+| Symbolic link | Last resort: some software mistreats linked directories |
+
+Moving a directory onto a new partition:
+
+```bash
+sudo mv work old-work
+sudo mkdir work
+sudo mkfs.xfs /dev/sdb1
+sudo mount /dev/sdb1 work
+sudo cp -a old-work/. work/        # "/." includes the hidden files
+sudo restorecon -R work            # fix SELinux labels
+# verify, add to /etc/fstab, then remove old-work
+```
+
+```bash
+sudo mount --bind /data/room work
+sudo mount -t overlay overlay -o lowerdir=/srv/old,upperdir=/data/upper,workdir=/data/work /srv/old
+```
+
+For the overlay, `upperdir` and `workdir` must be on the same writable file system, and `workdir` must be empty.
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Default file system | `ext4` | `xfs` | `xfs` |
+| Grow the default root file system | `resize2fs` | `xfs_growfs` | `xfs_growfs` |
+| Install the LVM tools | `sudo apt install lvm2` | `sudo dnf install lvm2` | `sudo dnf install lvm2` |
+| Name of the SMART monitoring service | `smartmontools` | `smartd` | `smartd` |
+| SMART configuration file | `/etc/smartd.conf` | `/etc/smartmontools/smartd.conf` | `/etc/smartmontools/smartd.conf` |
+
+</PracticeTable>
+
+Btrfs, covered by the Debian manual, is available on Debian but not on CentOS Stream or RHEL. `df`, `du`, `lsblk`, `blkid`, the LVM commands and `/etc/fstab` are the same on all three.
+
+<TermMatch category="linux-redhat/system-tips/data-storage" />
+
+## Guided lab: grow a volume
+
+Use a virtual machine with a spare 10 GB disk, here `/dev/vdb`.
+
+<GuidedLab id="rht-lab-storage" title="Guided lab: grow a volume">
+  <LabStep title="Build the volume">
+
+```bash
+lsblk
+sudo pvcreate /dev/vdb
+sudo vgcreate vglab /dev/vdb
+sudo lvcreate -n data -L 2G vglab
+sudo mkfs.xfs /dev/vglab/data
+sudo mkdir -p /srv/data
+sudo mount /dev/vglab/data /srv/data
+df -h /srv/data
+```
+
+  </LabStep>
+  <LabStep title="Grow it while mounted">
+
+```bash
+sudo lvextend -r -L +1G /dev/vglab/data
+df -h /srv/data
+```
+
+Try `sudo lvreduce -r -L -1G /dev/vglab/data` and read the error. Why does it fail?
+
+  </LabStep>
+  <LabStep title="Make it permanent">
+
+Find the UUID with `sudo blkid /dev/vglab/data`, add a line with `nofail` to `/etc/fstab`, then run `findmnt --verify` and `sudo mount -a`.
+
+  </LabStep>
+  <LabStep title="Clean up">
+
+```bash
+sudo umount /srv/data
+sudo vgremove vglab
+sudo pvremove /dev/vdb
+```
+
+Remove the fstab line too.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `df` reports file systems, `du` directory trees.
+- Refer to file systems by UUID or LVM name, not by `/dev/sdX`.
+- XFS grows but never shrinks.
+- Never check or repair a mounted file system.
+- Copy with `cp -a old/. new/` so hidden files come along.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-storage-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-storage/inodes',
+      prompt: "Writing fails with No space left on device, but df -h shows 40% used. What should you check?",
+      choices: ["df -i", "free -h", "lsblk -f", "tune2fs -c"],
+      answer: 0,
+      why: "A file system can run out of inodes, for example with millions of tiny files, while blocks remain free.",
+    },
+    {
+      diagram: 'redhat/tips-storage/xfs-shrink',
+      prompt: "An XFS volume of 100 GB is nearly empty and you need the space elsewhere. What can you do?",
+      choices: [
+        "Run xfs_growfs with a negative size",
+        "Back up, recreate a smaller file system and restore",
+        "Run resize2fs on it",
+        "Use lvreduce alone; XFS adapts",
+      ],
+      answer: 1,
+      why: "XFS cannot be shrunk. Reducing the volume underneath it would destroy the file system.",
+    },
+    {
+      diagram: 'redhat/tips-storage/uuid',
+      prompt: "Why does /etc/fstab normally use UUID= instead of /dev/sdb1?",
+      choices: [
+        "It mounts faster",
+        "Device names can change with the order of detection, the UUID stays",
+        "The kernel cannot mount by device name",
+        "It encrypts the file system",
+      ],
+      answer: 1,
+      why: "The UUID is written in the file system itself.",
+    },
+    {
+      diagram: 'redhat/tips-storage/nofail',
+      prompt: "An external backup disk is in /etc/fstab. Which option stops the boot from failing when it is unplugged?",
+      choices: ["ro", "nosuid", "nofail", "noatime"],
+      answer: 2,
+      why: "Without nofail, a missing device sends the system to the emergency shell.",
+    },
+    {
+      diagram: 'redhat/tips-storage/dotfiles',
+      prompt: "After cp -a old/* new/ some settings are missing. Why?",
+      choices: [
+        "cp -a does not copy permissions",
+        "The shell's * does not match names that start with a dot",
+        "cp cannot copy directories",
+        "SELinux deleted them",
+      ],
+      answer: 1,
+      why: "Use cp -a old/. new/, which copies the directory's whole content including hidden files.",
+    },
+    {
+      type: 'order',
+      diagram: 'redhat/tips-storage/lvm-order',
+      prompt: "Order the steps from an empty disk to a usable LVM file system (top = first).",
+      items: [
+        "pvcreate the disk",
+        "vgcreate a volume group",
+        "lvcreate a logical volume",
+        "mkfs and mount it",
+      ],
+      why: "Each layer is built on the one before: physical volume, volume group, logical volume, file system.",
+    },
+  ]}
+/>
+
+**Next:** [Disk Images and Binary Data](./disk-images-and-binary-data.mdx)

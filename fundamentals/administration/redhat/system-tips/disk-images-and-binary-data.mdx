@@ -1,0 +1,319 @@
+---
+sidebar_position: 8
+title: "Disk Images and Binary Data"
+---
+
+> **Source:** adapted from [*Debian Reference*, sections 9.7 and 9.8](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_the_disk_image) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Disk Images and Binary Data
+
+A **disk image** is a file that holds, byte for byte, what a disk holds. With images you can back up a whole disk, write installers to USB sticks and experiment without touching hardware. The second half of this page is about the bytes themselves: viewing, rescuing and destroying them.
+
+:::caution
+`dd` writes wherever you point it, without asking. Swapping `if=` and `of=` or choosing the wrong device destroys data. Run `lsblk` first.
+:::
+
+## Making and writing images
+
+```bash
+# disk to image (the disk must not be mounted)
+sudo dd if=/dev/sdb of=disk.img bs=4M status=progress conv=fsync
+# image back to a disk of at least the same size
+sudo dd if=disk.img of=/dev/sdb bs=4M status=progress conv=fsync
+```
+
+The **MBR** is the first 512 bytes of a disk:
+
+| Part | Size | Offset |
+|---|---|---|
+| Boot code | 446 bytes | 0 |
+| Partition table | 64 bytes | 446 |
+| Signature | 2 bytes | 510 |
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| What to save | Command |
+|---|---|
+| The whole MBR with the partition table | `dd if=/dev/sda of=mbr.img bs=512 count=1` |
+| Only the boot code | `dd if=/dev/sda of=boot.img bs=446 count=1` |
+| Only the partition table and signature | `dd if=/dev/sda of=ptable.img bs=1 skip=446 count=66` |
+
+</PracticeTable>
+
+On GPT disks use `sgdisk --backup=gpt.bin /dev/sda` (package `gdisk`) instead.
+
+## Using an image without a disk
+
+A **loop device** makes a file behave like a disk.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Attach an image and print the loop device used | `sudo losetup --show -f part.img` |
+| Attach an image and create a device per partition | `sudo losetup --show -f -P disk.img` |
+| Mount an image of one file system directly | `sudo mount -o loop part.img /mnt` |
+| Detach the loop device | `sudo losetup -d /dev/loop0` |
+| Create partition mappings with device mapper | `sudo kpartx -a -v disk.img` |
+
+</PracticeTable>
+
+With `-P` the partitions appear as `/dev/loop0p1`, `/dev/loop0p2` and so on. Unmount before you detach.
+
+## Sparse files
+
+A **sparse file** has holes: ranges that were never written take no disk space and read as zeros.
+
+```bash
+truncate -s 5G disk.img            # 5 GiB long, almost nothing on disk
+ls -lh disk.img                    # apparent size: 5.0G
+du -h disk.img                     # used size: 0
+mkfs.ext4 -F disk.img              # format the image itself
+du -h disk.img                     # now a few dozen MB
+```
+
+| Command | Effect on disk space |
+|---|---|
+| `truncate -s 5G f` | Creates a hole, nothing allocated |
+| `fallocate -l 5G f` | Reserves the full 5 GiB now |
+| `cp --sparse=always a b` | Turns long runs of zeros into holes |
+| `fallocate -d f` | Digs holes in an existing file |
+
+## ISO 9660 images
+
+```bash
+sudo dnf install xorriso
+xorriso -as mkisofs -r -J -V BACKUP -o cd.iso source_directory/
+sudo mount -o loop,ro cd.iso /mnt
+# write to a disc
+xorriso -as cdrecord -v dev=/dev/sr0 blank=as_needed cd.iso
+# compare the disc with the image
+head -c "$(stat -c %s cd.iso)" /dev/sr0 | sha256sum
+sha256sum cd.iso
+```
+
+RHEL 9 replaced `genisoimage` with **xorriso**, which also provides a command of that name.
+
+## Looking at bytes
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Hex and text view of a file | `hexdump -C file` |
+| Dump with od, one byte per column | `od -A x -t x1z file` |
+| Editable hex dump, from the vim package | `xxd file` |
+| Turn an edited dump back into binary | `xxd -r dump.txt file` |
+| Find readable text inside a binary | `strings file` |
+| Guess the type of a file from its content | `file disk.img` |
+| Find the first byte where two files differ | `cmp a b` |
+
+</PracticeTable>
+
+`mtools` reads and writes DOS file systems without mounting them (`mdir`, `mcopy`).
+
+## Redundancy and recovery
+
+`par2` (EPEL) adds repair data to files, so that a partly damaged archive can be reconstructed. For whole disks use RAID (`mdadm`), which is still not a backup.
+
+| Tool | Use |
+|---|---|
+| `testdisk` | Recover lost partitions |
+| `photorec` | Recover files by their content signature |
+| `debugfs` | Inspect ext file systems, list deleted inodes |
+
+XFS has no undelete. Stop writing to the disk and work on an image of it.
+
+## Splitting, clearing and dummy files
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Split into pieces of 2 GB | `split -b 2000m big.tar part_` |
+| Put the pieces together again | `cat part_* > big.tar` |
+| Empty a log file without replacing it | `: > app.log` |
+| Make 5 KiB of zeros | `dd if=/dev/zero of=zeros.bin bs=1k count=5` |
+| Make 7 MiB of random data | `dd if=/dev/urandom of=random.bin bs=1M count=7` |
+
+</PracticeTable>
+
+Empty a log rather than deleting it: the program writing it keeps the **same file** open, and the owner, permissions and SELinux label stay.
+
+## Erasing
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Goal | Command |
+|---|---|
+| Overwrite a whole disk with random data | `sudo shred -v -n 1 /dev/sdX` |
+| Overwrite a whole disk with zeros | `sudo dd if=/dev/zero of=/dev/sdX bs=4M` |
+| Tell an SSD to discard everything | `sudo blkdiscard /dev/sdX` |
+| Remove only the file system signatures | `sudo wipefs -a /dev/sdX` |
+
+</PracticeTable>
+
+On SSDs and USB sticks, overwriting does not reach every cell. Use the drive's secure-erase function, or encrypt the disk from the first day. To scrub only the **free** space of a mounted file system, fill it with a file of zeros, `sync`, then delete that file.
+
+## Deleted but still open
+
+A deleted file's space is released only when no process has it open. That explains a disk that `df` shows full while `du` finds little, and it lets you get a file back:
+
+```bash
+sudo lsof +L1                       # open files with no name left
+cp /proc/4775/fd/4 recovered.txt    # PID and descriptor from the lsof line
+```
+
+Hard links are several names for one inode:
+
+```bash
+ls -li                              # first column: inode, then the link count
+find /srv -xdev -samefile report    # every name of the same file
+```
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Install the ISO image tool | `sudo apt install genisoimage` | `sudo dnf install xorriso` | `sudo dnf install xorriso` |
+| Make an ISO image | `genisoimage -r -J -o cd.iso dir` | `xorriso -as mkisofs -r -J -o cd.iso dir` | `xorriso -as mkisofs -r -J -o cd.iso dir` |
+| Package that provides xxd | `xxd` | `vim-common` | `vim-common` |
+| Package that provides par2 | `par2` | `par2cmdline` | `par2cmdline` |
+
+</PracticeTable>
+
+`dd`, `losetup`, `kpartx`, `truncate`, `split`, `shred` and `lsof` are the same on all three.
+
+<TermMatch category="linux-redhat/system-tips/disk-images-and-binary-data" />
+
+## Guided lab: images without hardware
+
+<GuidedLab id="rht-lab-images" title="Guided lab: images without hardware">
+  <LabStep title="A sparse disk">
+
+```bash
+truncate -s 1G ~/lab.img
+ls -lh ~/lab.img; du -h ~/lab.img
+mkfs.ext4 -F ~/lab.img
+du -h ~/lab.img
+```
+
+  </LabStep>
+  <LabStep title="Mount it">
+
+```bash
+sudo mount -o loop ~/lab.img /mnt
+sudo cp /etc/services /mnt/
+df -h /mnt
+lsblk
+sudo umount /mnt
+```
+
+  </LabStep>
+  <LabStep title="Rescue a deleted file">
+
+```bash
+echo "do not lose me" > ~/note
+tail -f ~/note &
+rm ~/note
+lsof +L1
+```
+
+Copy the content back from `/proc/PID/fd/`, then `kill %1`.
+
+  </LabStep>
+  <LabStep title="Split and verify">
+
+Make a 10 MiB random file, split it into 3 MiB pieces, join them and compare both files with `sha256sum`.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `dd` copies bytes exactly; check `if=` and `of=` twice.
+- Loop devices let you mount image files; `-P` exposes partitions.
+- Sparse files use only the space actually written.
+- A deleted file lives on while a process holds it open.
+- Overwriting is not a reliable erase on flash storage.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-images-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-images/if-of',
+      prompt: "You want to save the disk /dev/sdb into the file disk.img. Which command?",
+      choices: [
+        "dd if=disk.img of=/dev/sdb",
+        "dd if=/dev/sdb of=disk.img",
+        "mount -o loop /dev/sdb disk.img",
+        "truncate -s /dev/sdb disk.img",
+      ],
+      answer: 1,
+      why: "if is the input file and of the output file. The first choice would overwrite the disk with the image.",
+    },
+    {
+      diagram: 'redhat/tips-images/loop-p',
+      prompt: "disk.img contains three partitions. How do you get a device for each of them?",
+      choices: ["mount -o loop disk.img /mnt", "losetup -P -f --show disk.img", "mkfs.ext4 disk.img", "file disk.img"],
+      answer: 1,
+      why: "-P scans the partition table and creates loop0p1, loop0p2 and so on. A plain loop mount expects a single file system.",
+    },
+    {
+      diagram: 'redhat/tips-images/sparse',
+      prompt: "ls -lh shows disk.img as 5.0G and du -h shows 83M. Why?",
+      choices: [
+        "du only counts the first partition",
+        "The file is sparse: unwritten ranges take no blocks",
+        "The file system compresses it",
+        "ls shows the size of the disk, not of the file",
+      ],
+      answer: 1,
+      why: "ls shows the length of the file, du the blocks allocated for it.",
+    },
+    {
+      diagram: 'redhat/tips-images/open-deleted',
+      prompt: "You deleted a huge log but df shows no free space gained. What is the likely reason?",
+      choices: [
+        "The file went to the trash",
+        "A process still has it open",
+        "df is cached until reboot",
+        "The inode was not overwritten yet",
+      ],
+      answer: 1,
+      why: "The blocks are freed when the last open descriptor is closed. lsof +L1 finds the process.",
+    },
+    {
+      diagram: 'redhat/tips-images/clear-log',
+      prompt: "What is the safe way to empty a log that a running service writes to?",
+      choices: ["rm app.log && touch app.log", ": > app.log", "mv app.log /tmp", "chmod 000 app.log"],
+      answer: 1,
+      why: "Redirecting nothing truncates the same file. After rm and touch the service would keep writing into the old, nameless one.",
+    },
+    {
+      diagram: 'redhat/tips-images/ssd-erase',
+      prompt: "Why is writing zeros over an SSD not a dependable way to erase it?",
+      choices: [
+        "SSDs ignore zeros",
+        "The drive remaps writes, so some old cells are never overwritten",
+        "dd cannot write to SSDs",
+        "Zeros are compressed by the kernel",
+      ],
+      answer: 1,
+      why: "Wear levelling and spare area keep copies the operating system cannot address. Use secure erase or full-disk encryption.",
+    },
+  ]}
+/>
+
+**Next:** [Encryption and the Kernel](./encryption-and-kernel.mdx)

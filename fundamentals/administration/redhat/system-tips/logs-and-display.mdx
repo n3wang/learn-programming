@@ -1,0 +1,306 @@
+---
+sidebar_position: 3
+title: "Logs, Time Formats, and Terminal Output"
+---
+
+> **Source:** adapted from [*Debian Reference*, section 9.3](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_data_recording_and_presentation) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Logs, Time Formats, and Terminal Output
+
+This page is about recording data and showing it well: where logs go, how to write your own, how dates are displayed, how to colour output, and how to record what you did. [Analyzing and Storing Logs](../logs.mdx) covers the journal and `rsyslog` in depth.
+
+## Where logs live
+
+| Logger | Format | Location | Read with |
+|---|---|---|---|
+| `systemd-journald` | Binary, indexed | `/run/log/journal` (lost at reboot) or `/var/log/journal` | `journalctl` |
+| `rsyslog` | Text | `/var/log/`, for example `messages` and `secure` | `less`, `grep`, `tail` |
+| Applications | Their own | Often a folder under `/var/log/` | Depends |
+
+`logrotate` renames and compresses old log files so they do not fill the disk. Its rules are in `/etc/logrotate.conf` and `/etc/logrotate.d/`.
+
+## Writing to the log from a script
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Send one line to syslog and the journal with a tag | `logger -t backup "done"` |
+| Send a command's output to the journal | `systemd-cat -t backup /usr/local/bin/backup.sh` |
+| Read the journal entries with that tag | `journalctl -t backup` |
+| Follow the journal live | `journalctl -f` |
+| Test a rotation rule without changing anything | `logrotate -d /etc/logrotate.d/httpd` |
+
+</PracticeTable>
+
+## Log analyzers
+
+Reading logs by eye stops working on a busy server. These tools summarise or react:
+
+| Package | Repository | What it does |
+|---|---|---|
+| `logwatch` | AppStream | Mails a daily summary of the system logs |
+| `fail2ban` | EPEL | Bans IP addresses after repeated failed logins |
+| `goaccess` | EPEL | Live web server statistics in the terminal |
+| `awstats` | EPEL | Web server statistics as HTML reports |
+
+For quick looks, `less` and `vim` are enough: in both, `/pattern` searches, and `:set hlsearch` highlights every match in `vim`.
+
+## How dates are displayed
+
+The format that `ls -l` and `date` use depends on the **locale**. Three environment variables control it, and the first one that is set wins:
+
+| Priority | Variable | Scope |
+|---|---|---|
+| 1 | `LC_ALL` | Overrides everything |
+| 2 | `LC_TIME` | Only dates and times |
+| 3 | `LANG` | The default for every category |
+
+For `ls`, `--time-style` (or the variable `TIME_STYLE`) goes further:
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| Time style | `ls -l` shows |
+|---|---|
+| `iso` | `01-19 00:15` |
+| `long-iso` | `2026-01-19 00:15` |
+| `full-iso` | `2026-01-19 00:15:16.000000000 +0900` |
+| `locale` | `Jan 19 00:15` in an English locale |
+| `+%d.%m.%y %H:%M` | `19.01.26 00:15` |
+
+</PracticeTable>
+
+The `+FORMAT` codes are the same as those of `date`, and you need them constantly in scripts and file names.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Part of the date | Code |
+|---|---|
+| Year with four digits | `%Y` |
+| Month as a number, 01 to 12 | `%m` |
+| Day of the month | `%d` |
+| Hour, 00 to 23 | `%H` |
+| Minute | `%M` |
+| Second | `%S` |
+| The whole date as year-month-day | `%F` |
+| The whole time as hour:minute:second | `%T` |
+| Seconds since 1 January 1970 | `%s` |
+
+</PracticeTable>
+
+```bash
+tar -czf "home-$(date +%F).tar.gz" ~        # home-2026-01-19.tar.gz
+echo "alias ll='ls -l --time-style=long-iso'" >> ~/.bashrc
+```
+
+## Colour
+
+Terminals understand **ANSI escape codes**: the Escape character, `[`, numbers and a final `m`.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Effect | Code |
+|---|---|
+| Red text | `\e[31m` |
+| Green text | `\e[32m` |
+| Yellow text | `\e[33m` |
+| Bold | `\e[1m` |
+| Swap foreground and background | `\e[7m` |
+| Back to normal | `\e[0m` |
+
+</PracticeTable>
+
+```bash
+printf '\e[31mRED\e[0m and \e[7mREVERSED\e[0m\n'
+# the same, asking the terminal database instead of writing codes by hand
+echo "$(tput setaf 1)RED$(tput sgr0)"
+```
+
+RHEL already aliases `ls`, `grep` and a few others to use `--color=auto`. The value matters:
+
+| Option | Colour codes are written |
+|---|---|
+| `--color=auto` | Only when the output goes to a terminal |
+| `--color=always` | Always, also into pipes and files |
+| `--color=never` | Never |
+
+To keep colour through a pager, ask for both: `grep --color=always error file | less -R`.
+
+## Recording an editing sequence
+
+When the same edit must be done many times, record it once.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Action | Keys |
+|---|---|
+| vim: start recording into register a | `qa` |
+| vim: stop recording | `q` |
+| vim: run the recording in register a | `@a` |
+| vim: repeat the last recording | `@@` |
+| vim: run it five times | `5@a` |
+| Emacs: start and then end a keyboard macro | `C-x (` / `C-x )` |
+| Emacs: run the macro | `C-x e` |
+
+</PracticeTable>
+
+## Screenshots and configuration history
+
+On the GNOME desktop, **PrtScr** captures the whole screen, **Alt+PrtScr** the window and **Shift+PrtScr** an area. `gnome-screenshot -a -d 3` selects an area after three seconds.
+
+Knowing what changed in `/etc` saves hours:
+
+| Tool | What it records |
+|---|---|
+| `etckeeper` (EPEL) | Keeps `/etc` in a Git repository and commits around `dnf` transactions |
+| `dnf history` | Which packages were installed, updated or removed, and when |
+| `rpm -V NAME` | How a package's files differ from what was installed |
+| `snapper` (EPEL) | File system snapshots |
+
+After an update, look for new default files that RPM put next to yours:
+
+```bash
+sudo find /etc -name '*.rpmnew' -o -name '*.rpmsave'
+```
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| General system log | `/var/log/syslog` | `/var/log/messages` | `/var/log/messages` |
+| Login and sudo log | `/var/log/auth.log` | `/var/log/secure` | `/var/log/secure` |
+| Add a locale | `sudo dpkg-reconfigure locales` | `sudo dnf install glibc-langpack-de` | `sudo dnf install glibc-langpack-de` |
+| History of package changes | `less /var/log/apt/history.log` | `dnf history` | `dnf history` |
+| Suffix of a new default config left by an update | `.dpkg-dist` | `.rpmnew` | `.rpmnew` |
+| Verify the files of one package | `dpkg -V openssh-server` | `rpm -V openssh-server` | `rpm -V openssh-server` |
+
+</PracticeTable>
+
+Debian 12 and later keeps the journal on disk and does not install `rsyslog` by default, so `/var/log/syslog` may be missing there. `journalctl`, `logger`, `date` formats, ANSI colours and macros are the same on all three.
+
+<TermMatch category="linux-redhat/system-tips/logs-and-display" />
+
+## Guided lab: record and present
+
+<GuidedLab id="rht-lab-logs-display" title="Guided lab: record and present">
+  <LabStep title="Log from a script">
+
+Write `~/hello.sh` that prints the date and the host name. Run it through the journal and read the result:
+
+```bash
+chmod +x ~/hello.sh
+systemd-cat -t hello ~/hello.sh
+logger -t hello "second message"
+journalctl -t hello
+```
+
+Which message also appears in `/var/log/messages`?
+
+  </LabStep>
+  <LabStep title="Compare time styles">
+
+```bash
+ls -l /etc/hosts
+ls -l --time-style=long-iso /etc/hosts
+ls -l --time-style=+%s /etc/hosts
+LC_ALL=de_DE.UTF-8 date
+```
+
+If the last command still prints English, check `locale -a` and install `glibc-langpack-de`.
+
+  </LabStep>
+  <LabStep title="Colour through a pipe">
+
+```bash
+grep --color=auto root /etc/passwd | cat -v
+grep --color=always root /etc/passwd | cat -v
+```
+
+Explain the difference between the two outputs.
+
+  </LabStep>
+  <LabStep title="Record a macro">
+
+Copy `/etc/protocols` to your home directory, open it in vim and record a macro that puts `# ` in front of a line and moves down. Apply it to ten lines.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- The journal is binary (`journalctl`); `rsyslog` writes text files under `/var/log/`.
+- `logger` and `systemd-cat` let scripts write to the log.
+- `LC_ALL` beats `LC_TIME`, which beats `LANG`; `ls --time-style` overrides the format.
+- `--color=auto` keeps escape codes out of pipes and files.
+- Record repeated edits: `qa`, edit, `q`, `@a`.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-logs-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-logs/lc-order',
+      prompt: "LANG is en_US.UTF-8, LC_TIME is en_GB.UTF-8 and LC_ALL is C. Which locale formats the date?",
+      choices: ["en_US.UTF-8", "en_GB.UTF-8", "C", "A mix of en_US and en_GB"],
+      answer: 2,
+      why: "LC_ALL overrides every other locale variable.",
+    },
+    {
+      diagram: 'redhat/tips-logs/color-auto',
+      prompt: "A file created with grep --color=always contains strange codes around each match. Which option would have prevented it?",
+      choices: ["--color=auto", "--color=force", "-v", "--binary-files=text"],
+      answer: 0,
+      why: "auto writes the escape codes only when the output is a terminal. A file or a pipe gets plain text.",
+    },
+    {
+      diagram: 'redhat/tips-logs/date-f',
+      prompt: "You want backup file names that sort by date in ls. Which format works?",
+      choices: ["$(date +%d-%m-%Y)", "$(date +%F)", "$(date +%b-%d)", "$(date +%m/%d/%Y)"],
+      answer: 1,
+      why: "Year-month-day sorts correctly as text. The last option would not even be a valid file name because of the slashes.",
+    },
+    {
+      diagram: 'redhat/tips-logs/journal-volatile',
+      prompt: "After a reboot, journalctl shows nothing from before. What is the usual cause on a default RHEL system?",
+      choices: [
+        "logrotate deleted the journal",
+        "The journal is kept in /run, which is in memory",
+        "rsyslog moved it to /var/log/messages",
+        "journalctl needs the --all option",
+      ],
+      answer: 1,
+      why: "Without /var/log/journal (or Storage=persistent) the journal lives under /run and disappears at shutdown.",
+    },
+    {
+      diagram: 'redhat/tips-logs/rpmnew',
+      prompt: "An update installed a new default configuration but you had edited the old one. Where is the new default?",
+      choices: [
+        "It replaced your file without a copy",
+        "In a .rpmnew file next to your file",
+        "In /var/log/dnf.log",
+        "It was discarded",
+      ],
+      answer: 1,
+      why: "For files marked as configuration, RPM usually keeps your version and writes the new one with the suffix .rpmnew. Compare and merge them.",
+    },
+    {
+      diagram: 'redhat/tips-logs/macro',
+      prompt: "In vim you recorded a macro with qa ... q. How do you run it 20 times?",
+      choices: ["20qa", "20@a", "@20a", "q20a"],
+      answer: 1,
+      why: "@a executes register a, and a count in front repeats it.",
+    },
+  ]}
+/>
+
+**Next:** [Monitoring and Controlling Programs](./monitoring-programs.mdx)

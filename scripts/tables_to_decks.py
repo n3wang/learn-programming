@@ -26,13 +26,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DECKS = ROOT / 'src/data/cards/decks'
-# deck id -> (title, lesson folder, id prefix)
+# deck id -> (title, lesson folder, id prefix, card category of that folder)
 AREAS = {
-    'springboot': ('Spring Boot', 'java/springboot', 'sb'),
-    'java': ('Java', 'java', 'java'),
-    'cpp': ('C++', 'cpp', 'cpp'),
-    'python': ('Python', 'python', 'py'),
-    'godot': ('Godot', 'godot', 'gd'),
+    'springboot': ('Spring Boot', 'java/springboot', 'sb', 'programming/java/springboot'),
+    'java': ('Java', 'java', 'java', 'programming/java'),
+    'cpp': ('C++', 'cpp', 'cpp', 'programming/cpp'),
+    'python': ('Python', 'python', 'py', 'programming/python'),
+    'godot': ('Godot', 'godot', 'gd', 'programming/godot'),
+    'redhat-tips': ('Red Hat system tips', 'fundamentals/administration/redhat/system-tips', 'rht',
+                    'linux-redhat/system-tips'),
 }
 MARKER = re.compile(r'^\{/\*\s*term-deck\s*(?::(?P<opts>[^*]*))?\*/\}$')
 SYMBOLS = {'=': 'eq', '!': 'not', '<': 'lt', '>': 'gt', '+': 'plus', '-': 'minus', '*': 'star',
@@ -150,33 +152,33 @@ def title_of(path):
 
 
 def area_of(rel):
-    if rel.startswith('java/springboot/'):
-        return 'springboot'
-    return rel.split('/')[0]
+    """The area with the deepest lesson folder that holds this page."""
+    inside = [area for area, spec in AREAS.items() if rel.startswith(spec[1] + '/')]
+    return max(inside, key=lambda area: len(AREAS[area][1]))
 
 
 def build():
     decks = {}
     warnings = []
-    folders = sorted({folder.split('/')[0] for _, folder, _ in AREAS.values()})
-    files = sorted(p for folder in folders for p in (ROOT / folder).rglob('*.md*'))
+    folders = [spec[1] for spec in AREAS.values()]
+    files = sorted({p for folder in folders for p in (ROOT / folder).rglob('*.md*')})
     for path in files:
         rel = path.relative_to(ROOT).with_suffix('').as_posix()
         tables = list(marked_tables(path))
         if not tables:
             continue
         area = area_of(rel)
-        title, folder, prefix = AREAS[area]
+        title, folder, prefix, root = AREAS[area]
         deck = decks.setdefault(area, {
             'schema': 'l0l-cards/1',
             'deck': {
-                'id': area, 'title': title, 'category': f'programming/{folder}', 'version': 1,
+                'id': area, 'title': title, 'category': root, 'version': 1,
                 'matchHint': 'Pick a term on the left, then what it means on the right.',
-                'categories': {},
+                'categories': {} if root.startswith('programming/') else {root: {'label': 'System tips'}},
             },
             'cards': [],
         })
-        category = f'programming/{rel}'
+        category = f'{root}/{rel[len(folder) + 1:]}'
         deck['deck']['categories'][category] = {'label': title_of(path)}
         key = slug(rel[len(folder) + 1:])
         terms, meanings = set(), {}
@@ -221,7 +223,8 @@ def main():
     for warning in warnings:
         print('warning:', warning)
     for area, data in decks.items():
-        print(f'{area:12} {len(data["cards"]):4} cards from {len(data["deck"]["categories"])} lessons')
+        lessons = {card['category'] for card in data['cards']}
+        print(f'{area:12} {len(data["cards"]):4} cards from {len(lessons)} lessons')
     if '--check' in sys.argv and stale:
         sys.exit('out of date: ' + ', '.join(stale))
 

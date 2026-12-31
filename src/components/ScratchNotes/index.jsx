@@ -31,6 +31,7 @@ import {
 } from './wikiStore';
 import WikiDetail from './WikiDetail';
 import DecksPanel from './DecksPanel';
+import {LINUX_INTERVIEW_PROMPT} from './linuxInterviewScript';
 import FlagsPanel from '@site/src/components/LessonFlags/FlagsPanel';
 import NoteMarkdownPreview from './NoteMarkdownPreview';
 import styles from './styles.module.css';
@@ -474,7 +475,10 @@ export default function ScratchNotes() {
   function openChatGptPrep() {
     const pageUrl =
       typeof window !== 'undefined' ? window.location.href : '';
-    const prompt = `I want to read ${pageUrl} and get prepared for a mini test that can be an oral test, or just simple discussion to get everything familiarized.`;
+    let prompt = `I want to read ${pageUrl} and get prepared for a mini test that can be an oral test, or just simple discussion to get everything familiarized.`;
+    if (pageUrl.includes('/administration/redhat/')) {
+      prompt += `\n\n${LINUX_INTERVIEW_PROMPT}`;
+    }
     const url = `https://chatgpt.com/?prompt=${encodeURIComponent(prompt)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   }

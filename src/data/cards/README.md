@@ -75,7 +75,7 @@ A `definition` may mark code with `` `backticks` ``. `<TermMatch>` draws it as c
 
 The `eh-*.json` decks (Engineering Handbook lessons) are the source of each lesson’s Key terms table: edit the card, not the page.
 
-The `*-lessons.json` decks (Java, Spring Boot, C++, Python, Godot) work the other way round: the table in the lesson is the source. **Do not edit these JSON files.** Put `{/* term-deck */}` above a `<PracticeTable>`, then run `npm run cards:tables` (`python3 scripts/tables_to_decks.py --check` fails if a deck is out of date). A card’s id comes from its lesson and term, so renaming a term starts its practice history again.
+The `*-lessons.json` decks (Java, Spring Boot, C++, Python, Godot, Red Hat system tips) work the other way round: the table in the lesson is the source. **Do not edit these JSON files.** Put `{/* term-deck */}` above a `<PracticeTable>`, then run `npm run cards:tables` (`python3 scripts/tables_to_decks.py --check` fails if a deck is out of date). A card’s id comes from its lesson and term, so renaming a term starts its practice history again.
 
 ### Two card shapes, one format
 

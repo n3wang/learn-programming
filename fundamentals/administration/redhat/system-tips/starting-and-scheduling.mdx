@@ -1,0 +1,323 @@
+---
+sidebar_position: 5
+title: "Starting and Scheduling Programs"
+---
+
+> **Source:** adapted from [*Debian Reference*, sections 9.4.10 to 9.4.16](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_starting_a_program_from_gui) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Starting and Scheduling Programs
+
+Programs are started from the shell, from the desktop menu, at a set time or when something happens. This page covers all four, and ends with the keyboard's emergency keys.
+
+## Desktop entries
+
+In a shell, `$PATH` decides which program runs. A graphical desktop instead reads **`.desktop` files** to build its menu.
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Disk report
+Comment=Show free disk space
+Exec=gnome-terminal -- sh -c "df -h; read -r _"
+Icon=drive-harddisk
+Terminal=false
+Categories=System;
+```
+
+The desktop searches these folders, and the first file with a given name wins:
+
+| Order | Folder | For |
+|---|---|---|
+| 1 | `~/.local/share/applications/` | Your own entries and overrides |
+| 2 | `/usr/local/share/applications/` | Entries added by the administrator |
+| 3 | `/usr/share/applications/` | Entries installed by packages |
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| Key in a desktop file | What it sets |
+|---|---|
+| `Name` | The text shown in the menu |
+| `Exec` | The command to run, with arguments |
+| `Icon` | The picture shown in the menu |
+| `Terminal` | Whether to run inside a terminal window |
+| `MimeType` | The file types the program can open |
+| `Categories` | The menu groups it belongs to |
+
+</PracticeTable>
+
+The `Exec` line is **not** run by a shell. To set a variable, write `Exec=env LANG=C myprog`. A desktop file placed in `~/.config/autostart/` starts at every login.
+
+## Choosing default programs
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| Setting | Used for |
+|---|---|
+| `EDITOR` | Text editor that programs such as `crontab -e` open |
+| `VISUAL` | Full-screen editor, preferred over the line editor variable |
+| `PAGER` | Program that shows long output, for `man` and `git` |
+| `BROWSER` | Web browser for command-line tools |
+| `alternatives` | System-wide choice between installed versions, such as Java |
+| `xdg-mime` | Which desktop application opens a file type |
+
+</PracticeTable>
+
+```bash
+export EDITOR=vim VISUAL=vim                       # in ~/.bashrc
+xdg-settings set default-web-browser firefox.desktop
+sudo alternatives --config java
+```
+
+## Once: at
+
+The `atd` service runs a command once, later.
+
+```bash
+sudo dnf install at
+sudo systemctl enable --now atd
+echo 'tar -czf /tmp/etc.tar.gz /etc' | at 03:40 monday
+```
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Run in ten minutes, reading commands from the keyboard | `at now + 10 minutes` |
+| List the waiting jobs | `atq` |
+| Remove job number 3 | `atrm 3` |
+| Run when the load is low | `batch` |
+
+</PracticeTable>
+
+## Regularly: cron
+
+`crond` runs commands on a repeating timetable. `crontab -e` edits your own table, `crontab -l` shows it, and `crontab -r` removes **all of it** without asking.
+
+```bash
+SHELL=/bin/bash
+MAILTO=student
+# minute hour day-of-month month day-of-week  command
+5  0 *   * *    $HOME/bin/daily.sh >> $HOME/daily.log 2>&1
+15 14 1  * *    $HOME/bin/monthly.sh
+0  22 *  * 1-5  $HOME/bin/weekday.sh
+5  4 *   * sun  $HOME/bin/sunday.sh
+# first Monday of the month
+40 3 1-7 * *    [ "$(date +\%u)" = 1 ] && $HOME/bin/first-monday.sh
+```
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Schedule | Time fields |
+|---|---|
+| Every minute | `* * * * *` |
+| Every 15 minutes | `*/15 * * * *` |
+| Every day at 00:05 | `5 0 * * *` |
+| On the first of each month at 14:15 | `15 14 1 * *` |
+| Monday to Friday at 22:00 | `0 22 * * 1-5` |
+| Sundays at 04:05 | `5 4 * * sun` |
+
+</PracticeTable>
+
+Two traps:
+
+- A `%` in a crontab line means "new line". Write `\%` for a real percent sign.
+- If **both** day of month and day of week are restricted, the job runs when **either** matches. That is why "first Monday" needs the extra test.
+
+| Where | Who writes it | Has a user field? |
+|---|---|---|
+| `crontab -e` (in `/var/spool/cron/`) | Each user | No |
+| `/etc/crontab`, `/etc/cron.d/` | Administrator and packages | Yes |
+| `/etc/cron.daily/` and similar | Scripts run by `anacron` | Not a timetable |
+
+`anacron` runs daily, weekly and monthly jobs that were missed because the machine was off.
+
+## systemd timers and events
+
+A **timer unit** starts a service on a schedule, logs to the journal and can catch up after downtime with `Persistent=true`.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command or setting |
+|---|---|
+| List the timers and their next run | `systemctl list-timers` |
+| Run a command once after 30 seconds | `systemd-run --on-active=30 /usr/bin/date` |
+| Check what a calendar expression means | `systemd-analyze calendar 'Mon *-*-01..07 03:40'` |
+| Timer setting with a calendar time | `OnCalendar=` |
+| Timer setting that runs a missed job after boot | `Persistent=true` |
+
+</PracticeTable>
+
+systemd can also start units on events: a **path unit** reacts to a file appearing or changing, and a service can be tied to a mount unit so that plugging in a backup disk starts the backup.
+
+## Magic SysRq
+
+When a machine no longer reacts, the kernel still answers **Alt+SysRq** plus a letter.
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| Letter | Effect |
+|---|---|
+| `r` | Take the keyboard back from a hung graphical session |
+| `e` | Ask all processes to terminate |
+| `i` | Kill all processes |
+| `s` | Write cached data to disk |
+| `u` | Remount all file systems read-only |
+| `b` | Reboot immediately, without syncing |
+
+</PracticeTable>
+
+The order **r e i s u b** reboots as safely as possible. On RHEL only **sync** is enabled from the keyboard by default (`kernel.sysrq = 16`).
+
+```bash
+sysctl kernel.sysrq
+echo 'kernel.sysrq = 1' | sudo tee /etc/sysctl.d/90-sysrq.conf    # enable all
+sudo sysctl --system
+# as root over SSH, without a keyboard
+echo s | sudo tee /proc/sysrq-trigger
+```
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Name of the cron service | `cron` | `crond` | `crond` |
+| Package that provides cron | `cron` | `cronie` | `cronie` |
+| Folder of the user crontabs | `/var/spool/cron/crontabs/` | `/var/spool/cron/` | `/var/spool/cron/` |
+| Package that provides anacron | `anacron` | `cronie-anacron` | `cronie-anacron` |
+| Choose the default editor | `sudo update-alternatives --config editor` | `export EDITOR=vim` | `export EDITOR=vim` |
+| Default value of kernel.sysrq | `438` | `16` | `16` |
+
+</PracticeTable>
+
+Crontab lines, `at`, `.desktop` files and systemd timers work the same on all three.
+
+<TermMatch category="linux-redhat/system-tips/starting-and-scheduling" />
+
+## Guided lab: run it later
+
+<GuidedLab id="rht-lab-scheduling" title="Guided lab: run it later">
+  <LabStep title="A menu entry of your own">
+
+Create `~/.local/share/applications/diskreport.desktop` with the example above, find it in the GNOME overview and start it.
+
+  </LabStep>
+  <LabStep title="One job with at">
+
+```bash
+echo 'date > ~/at-ran.txt' | at now + 2 minutes
+atq
+```
+
+Wait, then read the file.
+
+  </LabStep>
+  <LabStep title="A cron job">
+
+Add a job that appends the date to `~/cron.log` every minute. Watch with `watch cat ~/cron.log`, check `sudo journalctl -u crond -n 5`, then remove the line.
+
+  </LabStep>
+  <LabStep title="The same with a timer">
+
+```bash
+systemd-run --user --on-active=1min --unit=demo touch /tmp/timer-ran
+systemctl --user list-timers
+```
+
+Confirm that the file appears, and read `journalctl --user -u demo`.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- Desktop entries in `~/.local/share/applications/` override the system ones.
+- `at` runs once; `cron` repeats; systemd timers repeat and log to the journal.
+- Escape `%` in crontab, and remember the day-of-month OR day-of-week rule.
+- `kernel.sysrq` limits what the keyboard can do; REISUB is the gentle emergency reboot.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-scheduling-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-scheduling/desktop-override',
+      prompt: "You want to change the menu entry of a packaged program for yourself only, and keep the change after updates. What do you do?",
+      choices: [
+        "Edit the file in /usr/share/applications",
+        "Copy it to ~/.local/share/applications and edit the copy",
+        "Edit ~/.bashrc",
+        "Delete the package's file and write a new one",
+      ],
+      answer: 1,
+      why: "Your folder is searched first, and package updates never touch it.",
+    },
+    {
+      diagram: 'redhat/tips-scheduling/cron-fields',
+      prompt: "When does the line 30 2 * * 6 run a command?",
+      choices: [
+        "Every 6 minutes after 02:30",
+        "At 02:30 on the 6th of every month",
+        "At 02:30 every Saturday",
+        "At 06:30 on the 2nd of every month",
+      ],
+      answer: 2,
+      why: "The fields are minute, hour, day of month, month and day of week. 6 as day of week is Saturday.",
+    },
+    {
+      diagram: 'redhat/tips-scheduling/cron-or',
+      prompt: "When does 0 9 13 * 5 run?",
+      choices: [
+        "Only on Friday the 13th",
+        "On every 13th and also on every Friday",
+        "Every 13 days and every 5 days",
+        "Never, because the fields conflict",
+      ],
+      answer: 1,
+      why: "When both day fields are restricted, cron runs the job if either one matches.",
+    },
+    {
+      diagram: 'redhat/tips-scheduling/percent',
+      prompt: "A crontab line with date +%F fails, although the command works in the shell. Why?",
+      choices: [
+        "cron has no date command",
+        "In crontab an unescaped % ends the command and starts its input",
+        "cron only accepts absolute dates",
+        "%F needs bash and cron cannot use bash",
+      ],
+      answer: 1,
+      why: "Write the percent sign as \\%.",
+    },
+    {
+      diagram: 'redhat/tips-scheduling/once-or-repeat',
+      prompt: "You want to reboot a server once, tonight at 03:00. Which tool fits best?",
+      choices: ["crontab -e", "at", "anacron", "watch"],
+      answer: 1,
+      why: "at runs a job once. A cron entry would reboot every night until you removed it.",
+    },
+    {
+      type: 'order',
+      diagram: 'redhat/tips-scheduling/reisub',
+      prompt: "Order the SysRq actions for the safest emergency reboot (top = first).",
+      items: [
+        "Terminate the processes",
+        "Sync the disks",
+        "Remount read-only",
+        "Reboot",
+      ],
+      why: "Let programs finish writing, flush the caches, stop further writes, then reboot.",
+    },
+  ]}
+/>
+
+**Next:** [System Maintenance](./system-maintenance.mdx)

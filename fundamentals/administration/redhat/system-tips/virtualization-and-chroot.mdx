@@ -1,0 +1,270 @@
+---
+sidebar_position: 10
+title: "Virtualization and Chroot"
+---
+
+> **Source:** adapted from [*Debian Reference*, section 9.11](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_virtualized_system) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Virtualization and Chroot
+
+Virtualization runs several systems, or parts of systems, on one machine. [Using Virtualized Systems](../virtualization.mdx) shows how to manage KVM guests; this page compares the techniques and works with disk images and `chroot` environments.
+
+## Levels of isolation
+
+{/* term-deck */}
+<PracticeTable words anyCase>
+
+| Technique | What is virtualized |
+|---|---|
+| `emulation` | A whole machine, even with a different processor, in software (QEMU alone) |
+| `KVM` | A whole machine using the processor's virtualization support |
+| `container` | An isolated set of processes sharing the host kernel (Podman, systemd-nspawn) |
+| `chroot` | Only the root directory that a process sees |
+| `fakeroot` | The file ownership that a program believes it has |
+| `Wine` | The programming interface of another operating system |
+| `venv` | The interpreter and libraries of one Python project |
+
+</PracticeTable>
+
+## Tools on RHEL 9
+
+| Package | What it gives you |
+|---|---|
+| `qemu-kvm`, `libvirt` | The hypervisor and its management service |
+| `virt-install` | Creates virtual machines from the command line |
+| `cockpit-machines` | Web interface for virtual machines |
+| `virt-manager` | Desktop interface, deprecated in RHEL |
+| `podman` | Containers without a daemon; `podman-docker` adds a `docker` command |
+| `systemd-container` | `systemd-nspawn` |
+| `qemu-img` | Disk image tool, includes `qemu-nbd` |
+| `mock` (EPEL) | Builds RPM packages in a clean chroot |
+
+RHEL does not ship Docker, LXC or VirtualBox in its own repositories.
+
+```bash
+grep -Ec '(vmx|svm)' /proc/cpuinfo     # 0 means no hardware virtualization
+sudo virt-host-validate
+```
+
+## The work flow
+
+Most virtual environments are built in the same four steps:
+
+1. **Create** an empty file tree or disk image.
+2. **Mount** the image, if you want to fill it from the host.
+3. **Populate** it with a system, or run an installer in a virtual machine.
+4. **Run** programs inside it.
+
+## Disk image formats
+
+| Format | Properties |
+|---|---|
+| `raw` | Exactly the disk's bytes; fast and portable |
+| `qcow2` | QEMU's format: grows on demand, supports snapshots |
+| `vmdk` | Used by VMware |
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Create a 20 GB image that grows on demand | `qemu-img create -f qcow2 vm.qcow2 20G` |
+| Show the format and sizes of an image | `qemu-img info vm.qcow2` |
+| Convert a raw image to qcow2 | `qemu-img convert -f raw -O qcow2 disk.img disk.qcow2` |
+| Enlarge a virtual disk | `qemu-img resize vm.qcow2 +10G` |
+
+</PracticeTable>
+
+To read files inside a qcow2 image, export it as a **network block device**:
+
+```bash
+sudo modprobe nbd max_part=16
+sudo qemu-nbd -c /dev/nbd0 vm.qcow2
+sudo mount -o ro /dev/nbd0p1 /mnt
+# ...
+sudo umount /mnt
+sudo qemu-nbd -d /dev/nbd0
+```
+
+`guestmount -a vm.qcow2 -i --ro /mnt` (libguestfs) does the same without root access to block devices. Never attach the image of a **running** machine for writing.
+
+## chroot
+
+`chroot` starts a program with another directory as its `/`. It is how rescue systems repair an installation and how packages are built in a clean environment.
+
+```bash
+sudo dnf --installroot=/srv/chroot/el9 --releasever=9 install bash coreutils dnf
+sudo mount -t proc proc /srv/chroot/el9/proc
+sudo mount --rbind /sys /srv/chroot/el9/sys
+sudo mount --make-rslave /srv/chroot/el9/sys
+sudo mount --rbind /dev /srv/chroot/el9/dev
+sudo mount --make-rslave /srv/chroot/el9/dev
+sudo chroot /srv/chroot/el9 /bin/bash
+```
+
+:::caution chroot is not a security boundary
+A process running as root can break out of a chroot. It isolates files and libraries, not a hostile program.
+:::
+
+`systemd-nspawn` is the stronger relative: it also separates the process tree, the host name and optionally the network.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Open a shell in a directory tree with isolated processes | `sudo systemd-nspawn -D /srv/chroot/el9` |
+| Boot the tree with its own init | `sudo systemd-nspawn -b -D /srv/chroot/el9` |
+| Prepare a clean build root with mock | `mock -r rocky-9-x86_64 --init` |
+| Enter the mock environment | `mock -r rocky-9-x86_64 --shell` |
+| Run a throwaway container | `podman run --rm -it ubi9 bash` |
+
+</PracticeTable>
+
+## Trying another desktop or distribution
+
+Use a virtual machine with KVM: you can break it, snapshot it and delete it without touching the host.
+
+```bash
+sudo virt-install --name trial --memory 4096 --vcpus 2 \
+  --disk size=20 --cdrom ~/Downloads/distro.iso --osinfo detect=on,require=off
+```
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Install the KVM hypervisor | `sudo apt install qemu-system libvirt-daemon-system` | `sudo dnf install qemu-kvm libvirt` | `sudo dnf install qemu-kvm libvirt` |
+| Package that provides virt-install | `virtinst` | `virt-install` | `virt-install` |
+| Package that provides qemu-img | `qemu-utils` | `qemu-img` | `qemu-img` |
+| Fill a directory for chroot | `sudo debootstrap stable /srv/chroot/stable` | `sudo dnf --installroot=/srv/chroot/el9 --releasever=9 install bash` | `sudo dnf --installroot=/srv/chroot/el9 --releasever=9 install bash` |
+| Tool for clean package builds | `sbuild` | `mock` | `mock` |
+| Install a container engine | `sudo apt install docker.io` | `sudo dnf install podman` | `sudo dnf install podman` |
+
+</PracticeTable>
+
+`qemu-img`, `virsh`, `chroot`, `systemd-nspawn` and `podman` commands work the same once installed.
+
+<TermMatch category="linux-redhat/system-tips/virtualization-and-chroot" />
+
+## Guided lab: three kinds of isolation
+
+<GuidedLab id="rht-lab-isolation" title="Guided lab: three kinds of isolation">
+  <LabStep title="chroot">
+
+Build the tree above, mount `/proc` and enter it. Compare `cat /etc/os-release`, `ps aux` and `uname -r` with the host.
+
+  </LabStep>
+  <LabStep title="nspawn">
+
+Unmount the chroot's file systems first. Then run `sudo systemd-nspawn -D /srv/chroot/el9` and repeat `ps aux`. What changed?
+
+  </LabStep>
+  <LabStep title="Container">
+
+```bash
+podman run --rm -it registry.access.redhat.com/ubi9/ubi bash
+cat /etc/os-release
+uname -r
+```
+
+Which kernel does the container use?
+
+  </LabStep>
+  <LabStep title="Disk image">
+
+```bash
+qemu-img create -f qcow2 trial.qcow2 5G
+qemu-img info trial.qcow2
+ls -lh trial.qcow2
+```
+
+Explain the difference between virtual size and disk size.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- From least to most isolated: chroot, container, virtual machine.
+- Containers and chroots share the host kernel; virtual machines run their own.
+- `qemu-img` creates and converts images; `qemu-nbd` or `guestmount` opens them.
+- `chroot` is for convenience and repair, not for containing attackers.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-virt-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-virt/kernel-shared',
+      prompt: "Which of these runs its own kernel?",
+      choices: ["A chroot", "A Podman container", "A KVM virtual machine", "A Python venv"],
+      answer: 2,
+      why: "Containers, chroots and virtual environments all use the host's kernel. A virtual machine boots its own.",
+    },
+    {
+      diagram: 'redhat/tips-virt/chroot-root',
+      prompt: "What does chroot change for a process?",
+      choices: [
+        "The user it runs as",
+        "The directory it sees as /",
+        "The kernel it runs on",
+        "The network it can reach",
+      ],
+      answer: 1,
+      why: "Only the root directory changes. Processes, network and kernel stay shared.",
+    },
+    {
+      diagram: 'redhat/tips-virt/emulate-arm',
+      prompt: "You need to run a program built for ARM on an x86 server. Which technique works?",
+      choices: ["KVM", "chroot", "Emulation with QEMU", "A venv"],
+      answer: 2,
+      why: "KVM runs guest code directly on the host processor, so the architectures must match. Emulation translates the instructions.",
+    },
+    {
+      diagram: 'redhat/tips-virt/qcow2',
+      prompt: "A new 20 GB qcow2 image occupies only a few hundred kilobytes. Why?",
+      choices: [
+        "It is compressed with gzip",
+        "It allocates space only as data is written",
+        "qemu-img failed",
+        "The size is shown in the wrong unit",
+      ],
+      answer: 1,
+      why: "qcow2 grows on demand. The 20 GB is the virtual size the guest sees.",
+    },
+    {
+      diagram: 'redhat/tips-virt/no-kvm',
+      prompt: "grep -Ec '(vmx|svm)' /proc/cpuinfo prints 0 on a physical server. What is the first thing to check?",
+      choices: [
+        "That virtualization support is enabled in the firmware",
+        "That Podman is installed",
+        "That the disk is formatted with XFS",
+        "That SELinux is disabled",
+      ],
+      answer: 0,
+      why: "vmx is Intel's flag and svm AMD's. Many machines ship with the feature switched off in the BIOS or UEFI setup.",
+    },
+    {
+      type: 'order',
+      diagram: 'redhat/tips-virt/workflow',
+      prompt: "Order the general work flow of building a virtual environment (top = first).",
+      items: [
+        "Create an empty image or file tree",
+        "Mount it",
+        "Populate it with a system",
+        "Run programs inside",
+      ],
+      why: "You need a container for the files before you can fill it, and a filled system before you can run it.",
+    },
+  ]}
+/>
+
+**Next:** [Versions and Releases](./versions-and-releases.mdx)
+
+**Back to:** [Debian, CentOS and Red Hat](./debian-centos-rhel.mdx)

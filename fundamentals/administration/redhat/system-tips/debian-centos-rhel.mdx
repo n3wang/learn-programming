@@ -1,0 +1,210 @@
+---
+sidebar_position: 0
+title: "Debian, CentOS and Red Hat"
+---
+
+> **Source:** this section adapts chapter 9 of the [*Debian Reference*](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html) by Osamu Aoki (GPL). This page shows what carries over to CentOS and Red Hat.
+
+# Debian, CentOS and Red Hat
+
+The chapter was written for Debian. Its **ideas** apply to any Linux, and so do most commands, because all these systems run the same tools on the same kernel and `systemd`. What changes is how software is **packaged**, where some **files** live, what the **services** are called and a few **defaults**.
+
+Each lesson in this section teaches the RHEL way and ends with a table: Debian, CentOS, Red Hat.
+
+## Who is who
+
+| System | What it is |
+|---|---|
+| **Debian** | An independent community distribution with `.deb` packages and `apt`. Ubuntu is built from it |
+| **CentOS Stream 9** | Where the next minor release of RHEL 9 takes shape, so changes arrive here first |
+| **RHEL 9** | Red Hat Enterprise Linux, supported by subscription |
+| **Rocky Linux, AlmaLinux** | Free distributions built to be compatible with RHEL |
+| **CentOS Linux 7 and 8** | The old free copies of RHEL. Both are end of life |
+
+## What carries over unchanged
+
+- `screen`, `tmux`, `script`, `vim`, `rg` and their keys.
+- `ps`, `top`, `lsof`, `strace`, `kill`, `nice`.
+- Crontab lines, `at` and systemd timers.
+- `dd`, loop devices, LVM, `cryptsetup`, `sysctl`.
+
+## Packages
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Refresh the package lists | `sudo apt update` | `sudo dnf makecache` | `sudo dnf makecache` |
+| Install a package | `sudo apt install tmux` | `sudo dnf install tmux` | `sudo dnf install tmux` |
+| Update everything | `sudo apt upgrade` | `sudo dnf upgrade` | `sudo dnf upgrade` |
+| Remove a package | `sudo apt remove tmux` | `sudo dnf remove tmux` | `sudo dnf remove tmux` |
+| Search for a package | `apt search ripgrep` | `dnf search ripgrep` | `dnf search ripgrep` |
+| Show details of a package | `apt show tmux` | `dnf info tmux` | `dnf info tmux` |
+| Which package owns a file | `dpkg -S /usr/bin/ssh` | `rpm -qf /usr/bin/ssh` | `rpm -qf /usr/bin/ssh` |
+| List the files of the SSH client package | `dpkg -L openssh-client` | `rpm -ql openssh-clients` | `rpm -ql openssh-clients` |
+| Find which package would give a command | `apt-file search bin/col` | `dnf provides '*/bin/col'` | `dnf provides '*/bin/col'` |
+
+</PracticeTable>
+
+Debian's `main` area contains almost every tool in this section. CentOS and RHEL keep a smaller base, so several of them come from **EPEL**.
+
+## Names and paths
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Item | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Group whose members may use sudo | `sudo` | `wheel` | `wheel` |
+| SSH server service | `ssh` | `sshd` | `sshd` |
+| Web server package | `apache2` | `httpd` | `httpd` |
+| Network configuration on a server | `/etc/network/interfaces` | `nmcli` | `nmcli` |
+| Usual firewall command | `ufw` | `firewall-cmd` | `firewall-cmd` |
+| File that names the release | `/etc/debian_version` | `/etc/redhat-release` | `/etc/redhat-release` |
+
+</PracticeTable>
+
+`/etc/os-release` exists on all of them and is the reliable one to read in a script.
+
+## Defaults
+
+| Topic | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| File system | ext4 | XFS | XFS |
+| Journal kept after a reboot | Yes | No | No |
+| Text logs with `rsyslog` | Not installed by default | Installed | Installed |
+| Time synchronisation | `systemd-timesyncd` | chrony | chrony |
+| Mandatory access control | AppArmor | SELinux | SELinux |
+| Registration | None | None | `subscription-manager` |
+| Security-only updates | From the security repository | No advisory data | `dnf upgrade --security` |
+
+## On an old CentOS 7 server
+
+CentOS Linux 7 has had no updates since 30 June 2024, but you may still meet it.
+
+| Topic | CentOS 7 | CentOS Stream 9 |
+|---|---|---|
+| Package command | `yum` | `dnf` |
+| `screen` | In the base repository | In EPEL |
+| ISO images | `genisoimage` | `xorriso` |
+| Sound server | PulseAudio | PipeWire |
+| Support | Ended 30 June 2024 | Until 31 May 2027 |
+
+<TermMatch category="linux-redhat/system-tips/debian-centos-rhel" />
+
+## Guided lab: three systems side by side
+
+<GuidedLab id="rht-lab-family" title="Guided lab: three systems side by side">
+  <LabStep title="Start the three">
+
+Containers are enough to compare packages and files. In three terminals:
+
+```bash
+podman run --rm -it docker.io/library/debian:stable bash
+podman run --rm -it quay.io/centos/centos:stream9 bash
+podman run --rm -it registry.access.redhat.com/ubi9/ubi bash
+```
+
+`ubi9` is Red Hat's freely usable base image; it offers only part of RHEL's packages.
+
+  </LabStep>
+  <LabStep title="Identify each one">
+
+```bash
+cat /etc/os-release
+command -v apt dnf rpm dpkg
+```
+
+  </LabStep>
+  <LabStep title="Install the same tool">
+
+Install `lsof` in all three (refresh the lists first on Debian). Then ask each system which package owns `/usr/bin/lsof`.
+
+  </LabStep>
+  <LabStep title="Compare the defaults">
+
+In each, list `/etc/*release*` and `/etc/*version*`, and check whether `/var/log` contains `syslog` or `messages`. Why is a container not enough to compare the journal or SELinux?
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- Concepts and most commands from the Debian chapter apply everywhere.
+- Translate package commands, package names, service names and log paths.
+- CentOS Stream runs just ahead of RHEL; CentOS Linux is finished.
+- Many tools that Debian ships in `main` need EPEL on CentOS and RHEL.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-family-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-family/carries-over',
+      prompt: "You follow a Debian guide on RHEL. Which part works without any change?",
+      choices: [
+        "sudo apt install screen",
+        "Reading /var/log/auth.log",
+        "The key bindings of screen",
+        "Running update-grub",
+      ],
+      answer: 2,
+      why: "The program is the same, so its keys are the same. Installation, log paths and boot tools differ.",
+    },
+    {
+      diagram: 'redhat/tips-family/stream',
+      prompt: "How does CentOS Stream relate to RHEL?",
+      choices: [
+        "It receives changes before the next RHEL minor release",
+        "It is a copy made after each RHEL release",
+        "It is Debian with Red Hat branding",
+        "It is the paid version of RHEL",
+      ],
+      answer: 0,
+      why: "Stream is upstream of RHEL. The old CentOS Linux was the copy made afterwards, and it has ended.",
+    },
+    {
+      diagram: 'redhat/tips-family/ssh-service',
+      prompt: "A Debian guide says systemctl restart ssh. What do you run on RHEL?",
+      choices: ["systemctl restart ssh-server", "systemctl restart sshd", "systemctl restart openssh", "service ssh reload"],
+      answer: 1,
+      why: "The service is sshd on RHEL and CentOS.",
+    },
+    {
+      diagram: 'redhat/tips-family/auth-log',
+      prompt: "Where does RHEL write the messages that Debian puts in /var/log/auth.log?",
+      choices: ["/var/log/messages", "/var/log/auth", "/var/log/sudo.log", "/var/log/secure"],
+      answer: 3,
+      why: "Authentication and sudo messages go to /var/log/secure.",
+    },
+    {
+      diagram: 'redhat/tips-family/epel',
+      prompt: "dnf install screen on a fresh RHEL 9 finds no package. Why?",
+      choices: [
+        "screen only exists for Debian",
+        "It is in EPEL, which is not enabled",
+        "dnf cannot install terminal programs",
+        "The package is named gnu-screen",
+      ],
+      answer: 1,
+      why: "RHEL 9 does not ship screen. EPEL provides it.",
+    },
+    {
+      diagram: 'redhat/tips-family/stream-security',
+      prompt: "dnf upgrade --security on CentOS Stream installs nothing although fixes are pending. Why?",
+      choices: [
+        "Stream never gets security fixes",
+        "The command needs a subscription",
+        "Stream publishes no security advisory data to filter on",
+        "SELinux blocks the updates",
+      ],
+      answer: 2,
+      why: "The fixes arrive as ordinary package updates, so run dnf upgrade without the filter.",
+    },
+  ]}
+/>
+
+**Next:** [Console Tips and Terminal Multiplexers](./console-tips.mdx)

@@ -1,0 +1,290 @@
+---
+sidebar_position: 9
+title: "Encryption and the Kernel"
+---
+
+> **Source:** adapted from [*Debian Reference*, sections 9.9 and 9.10](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_data_encryption_tips) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Encryption and the Kernel
+
+Two topics that live close to the hardware: encrypting a disk so that a thief gets nothing, and configuring the kernel that drives it all.
+
+## Why encrypt?
+
+A login password protects a **running** system. Whoever holds the disk can read it on another computer. **dm-crypt** encrypts a whole block device in the kernel, and **LUKS** is the on-disk format that manages the keys.
+
+:::caution
+If you lose every passphrase, or the LUKS header is damaged, the data is gone. Keep a header backup in a safe place.
+:::
+
+## Encrypting a removable disk
+
+```bash
+lsblk                                         # be sure which device it is
+sudo cryptsetup luksFormat /dev/sdx1          # destroys the content
+sudo cryptsetup open /dev/sdx1 secret         # appears as /dev/mapper/secret
+sudo mkfs.xfs /dev/mapper/secret
+sudo mount /dev/mapper/secret /mnt
+# ... use it ...
+sudo umount /mnt
+sudo cryptsetup close secret
+```
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Format a partition as LUKS | `cryptsetup luksFormat /dev/sdx1` |
+| Unlock it under a name | `cryptsetup open /dev/sdx1 secret` |
+| Lock it again | `cryptsetup close secret` |
+| Show the header and the used key slots | `cryptsetup luksDump /dev/sdx1` |
+| Add a second passphrase | `cryptsetup luksAddKey /dev/sdx1` |
+| Remove a passphrase | `cryptsetup luksRemoveKey /dev/sdx1` |
+| Save a copy of the header | `cryptsetup luksHeaderBackup /dev/sdx1 --header-backup-file hdr.img` |
+
+</PracticeTable>
+
+To unlock at boot, list the volume in `/etc/crypttab` and mount the mapper name from `/etc/fstab`:
+
+```text
+# /etc/crypttab: name   device                                     key    options
+secret                  UUID=0f1c2b3a-1111-2222-3333-444455556666  none   nofail
+# /etc/fstab
+/dev/mapper/secret      /srv/secret   xfs   defaults,nofail   0 0
+```
+
+If there is LVM inside the encrypted device, activate it after unlocking with `sudo vgchange -ay`.
+
+## Kernel parameters
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Task | Command |
+|---|---|
+| Show the parameters the kernel was booted with | `cat /proc/cmdline` |
+| Add a boot parameter to every kernel | `sudo grubby --update-kernel=ALL --args="quiet"` |
+| Remove a boot parameter | `sudo grubby --update-kernel=ALL --remove-args="quiet"` |
+| Read one run-time setting | `sysctl net.ipv4.ip_forward` |
+| Change it until the next reboot | `sudo sysctl -w net.ipv4.ip_forward=1` |
+| Apply all files under /etc/sysctl.d | `sudo sysctl --system` |
+| List the loaded modules | `lsmod` |
+| Show the parameters a module accepts | `modinfo -p e1000e` |
+| Load a module | `sudo modprobe nbd` |
+| Unload a module | `sudo modprobe -r nbd` |
+
+</PracticeTable>
+
+Permanent settings are files:
+
+| What | Where |
+|---|---|
+| Run-time settings (`sysctl`) | `/etc/sysctl.d/*.conf` |
+| Module options and blacklists | `/etc/modprobe.d/*.conf` |
+| Modules to load at boot | `/etc/modules-load.d/*.conf` |
+
+## Headers: two different packages
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| Package | What it is for |
+|---|---|
+| `kernel-headers` | The interface normal programs compile against, in /usr/include |
+| `kernel-devel` | What is needed to build modules for one kernel version |
+
+</PracticeTable>
+
+```bash
+sudo dnf install "kernel-devel-$(uname -r)" gcc make
+make -C /lib/modules/$(uname -r)/build M=$PWD modules    # in the module's folder
+```
+
+**DKMS** (EPEL) rebuilds out-of-tree modules automatically after each kernel update. With Secure Boot on, unsigned modules are refused.
+
+## Compiling a kernel
+
+You very rarely need to. A kernel you build yourself is not supported by Red Hat and receives no security updates from `dnf`.
+
+To rebuild **Red Hat's** kernel, fetch its source package with `dnf download --source kernel` (source repositories must be enabled) and build it with `rpmbuild`.
+
+To build an **upstream** kernel from [kernel.org](https://www.kernel.org) as RPM packages:
+
+```bash
+sudo dnf groupinstall "Development Tools"
+sudo dnf install ncurses-devel elfutils-libelf-devel openssl-devel bc rpm-build dwarves
+tar -xf linux-VERSION.tar.xz && cd linux-VERSION
+cp /boot/config-$(uname -r) .config                 # start from the running configuration
+scripts/config --set-str SYSTEM_TRUSTED_KEYS ""     # Red Hat's certificates are not in this tree
+scripts/config --set-str SYSTEM_REVOCATION_KEYS ""
+make olddefconfig
+make -j"$(nproc)" binrpm-pkg                        # prints where it wrote the RPMs
+```
+
+`dwarves` may require the CodeReady Builder repository. Keep the old kernel: if the new one does not boot, choose the old one in the GRUB menu.
+
+## Drivers and firmware
+
+A **driver** is code that runs on the main processor. **Firmware** is code that runs inside the device and is often supplied as a closed binary.
+
+{/* term-deck */}
+<PracticeTable column={1}>
+
+| Package or tool | What it provides |
+|---|---|
+| `linux-firmware` | Firmware that the kernel loads into devices |
+| `microcode_ctl` | Updates for Intel processor microcode |
+| `fwupdmgr` | Updates the firmware stored in devices, from the Linux Vendor Firmware Service |
+| `nouveau` | The open driver for NVIDIA cards that ships with the kernel |
+
+</PracticeTable>
+
+```bash
+sudo dnf install fwupd
+sudo fwupdmgr refresh && fwupdmgr get-updates
+dmesg | grep -i firmware        # a device asking for a file that is missing
+```
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Apply a change of boot parameters | `sudo update-grub` | `sudo grubby --update-kernel=ALL --args="quiet"` | `sudo grubby --update-kernel=ALL --args="quiet"` |
+| Rebuild the initramfs | `sudo update-initramfs -u` | `sudo dracut -f` | `sudo dracut -f` |
+| Package for building modules | `linux-headers-$(uname -r)` | `kernel-devel-$(uname -r)` | `kernel-devel-$(uname -r)` |
+| Kernel headers for normal programs | `linux-libc-dev` | `kernel-headers` | `kernel-headers` |
+| Build packages from upstream kernel source | `make bindeb-pkg` | `make binrpm-pkg` | `make binrpm-pkg` |
+| Get the source of the distribution kernel | `apt-get source linux` | `git clone https://gitlab.com/redhat/centos-stream/src/kernel/centos-stream-9.git` | `dnf download --source kernel` |
+| Package with Intel microcode | `intel-microcode` | `microcode_ctl` | `microcode_ctl` |
+
+</PracticeTable>
+
+On Debian you edit `/etc/default/grub` before running `update-grub`. `cryptsetup`, `/etc/crypttab`, `sysctl` and `modprobe` are the same on all three.
+
+<TermMatch category="linux-redhat/system-tips/encryption-and-kernel" />
+
+## Guided lab: an encrypted container
+
+No spare disk is needed: a file works as a device.
+
+<GuidedLab id="rht-lab-luks" title="Guided lab: an encrypted container">
+  <LabStep title="Create and open">
+
+```bash
+truncate -s 200M ~/vault.img
+sudo cryptsetup luksFormat ~/vault.img
+sudo cryptsetup open ~/vault.img vault
+ls -l /dev/mapper/
+sudo mkfs.ext4 /dev/mapper/vault
+sudo mount /dev/mapper/vault /mnt
+echo "top secret" | sudo tee /mnt/note
+sudo umount /mnt
+sudo cryptsetup close vault
+```
+
+  </LabStep>
+  <LabStep title="Prove it is encrypted">
+
+```bash
+grep -c "top secret" ~/vault.img
+sudo cryptsetup luksDump ~/vault.img | head -n 20
+```
+
+  </LabStep>
+  <LabStep title="Keys">
+
+Add a second passphrase, open the container with it, then remove the first. Back up the header and note where you would keep that file.
+
+  </LabStep>
+  <LabStep title="Kernel settings">
+
+```bash
+cat /proc/cmdline
+sysctl vm.swappiness
+sudo sysctl -w vm.swappiness=10
+```
+
+Make the value permanent with a file in `/etc/sysctl.d/`, reboot, check it, then delete the file.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- LUKS protects data at rest: `luksFormat`, `open`, use, `close`.
+- Back up the header; without keys or header there is no recovery.
+- Boot parameters: `grubby`. Run-time settings: `sysctl` and `/etc/sysctl.d/`. Modules: `modprobe`.
+- `kernel-headers` is for programs, `kernel-devel` for modules.
+- Stay with Red Hat's kernel unless you have a strong reason.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-kernel-check"
+  title="Check your understanding"
+  questions={[
+    {
+      type: 'order',
+      diagram: 'redhat/tips-kernel/luks-order',
+      prompt: "Order the steps to put files on a new encrypted USB stick (top = first).",
+      items: [
+        "luksFormat the partition",
+        "cryptsetup open it",
+        "mkfs on /dev/mapper",
+        "mount and copy the files",
+      ],
+      why: "The file system lives inside the encrypted container, so the container must exist and be open before mkfs.",
+    },
+    {
+      diagram: 'redhat/tips-kernel/header',
+      prompt: "What happens if the LUKS header is overwritten and there is no backup?",
+      choices: [
+        "The passphrase recreates it",
+        "The data cannot be decrypted",
+        "fsck repairs it",
+        "Only the first file is lost",
+      ],
+      answer: 1,
+      why: "The header holds the encrypted master key. The passphrase only unlocks that key; it cannot rebuild it.",
+    },
+    {
+      diagram: 'redhat/tips-kernel/sysctl-reboot',
+      prompt: "You ran sysctl -w net.ipv4.ip_forward=1. It worked, but after a reboot it is 0 again. What is missing?",
+      choices: [
+        "A file under /etc/sysctl.d",
+        "A grubby --default-kernel call",
+        "modprobe ip_forward",
+        "sudo in front of the reboot",
+      ],
+      answer: 0,
+      why: "-w changes the running kernel only. Files under /etc/sysctl.d are applied at every boot.",
+    },
+    {
+      diagram: 'redhat/tips-kernel/devel-headers',
+      prompt: "A third-party module fails to build because the kernel build directory is missing. Which package do you need?",
+      choices: ["kernel-headers", "kernel-devel matching uname -r", "linux-firmware", "kernel-doc"],
+      answer: 1,
+      why: "kernel-devel provides /lib/modules/VERSION/build for that exact kernel.",
+    },
+    {
+      diagram: 'redhat/tips-kernel/driver-firmware',
+      prompt: "Which of these runs inside the device rather than on the main processor?",
+      choices: ["The driver", "The kernel module", "The firmware", "systemd-udevd"],
+      answer: 2,
+      why: "The driver is a kernel component on the CPU; it loads the firmware into the device.",
+    },
+    {
+      diagram: 'redhat/tips-kernel/grubby',
+      prompt: "You want a kernel boot parameter on all installed kernels. Which tool?",
+      choices: ["sysctl --system", "modprobe -r", "grubby --update-kernel=ALL --args=...", "lsmod"],
+      answer: 2,
+      why: "grubby edits the boot entries. sysctl only changes settings of the running system.",
+    },
+  ]}
+/>
+
+**Next:** [Virtualization and Chroot](./virtualization-and-chroot.mdx)

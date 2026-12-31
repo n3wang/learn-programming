@@ -25,6 +25,7 @@ import javaLessons from './decks/java-lessons.json';
 import cppLessons from './decks/cpp-lessons.json';
 import pythonLessons from './decks/python-lessons.json';
 import godotLessons from './decks/godot-lessons.json';
+import redhatTipsLessons from './decks/redhat-tips-lessons.json';
 import ehStatics from './decks/eh-statics.json';
 import ehMechanicsOfMaterials from './decks/eh-mechanics-of-materials.json';
 import ehDynamicsAndVibrations from './decks/eh-dynamics-and-vibrations.json';
@@ -66,6 +67,7 @@ const DECK_FILES = [
   cppLessons,
   pythonLessons,
   godotLessons,
+  redhatTipsLessons,
   ehStatics,
   ehMechanicsOfMaterials,
   ehDynamicsAndVibrations,

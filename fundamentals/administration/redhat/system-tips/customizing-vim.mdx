@@ -1,0 +1,288 @@
+---
+sidebar_position: 2
+title: "Customizing Vim"
+---
+
+> **Source:** adapted from [*Debian Reference*, section 9.2](https://www.debian.org/doc/manuals/debian-reference/ch09.en.html#_customizing_vim) by Osamu Aoki (GPL), rewritten for RHEL 9. See also [Debian, CentOS and Red Hat compared](./debian-centos-rhel.mdx).
+
+# Customizing Vim
+
+Once you can edit and save (see [Text Files](../text-files.mdx)), a few settings make `vim` far more comfortable. This page covers the options, the key mappings and the plugin system.
+
+## Which vim do you have?
+
+| Package | Command | What you get |
+|---|---|---|
+| `vim-minimal` | `vi` | A small build, installed by default. Many options and syntax colours are missing |
+| `vim-enhanced` | `vim` | The full editor |
+| `vim-X11` | `vimx`, `gvim` | Adds the graphical version and access to the desktop clipboard |
+
+```bash
+sudo dnf install vim-enhanced
+vim --version | grep -o '[+-]clipboard'     # -clipboard: no system clipboard in this build
+```
+
+## Options
+
+Commands typed after `:` are **Ex commands**. Put them, without the colon, in `~/.vimrc` (or `~/.vim/vimrc`, easier to keep in Git) to apply them every time. A `"` starts a comment.
+
+```vim
+set nocompatible                 " behave like Vim, not old vi
+syntax on                        " colours
+filetype plugin indent on        " per-language settings and indenting
+set encoding=utf-8
+set backspace=indent,eol,start   " Backspace works over everything
+set ignorecase smartcase
+set autoindent smartindent
+set hidden                       " switch buffers without saving first
+set scrolloff=5
+set laststatus=2
+```
+
+A boolean option is turned off with the prefix `no` (`set nowrap`). `set wrap?` asks for the current value and `:help 'wrap'` explains it.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Effect | Setting |
+|---|---|
+| Searches ignore upper and lower case | `set ignorecase` |
+| A search containing a capital becomes case-sensitive | `set smartcase` |
+| A new line keeps the indent of the previous one | `set autoindent` |
+| Long lines run off the screen instead of wrapping | `set nowrap` |
+| Keep 5 lines visible above and below the cursor | `set scrolloff=5` |
+| Always show the status line | `set laststatus=2` |
+| Leave a modified buffer without saving it first | `set hidden` |
+| Save automatically when moving to another file | `set autowrite` |
+| Show tabs and line ends as visible symbols | `set list` |
+| Check spelling in US English | `set spell spelllang=en_us` |
+| Show line numbers | `set number` |
+| Stop beeping | `set noerrorbells` |
+
+</PracticeTable>
+
+RHEL's `/etc/vimrc` already puts the cursor back where you left it when you reopen a file.
+
+## Key mappings
+
+A mapping replaces the keys you press with other keys. The first letter of the command says in which mode it applies, and `nore` means "do not expand the result again", which prevents loops.
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Applies in | Command |
+|---|---|
+| Normal mode | `nnoremap` |
+| Insert mode | `inoremap` |
+| Visual and select mode | `vnoremap` |
+| Visual mode only | `xnoremap` |
+| Terminal mode | `tnoremap` |
+
+</PracticeTable>
+
+```vim
+let mapleader = ' '                        " <leader> is now Space
+nnoremap <leader>w :write<CR>
+nnoremap <C-J> <C-W>j                      " move to the window below
+nnoremap <C-K> <C-W>k
+nnoremap <S-L> :bnext<CR>                  " next buffer
+nnoremap <S-H> :bprevious<CR>
+inoremap jk <Esc>                          " leave insert mode from the home row
+vnoremap < <gv
+vnoremap > >gv                             " keep the selection after indenting
+```
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Key name in a mapping | Written as |
+|---|---|
+| Ctrl+J | `<C-J>` |
+| Shift+H | `<S-H>` |
+| The Enter key | `<CR>` |
+| The Escape key | `<Esc>` |
+| Your personal prefix key | `<leader>` |
+
+</PracticeTable>
+
+:::caution Change defaults only for a reason
+You will often edit on a server with a plain `vi`. The more you remap, the more you will miss there. Also, in a terminal **Ctrl+S** freezes the output (flow control); if you map it to save, add `stty -ixon` to `~/.bashrc`.
+:::
+
+## Faster search inside vim
+
+`:grep` calls an external program and collects the matches in the **quickfix list**. Point it at `rg` when it is installed:
+
+```vim
+if executable('rg')
+  set grepprg=rg\ --vimgrep\ --smart-case
+  set grepformat=%f:%l:%c:%m
+endif
+```
+
+Then `:grep TODO` fills the list, `:copen` shows it, and `:cnext` / `:cprevious` jump between matches.
+
+## Plugins
+
+Vim 8 and later load plugins from **packages**, without any plugin manager:
+
+| Folder | When it is loaded |
+|---|---|
+| `~/.vim/pack/GROUP/start/NAME/` | Automatically at startup |
+| `~/.vim/pack/GROUP/opt/NAME/` | Only after `packadd NAME` |
+
+```bash
+git clone https://github.com/tpope/vim-surround ~/.vim/pack/plugins/start/surround
+vim -c 'helptags ALL' -c q
+```
+
+Keeping `~/.vim` in Git with each plugin as a **submodule** gives you the same editor on every machine. A plugin is code that runs as you, so read where it comes from before you add it, above all for root's configuration.
+
+## When a setting does not behave
+
+{/* term-deck */}
+<PracticeTable column={2}>
+
+| Question | Command |
+|---|---|
+| Which vimrc files are read, and which features are built in? | `:version` |
+| Which files were actually sourced, in order? | `:scriptnames` |
+| Where does vim look for runtime files? | `:set runtimepath?` |
+| Which file set this option last? | `:verbose set ignorecase?` |
+| Explain the package mechanism | `:help package` |
+| Measure how long each startup step takes | `vim --startuptime vimstart.log` |
+| Start without any configuration | `vim -u NONE` |
+
+</PracticeTable>
+
+## Debian, CentOS and Red Hat
+
+{/* term-deck: skip=3 */}
+<PracticeTable column={4}>
+
+| Task | Debian | CentOS Stream 9 | RHEL 9 |
+|---|---|---|---|
+| Install the full editor | `sudo apt install vim` | `sudo dnf install vim-enhanced` | `sudo dnf install vim-enhanced` |
+| Package with the small vi | `vim-tiny` | `vim-minimal` | `vim-minimal` |
+| Package with clipboard support | `vim-gtk3` | `vim-X11` | `vim-X11` |
+| System-wide vimrc | `/etc/vim/vimrc` | `/etc/vimrc` | `/etc/vimrc` |
+
+</PracticeTable>
+
+Your `~/.vimrc`, the options, the mappings and the `~/.vim/pack` folders work unchanged.
+
+<TermMatch category="linux-redhat/system-tips/customizing-vim" />
+
+## Guided lab: your own vimrc
+
+<GuidedLab id="rht-lab-vim" title="Guided lab: your own vimrc">
+  <LabStep title="Compare vi and vim">
+
+```bash
+vi --version | head -n 3
+vim --version | head -n 3
+vim --version | grep -o '[+-]clipboard'
+```
+
+  </LabStep>
+  <LabStep title="Write a small vimrc">
+
+Create `~/.vimrc` with `ignorecase`, `smartcase`, `number`, `scrolloff=5` and the mapping `inoremap jk <Esc>`. Open a file and test each one. Run `:verbose set scrolloff?` and paste the answer.
+
+  </LabStep>
+  <LabStep title="Search with the quickfix list">
+
+```bash
+mkdir -p ~/vimlab && cp /etc/services /etc/protocols ~/vimlab/
+cd ~/vimlab && vim
+```
+
+In vim, run `:grep ssh *`, then `:copen`, and jump through the matches with `:cnext`.
+
+  </LabStep>
+  <LabStep title="Find a broken setting">
+
+Add the line `set tabstp=4` (misspelled on purpose) to the vimrc and open vim. Read the error, fix the line, then start once with `vim -u NONE` and notice what is missing.
+
+  </LabStep>
+</GuidedLab>
+
+## Takeaways
+
+- `vi` from `vim-minimal` is limited; install `vim-enhanced` for daily work.
+- Settings go in `~/.vimrc`; `:verbose set NAME?` shows who set a value.
+- `nnoremap`, `inoremap` and friends map keys in one mode without recursion.
+- Packages in `~/.vim/pack/*/start` load automatically; those in `opt` need `packadd`.
+
+## Check your understanding
+
+<MultipleChoice
+  id="rht-vim-check"
+  title="Check your understanding"
+  questions={[
+    {
+      diagram: 'redhat/tips-vim/smartcase',
+      prompt: "With ignorecase and smartcase set, you search for /Error. What matches?",
+      choices: [
+        "error, Error and ERROR",
+        "only Error, with a capital E",
+        "only error in lower case",
+        "Error and ERROR, but not error",
+      ],
+      answer: 1,
+      why: "smartcase makes the search case-sensitive as soon as the pattern contains a capital letter.",
+    },
+    {
+      diagram: 'redhat/tips-vim/modes',
+      prompt: "You want jk to act as Escape while typing text. Which command?",
+      choices: ["nnoremap jk <Esc>", "vnoremap jk <Esc>", "inoremap jk <Esc>", "tnoremap jk <Esc>"],
+      answer: 2,
+      why: "The i stands for insert mode. In normal mode j and k must keep moving the cursor.",
+    },
+    {
+      diagram: 'redhat/tips-vim/nore',
+      prompt: "Why use nnoremap instead of nmap?",
+      choices: [
+        "The result is not expanded by other mappings again",
+        "It works in every mode at once",
+        "It saves the mapping to the vimrc file",
+        "It applies only to the current buffer",
+      ],
+      answer: 0,
+      why: "nore means no remap. Without it, a mapping can trigger another mapping, or itself.",
+    },
+    {
+      diagram: 'redhat/tips-vim/pack',
+      prompt: "A plugin is in ~/.vim/pack/x/opt/demo and nothing happens at startup. What is missing?",
+      choices: [
+        "A reboot",
+        "packadd demo in the vimrc",
+        "set nocompatible after the plugin",
+        "Running vim with sudo",
+      ],
+      answer: 1,
+      why: "Only the start folder is loaded automatically. Plugins in opt wait for packadd.",
+    },
+    {
+      diagram: 'redhat/tips-vim/ctrl-s',
+      prompt: "After pressing Ctrl+S in a terminal, vim seems frozen. What happened and what resumes it?",
+      choices: [
+        "vim crashed; kill it from another terminal",
+        "The file is locked; wait for the lock",
+        "Flow control stopped the output; press Ctrl+Q",
+        "vim went to the background; type fg",
+      ],
+      answer: 2,
+      why: "Ctrl+S is the XOFF character of terminal flow control. Ctrl+Q (XON) resumes, and stty -ixon turns the feature off.",
+    },
+    {
+      diagram: 'redhat/tips-vim/who-set',
+      prompt: "tabstop is not the value you put in ~/.vimrc. How do you find the file that changed it?",
+      choices: [":version", ":verbose set tabstop?", ":help tabstop", ":set tabstop"],
+      answer: 1,
+      why: "verbose adds the line Last set from with the file that wrote the value.",
+    },
+  ]}
+/>
+
+**Next:** [Logs, Time Formats, and Terminal Output](./logs-and-display.mdx)
