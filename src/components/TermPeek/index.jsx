@@ -25,7 +25,8 @@ function buildPatterns() {
     }
     const names = [card.term, card.translations?.['zh-Hans']?.term, ...(card.aliases || [])].filter(Boolean);
     names.forEach((name) => {
-      answerVariants(name).forEach((variant) => {
+      // A code name is one spelling: its brackets and slashes are not alternatives.
+      (card.code ? [name] : answerVariants(name)).forEach((variant) => {
         const text = variant.replace(/[®™]/g, '').trim();
         const key = `${text.toLowerCase()}|${card.id}`;
         // Skip one-letter and purely numeric spellings: too many false hits in prose.

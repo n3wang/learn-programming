@@ -22,6 +22,7 @@ import styles from './styles.module.css';
  *           One ending in a dot is an optional prefix ("collections.")
  * bare      arguments are only examples: `vector` is enough for `vector<T>`
  * anyCase   capitals do not matter (SQL, IPv6)
+ * words     the first column holds names, not code: show its code as bold text
  *
  * A cell with several codes asks for each of them. Rows without code in that
  * column are not asked. Code in the other columns is a clue, so it stays
@@ -137,7 +138,7 @@ function Answer({answer, hint, check}) {
   );
 }
 
-export default function PracticeTable({children, column = 1, optional = '', bare = false, anyCase = false}) {
+export default function PracticeTable({children, column = 1, optional = '', bare = false, anyCase = false, words = false}) {
   // null = reading; else the rows still to answer, the first one being asked now.
   const [queue, setQueue] = useState(null);
   const [marks, setMarks] = useState({}); // 'row-code' -> true if it matched, false if not
@@ -232,5 +233,6 @@ export default function PracticeTable({children, column = 1, optional = '', bare
   };
   const newBody = practicing ? React.cloneElement(body, undefined, rows.map(askRow)) : body;
 
-  return React.cloneElement(table, undefined, [newHead, newBody]);
+  const out = React.cloneElement(table, undefined, [newHead, newBody]);
+  return words ? <div className={styles.words}>{out}</div> : out;
 }

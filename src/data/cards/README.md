@@ -69,8 +69,13 @@ Answers are plain strings. Nothing is auto-graded: a player reveals the answer a
 | `translations` | no | `{ "<locale>": { "term", "definition", "example"?, "prompt"?, "answer"? } }` — any omitted field falls back to English |
 | `formula` | no | `true`: the term is a formula typed in plain ASCII. `complete` ignores all spaces; no Shift-hover card; left out of `<KeyTerms>` |
 | `anyCase` | no | `true`: `complete` ignores capitals (prose terms) |
+| `code` | no | `true`: the term is code. `complete` ignores spaces but not capitals; Shift-hover looks for that exact spelling |
+
+A `definition` may mark code with `` `backticks` ``. `<TermMatch>` draws it as code; other places show plain text.
 
 The `eh-*.json` decks (Engineering Handbook lessons) are the source of each lesson’s Key terms table: edit the card, not the page.
+
+The `*-lessons.json` decks (Java, Spring Boot, C++, Python, Godot) work the other way round: the table in the lesson is the source. **Do not edit these JSON files.** Put `{/* term-deck */}` above a `<PracticeTable>`, then run `npm run cards:tables` (`python3 scripts/tables_to_decks.py --check` fails if a deck is out of date). A card’s id comes from its lesson and term, so renaming a term starts its practice history again.
 
 ### Two card shapes, one format
 

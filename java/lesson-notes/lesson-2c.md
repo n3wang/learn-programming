@@ -10,16 +10,25 @@ title: Chapter 2c - Built-in Functions and Math
 
 ### Java Math Methods Table
 
+{/* term-deck */}
+<PracticeTable>
+
 | Function       | Explanation                                                                                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Math. max(x,y) | This method is used to find the highest value of x and y.                                                                                   |
-| Math. min(x,y) | This method is used to find the smallest value of x and y.                                                                                  |
-| Math. round(x) | This method is used to round off the decimal numbers to the nearest value. (4.25 will be rounded off to 4 & 4.55 will be rounded off to 5). |
-| Math. sqrt(x)  | This method is used to find the square root of a number.                                                                                    |
-| Math. pow(x,y) | This method returns the value of the first argument raised to the power to the second argument.(i.e. xy).                                   |
-| Math.abs(x)    | This method returns the absolute (positive) value of x.                                                                                     |
-| Math. ceil(x)  | This method is used to find the smallest integer value that is greater than or equal to the given number.                                   |
-| Math. floor()  | This method is used to find the largest integer value which is less than or equal to the given number.                                      |
+| `Math.max(x, y)` | The larger of x and y |
+| `Math.min(x, y)` | The smaller of x and y |
+| `Math.round(x)` | Nearest whole number: 4.25 becomes 4 and 4.55 becomes 5 |
+| `Math.sqrt(x)` | Square root of a number |
+| `Math.pow(x, y)` | x raised to the power y |
+| `Math.abs(x)` | Absolute (positive) value of x |
+| `Math.ceil(x)` | Smallest whole number that is not below x |
+| `Math.floor(x)` | Largest whole number that is not above x |
+| `Math.random()` | A random double from 0.0 up to, but not including, 1.0 |
+| `Math.cbrt(x)` | Cube root of a number |
+| `Math.hypot(x, y)` | Length of the longest side of a right triangle |
+| `Math.floorMod(x, y)` | Remainder that takes the sign of the divisor |
+
+</PracticeTable>
 
 ### Example Usage
 ```java
@@ -239,6 +248,8 @@ I am left with $7.5
 
 :::
 
+<TermMatch category="programming/java/lesson-notes/lesson-2c" />
+
 ## Exercises
 
 <ExerciseSet>
@@ -366,11 +377,3 @@ class Runner {
 
 </Exercise>
 </ExerciseSet>
-
-
-
-
-
-
-
-

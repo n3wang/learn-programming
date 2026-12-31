@@ -46,14 +46,25 @@ https://docs.oracle.com/javase/8/docs/api/java/util/package-summary.html
 ### Methods for accepting user Input
 
 
+{/* term-deck */}
+<PracticeTable>
+
 | Code          | What is used for                                              |
 | ------------- | ------------------------------------------------------------- |
-| nextInt()     | It is used to take an integer as an input.                    |
-| nextFloat()   | It is used to take float as an input.                         |
-| nextDouble()  | It is used to take double as an input.                        |
-| nextLine()    | It is used to take String as an input(It will accept a line). |
-| nextBoolean() | It is used to take the boolean value as an input.             |
-| nextLong()    | It is used to take long as an input.                          |
+| `nextInt()` | It is used to take an integer as an input.                    |
+| `nextFloat()` | It is used to take float as an input.                         |
+| `nextDouble()` | It is used to take double as an input.                        |
+| `nextLine()` | It is used to take String as an input(It will accept a line). |
+| `nextBoolean()` | It is used to take the boolean value as an input.             |
+| `nextLong()` | It is used to take long as an input.                          |
+| `next()` | Reads the next word, up to whitespace |
+| `nextByte()` | Reads a byte |
+| `nextShort()` | Reads a short |
+| `hasNext()` | Asks whether there is another word to read |
+| `hasNextInt()` | Asks whether the next word is a whole number |
+| `close()` | Closes the Scanner when you are done |
+
+</PracticeTable>
 
 :::tip Asking for a char
 
@@ -307,6 +318,8 @@ class Main {
 4. Mixing `nextInt()`/`next()` with `nextLine()` can leave a leftover newline in the buffer — read `charAt(0)` off a `next()` call when you only need one character.
 
 :::
+
+<TermMatch category="programming/java/lesson-notes/lesson-3a" />
 
 ## Exercises
 

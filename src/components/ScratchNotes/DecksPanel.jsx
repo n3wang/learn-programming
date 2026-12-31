@@ -140,10 +140,10 @@ function normTerm(text) {
   return String(text || '').trim().replace(/\s+/g, ' ');
 }
 
-/** How `complete` compares a card: `formula` cards ignore every space, `anyCase` cards ignore capitals. */
+/** How `complete` compares a card: `formula` and `code` cards ignore every space, `anyCase` cards ignore capitals. */
 function cardNorm(card) {
   return (text) => {
-    const out = card?.formula ? String(text || '').replace(/\s+/g, '') : normTerm(text);
+    const out = card?.formula || card?.code ? String(text || '').replace(/\s+/g, '') : normTerm(text);
     return card?.anyCase ? out.toLowerCase() : out;
   };
 }

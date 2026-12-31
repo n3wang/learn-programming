@@ -13,16 +13,21 @@ Image extracted from [Geek for Geeks](https://www.geeksforgeeks.org/data-types-i
 :::
 
 
+{/* term-deck */}
+<PracticeTable words anyCase>
+
 | Data Type | Size    | Description                                                                       |
 | --------- | ------- | --------------------------------------------------------------------------------- |
-| boolean   | 1 bit   | Stores true or false                                                              |
-| char      | 2 bytes | Stores a single character i.e. 'a'. '1' etc.                                      |
-| byte      | 1 byte  | Stores whole numbers from -128 to 127                                             |
-| short     | 2 bytes | Stores whole numbers from -32,768 to 32,767                                       |
-| int       | 4 bytes | Stores whole numbers from -2,147,483,648 to 2,147,483,647                         |
-| long      | 8 bytes | Stores whole numbers from -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 |
-| float     | 4 bytes | Sufficient for storing 6 to 7 decimal digits                                      |
-| double    | 8 bytes | Stores decimal numbers. It can store up to 15 decimal digits.                     |
+| `boolean` | 1 bit   | Stores true or false                                                              |
+| `char` | 2 bytes | Stores a single character i.e. 'a'. '1' etc.                                      |
+| `byte` | 1 byte  | Stores whole numbers from -128 to 127                                             |
+| `short` | 2 bytes | Stores whole numbers from -32,768 to 32,767                                       |
+| `int` | 4 bytes | Stores whole numbers from -2,147,483,648 to 2,147,483,647                         |
+| `long` | 8 bytes | Stores whole numbers from -9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 |
+| `float` | 4 bytes | Sufficient for storing 6 to 7 decimal digits                                      |
+| `double` | 8 bytes | Stores decimal numbers. It can store up to 15 decimal digits.                     |
+
+</PracticeTable>
 
 - Don't worry about the size in this class yet!
 
@@ -71,15 +76,20 @@ System.out.println("Size of int: " + (Integer.SIZE / 8) + " bytes.");
 
 ## Arithmetic Operators
 
+{/* term-deck: skip=4 */}
+<PracticeTable>
+
 | Operator | Name           | Description                            | Example |
 | -------- | -------------- | -------------------------------------- | ------- |
-| +        | Addition       | Adds together two values               | x + y   |
-| -        | Subtraction    | Subtracts one value from another       | x - y   |
-| *        | Multiplication | Multiplies two values                  | x * y   |
-| /        | Division       | Divides one value by another           | x / y   |
-| %        | Modulus        | Returns the division remainder         | x % y   |
-| ++       | Increment      | Increases the value of a variable by 1 | x++     |
-| --       | Decrement      | Decreases the value of a variable by 1 | x--     |
+| `+` | Addition       | Adds together two values               | x + y   |
+| `-` | Subtraction    | Subtracts one value from another       | x - y   |
+| `*` | Multiplication | Multiplies two values                  | x * y   |
+| `/` | Division       | Divides one value by another           | x / y   |
+| `%` | Modulus        | Returns the division remainder         | x % y   |
+| `++` | Increment      | Increases the value of a variable by 1 | x++     |
+| `--` | Decrement      | Decreases the value of a variable by 1 | x--     |
+
+</PracticeTable>
 
 ### Using Math Operators
 ```java
@@ -248,13 +258,18 @@ class Runner {
 
 ## Compound Assigment Operator
 
+{/* term-deck */}
+<PracticeTable>
+
 | operator | Definition                    |
 | -------- | ----------------------------- |
-| +=       | Addition and assignment       |
-| -=       | Subtraction and assignment    |
-| *=       | Multiplication and assignment |
-| /=       | Division and assignment       |
-| %=       | Remainder and assignment      |
+| `+=` | Addition and assignment       |
+| `-=` | Subtraction and assignment    |
+| `*=` | Multiplication and assignment |
+| `/=` | Division and assignment       |
+| `%=` | Remainder and assignment      |
+
+</PracticeTable>
 ### 👨🏻‍💻 Compound assignment operator example
 
 ```java
@@ -632,6 +647,8 @@ Rene has $29.80 in her piggy bank. Rene’s dad has promised to give her $2.50 i
 
 :::
 
+<TermMatch category="programming/java/lesson-notes/lesson-2a" />
+
 ## Exercises
 
 <ExerciseSet>
@@ -797,8 +814,3 @@ class Runner {
 
 </Exercise>
 </ExerciseSet>
-
-
-
-
-

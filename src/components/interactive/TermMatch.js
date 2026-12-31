@@ -13,6 +13,9 @@ import styles from './termMatch.module.css';
 
 const PAIRS = 5;
 
+/** Text with `backticked` parts drawn as code. */
+const withCode = (text) => text.split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+
 function shuffle(list) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i -= 1) {
@@ -99,7 +102,7 @@ function Group({items, label, onNext, isLast}) {
       </div>
       <div className={styles.columns}>
         <div className={styles.column}>{items.map((c) => cell('left', c, c.term, c.formula || !c.anyCase))}</div>
-        <div className={styles.column}>{right.map((c) => cell('right', c, c.definition, false))}</div>
+        <div className={styles.column}>{right.map((c) => cell('right', c, c.rich ? withCode(c.rich) : c.definition, false))}</div>
       </div>
       <div className={styles.actions}>
         <button type="button" className={done ? styles.primary : styles.secondary} onClick={onNext}>

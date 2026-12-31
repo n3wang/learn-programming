@@ -20,6 +20,11 @@ import chineseSongs from './decks/chinese-songs.json';
 import hsk5a from './decks/hsk-5a.json';
 import hsk5b from './decks/hsk-5b.json';
 import linuxRedhat from './decks/linux-redhat.json';
+import springbootLessons from './decks/springboot-lessons.json';
+import javaLessons from './decks/java-lessons.json';
+import cppLessons from './decks/cpp-lessons.json';
+import pythonLessons from './decks/python-lessons.json';
+import godotLessons from './decks/godot-lessons.json';
 import ehStatics from './decks/eh-statics.json';
 import ehMechanicsOfMaterials from './decks/eh-mechanics-of-materials.json';
 import ehDynamicsAndVibrations from './decks/eh-dynamics-and-vibrations.json';
@@ -56,6 +61,11 @@ const DECK_FILES = [
   hsk5a,
   hsk5b,
   linuxRedhat,
+  springbootLessons,
+  javaLessons,
+  cppLessons,
+  pythonLessons,
+  godotLessons,
   ehStatics,
   ehMechanicsOfMaterials,
   ehDynamicsAndVibrations,
@@ -87,9 +97,22 @@ function validCard(card, deckId) {
   return missing.length === 0;
 }
 
+/**
+ * A definition may mark code with backticks. `rich` keeps them for components that draw
+ * code; `definition` is the plain text everything else shows and grades.
+ */
+function readCard(card, deckId) {
+  const out = {...card, deck: deckId};
+  if (card.definition.includes('`')) {
+    out.rich = card.definition;
+    out.definition = card.definition.replace(/`/g, '');
+  }
+  return out;
+}
+
 export const DECKS = DECK_FILES.filter((file) => file?.schema === CARD_SCHEMA).map((file) => ({
   ...file.deck,
-  cards: file.cards.filter((card) => validCard(card, file.deck.id)).map((card) => ({...card, deck: file.deck.id})),
+  cards: file.cards.filter((card) => validCard(card, file.deck.id)).map((card) => readCard(card, file.deck.id)),
 }));
 
 export const CARDS = DECKS.flatMap((deck) => deck.cards);

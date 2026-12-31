@@ -108,13 +108,22 @@ class Main{
 :::note Comparison Operators
 
 
+{/* term-deck: skip=3 */}
+<PracticeTable>
+
 | Comparison Operator | Definition       | Example                     |
 | ------------------- | ---------------- | --------------------------- |
 | `==`                | Equals           | 2==2 -> True, 2==4 -> False |
 | `!=`               | Not Equal        | 2!=3 -> True, 2!=2 -> False |
 | `>`                 | Larger           | 3>2 -> True                 |
 | `<`                 | Smaller          | 4 < 5 -> True               |
-| `>=`                | Larger or Equals | 4 >= 2 -> True, 2>=2 -> Tru |
+| `>=`                | Larger or Equals | 4 >= 2 -> True, 2>=2 -> True |
+| `<=` | Smaller or Equals | `4 <= 4` -> True, `5 <= 4` -> False |
+| `&&` | And: both sides are true | `2<3 && 3<4` -> True |
+| `\|\|` | Or: at least one side is true | `2>3 \|\| 3<4` -> True |
+| `!` | Not: flips true and false | `!(2==2)` -> False |
+
+</PracticeTable>
 
 :::
 
@@ -359,6 +368,8 @@ Write code that takes two values from the user, userâ€™s age and his/her friendâ
 4. Storing a comparison's result in a `boolean` variable lets you reuse and name a condition instead of repeating it.
 
 :::
+
+<TermMatch category="programming/java/lesson-notes/lesson-4a" />
 
 ## Exercises
 
